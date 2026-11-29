@@ -1,7 +1,7 @@
 {
-  "version": "2.6.57",
-  "title": "NEXORA AI DRAMA v2.6.57",
+  "version": "2.6.58",
+  "title": "NEXORA AI DRAMA v2.6.58",
   "notes": "Adds official APK SHA-256 verification and full archive integrity checks before Android installation.",
-  "sha256": "4046b0c05034ad2654826126916befa29a8f1a17c1cd7c583a735e5bbee9ed97",
-  "downloadUrl": "https://github.com/DEVcedrick-project/NEXORA-AI-DRAMA/releases/download/v2.6.57/NEXORA-AI-DRAMA-release.apk"
+  "sha256": "fbc5814d216fa65cecea9b38f0a7be0ddff1a826812f7fc68b06894c5d2ac4cf",
+  "downloadUrl": "https://github.com/DEVcedrick-project/NEXORA-AI-DRAMA/releases/download/v2.6.58/NEXORA-AI-DRAMA-release.apk"
 }
