@@ -92,7 +92,9 @@ async function handleSsv(url: URL) {
   const adUnit = params.get("ad_unit") || "";
   const rewardAmount = Number(params.get("reward_amount"));
   const rewardItem = params.get("reward_item") || "";
-  const timestamp = Number(params.get("timestamp"));
+  const rawTimestamp = Number(params.get("timestamp"));
+  // AdMob examples have used microsecond-scale values; normalize them to milliseconds.
+  const timestamp = rawTimestamp > 1e14 ? rawTimestamp / 1000 : rawTimestamp;
   if (!userId || !nonce || !transactionId || !ALLOWED_AD_UNIT_IDS.includes(adUnit)
       || rewardAmount !== REWARD_AMOUNT || rewardItem !== REWARD_ITEM
       || !Number.isFinite(timestamp) || Math.abs(Date.now() - timestamp) > 24 * 60 * 60 * 1000) {
