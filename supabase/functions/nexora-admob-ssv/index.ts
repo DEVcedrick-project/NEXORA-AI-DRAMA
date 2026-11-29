@@ -20,7 +20,7 @@ const reply = (status: number, body: Record<string, unknown>) =>
 const db = () => createClient(SUPABASE_URL, SERVICE_ROLE_KEY, { auth: { persistSession: false, autoRefreshToken: false } });
 
 async function authenticate(req: Request) {
-  const token = (req.headers.get("Authorization") || "").replace(/^Bearer\\s+/i, "");
+  const token = (req.headers.get("Authorization") || "").replace(/^Bearer\s+/i, "");
   if (!token || token === req.headers.get("apikey")) throw new Error("AUTH_REQUIRED");
   const { payload } = await jwtVerify(token, FIREBASE_JWKS, {
     issuer: `https://securetoken.google.com/${PROJECT_ID}`, audience: PROJECT_ID,
@@ -61,7 +61,7 @@ async function verifyCallback(url: URL) {
   const params = new URLSearchParams(query);
   const signatureText = params.get("signature") || "";
   const keyId = Number(params.get("key_id"));
-  if (!/^\\d+$/.test(String(keyId)) || !signatureText || params.getAll("signature").length !== 1 || params.getAll("key_id").length !== 1) throw new Error("Malformed signature");
+  if (!/^\d+$/.test(String(keyId)) || !signatureText || params.getAll("signature").length !== 1 || params.getAll("key_id").length !== 1) throw new Error("Malformed signature");
   const keyResponse = await fetch(KEY_URL, { headers: { "Cache-Control": "no-cache" } });
   if (!keyResponse.ok) throw new Error("AdMob verifier keys unavailable");
   const keySet = await keyResponse.json();
