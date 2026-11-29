@@ -48,7 +48,7 @@ Do **not**:
 - delete or rewrite applied migration records;
 - replay the missing migrations against production;
 - run a blanket `db push` or reset to make the directory appear synchronized;
-- combine this repair with unrelated NEXORA STUDIO or subscription changes.
+- combine this repair with unrelated subscription changes.
 
 ## Safe reconciliation plan
 
