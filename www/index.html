@@ -213,10 +213,6 @@
           <span id="header-auth-label" class="max-w-[72px] truncate">Profile</span>
         </button>
 
-        <button onclick="jumpToStoreSection('vip')" id="header-vip-badge" class="hidden px-2 py-1 rounded-full bg-gradient-to-r from-amber-500 to-yellow-400 text-black text-[10px] font-black tracking-wider shadow">
-          👑 VIP
-        </button>
-
         <button onclick="jumpToStoreSection('coins')" class="inline-flex items-center gap-1 px-2 py-1 rounded-full bg-zinc-900/90 hover:bg-zinc-800 border border-amber-500/30 text-[11px] font-mono font-bold text-amber-300 transition">
           <span>🪙</span>
           <span id="header-total-coins">60</span>
@@ -450,38 +446,6 @@
           </div>
         </div>
 
-        <div id="store-vip-section" class="space-y-2.5">
-          <div class="flex items-center justify-between">
-            <h3 class="text-xs font-black uppercase tracking-wider text-amber-400">👑 NEXORA VIP Passes</h3>
-            <span id="vip-expiry-label" class="text-[10px] font-mono text-zinc-400">Unlock all episodes</span>
-          </div>
-
-          <div class="grid grid-cols-2 gap-2.5">
-            <div class="p-3.5 rounded-2xl bg-[#13131c] border border-zinc-800 flex flex-col justify-between space-y-2.5">
-              <div>
-                <span class="px-2 py-0.5 rounded bg-zinc-800 text-[9px] font-bold text-zinc-300">7 DAYS</span>
-                <h4 class="text-xs font-extrabold text-white mt-1.5">7-Day Binge Pass</h4>
-                <p class="text-[10px] text-zinc-400 mt-0.5">All episodes unlocked + Ad-free</p>
-              </div>
-              <button onclick="openCheckoutModal('vip7', '7-Day Binge Pass', 69, 0, 7)" class="w-full py-2 rounded-xl bg-zinc-800 hover:bg-zinc-700 text-white font-black text-xs border border-zinc-700 transition">
-                ₱69
-              </button>
-            </div>
-
-            <div class="p-3.5 rounded-2xl bg-gradient-to-b from-amber-500/20 to-[#13131c] border border-amber-500/50 flex flex-col justify-between space-y-2.5 relative">
-              <span class="absolute -top-2 right-2.5 px-2 py-0.5 rounded-full bg-amber-400 text-black text-[9px] font-black">BEST VALUE</span>
-              <div>
-                <span class="px-2 py-0.5 rounded bg-amber-500/20 text-[9px] font-bold text-amber-300">30 DAYS</span>
-                <h4 class="text-xs font-extrabold text-white mt-1.5">30-Day VIP Pass</h4>
-                <p class="text-[10px] text-amber-200/80 mt-0.5">All VIP + <strong class="text-amber-300">+150 Bonus Coins</strong></p>
-              </div>
-              <button onclick="openCheckoutModal('vip30', '30-Day VIP Pass (+150 Coins)', 99, 150, 30)" class="w-full py-2 rounded-xl bg-gradient-to-r from-amber-500 to-yellow-400 text-black font-black text-xs shadow-md transition">
-                ₱99
-              </button>
-            </div>
-          </div>
-        </div>
-
         <div id="store-coins-section" class="space-y-2.5">
           <div class="flex items-center justify-between">
             <h3 class="text-xs font-black uppercase tracking-wider text-white">🪙 Coin Top-Up Store</h3>
@@ -673,7 +637,7 @@
       <div class="flex items-start justify-between">
         <div>
           <span class="text-[10px] font-extrabold uppercase tracking-wider text-emerald-400">Instant Digital Checkout</span>
-          <h3 id="checkout-item-title" class="text-base font-black text-white mt-0.5">30-Day VIP Pass</h3>
+          <h3 id="checkout-item-title" class="text-base font-black text-white mt-0.5">Coin Package</h3>
         </div>
         <button onclick="closeAllSheets()" class="p-1.5 rounded-full bg-zinc-800 text-zinc-300">
           <i data-lucide="x" class="w-4 h-4"></i>
@@ -3258,12 +3222,11 @@
       }
     }
 
-    function jumpToStoreSection(section) {
+    function jumpToStoreSection(_section = 'coins') {
       closeAllSheets();
       switchMainTab('profile');
       setTimeout(() => {
-        const target = document.getElementById(section === 'vip' ? 'store-vip-section' : 'store-coins-section');
-        target?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+        document.getElementById('store-coins-section')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
       }, 80);
     }
 
@@ -3944,7 +3907,7 @@
                 </span>
                 <h3 class="text-base font-black text-white mt-1.5">${escapeHtml(ep.title)}</h3>
                 <p class="text-xs text-zinc-400 mt-1 max-w-[260px]">
-                  Continue watching <strong class="text-zinc-200">${escapeHtml(series.title)}</strong> with Coins, a short Ad, or VIP Pass.
+                  Continue watching <strong class="text-zinc-200">${escapeHtml(series.title)}</strong> with Coins or a short Ad.
                 </p>
 
                 <div class="w-full max-w-[270px] space-y-2 mt-4">
@@ -4153,10 +4116,8 @@
         const previousId = runtime.lastSettledFeedSeriesId || state.activeSeriesId;
         state.activeSeriesId = newId; runtime.lastSettledFeedSeriesId = newId;
         if (previousId && previousId !== newId) runtime.feedSwipeCount = (runtime.feedSwipeCount || 0) + 1;
-        // VIP viewers never receive interstitials. For everyone else, keep the
-        // two-swipe threshold pending until an ad is actually ready to display.
-        if (isVipEntitled()) runtime.feedSwipeCount = 0;
-        const swipeAdDue = !isVipEntitled() && runtime.feedSwipeCount >= 2;
+        // Keep the two-swipe threshold pending until an ad is actually ready to display.
+        const swipeAdDue = runtime.feedSwipeCount >= 2;
         const canShowSwipeAd = swipeAdDue && runtime.interstitialReady
           && !runtime.interstitialInFlight && !runtime.adInFlight;
         if (canShowSwipeAd) {
