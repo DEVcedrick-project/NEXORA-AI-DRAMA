@@ -2591,40 +2591,9 @@
       // manifest URL/checksum or present an older APK as the current update.
       // Existing update notifications are revalidated against update.json on tap.
 
-      const unsubWallet = onValue(ref(db, `users/${uid}/wallet`), (snap) => {
-        const w = snap.val();
-        if (w && typeof w === 'object') {
-          state.purchasedCoins = Math.max(0, Math.floor(Number(w.purchasedCoins) || 0));
-          state.bonusCoins = Math.max(0, Math.floor(Number(w.bonusCoins) || 0));
-        }
-        // A missing wallet belongs to this UID only; do not retain the wallet
-        // from the account that was signed in before it.
-        saveAppState();
-        syncWalletUI();
-      }, () => {});
-      runtime.fbUnsubs.push(unsubWallet);
-
-      const unsubVip = onValue(ref(db, `users/${uid}/vipStatus`), (snap) => {
-        const v = snap.val();
-        const exp = Number(v?.vipExpiresAt) || 0;
-        state.vipExpiresAt = exp;
-        state.isVip = Boolean(v?.isVip) && (!exp || exp > Date.now());
-        state.vipPlanLabel = state.isVip ? (v?.planLabel || 'VIP Pass') : '';
-        saveAppState();
-        syncWalletUI();
-        renderVerticalFeed();
-      }, () => {});
-      runtime.fbUnsubs.push(unsubVip);
-
-      const unsubUnlocks = onValue(ref(db, `users/${uid}/unlockedEpisodes`), (snap) => {
-        const u = snap.val();
-        if (u && typeof u === 'object') {
-          state.unlockedEpisodes = { ...state.unlockedEpisodes, ...u };
-          saveAppState();
-          renderVerticalFeed();
-        }
-      }, () => {});
-      runtime.fbUnsubs.push(unsubUnlocks);
+      // Wallet, VIP and episode entitlements are not read from Firebase RTDB.
+      // The Firebase-token-verified wallet API is the sole source of truth.
+      void pullWalletAndUnlocksFromSupabase();
     }
 
 
@@ -2820,30 +2789,63 @@
     }
 
     async function initSupabaseClient(_customCfg = null, _pullRemote = true) {
-      // Wallet and entitlement tables intentionally deny direct anon-client access.
-      // Until a Firebase-token-verifying wallet Edge Function is integrated, do not
-      // mark a publishable-key client as a connected or authoritative wallet backend.
       state.supabase.connected = false;
       runtime.sbClient = null;
       updateFirebaseSyncBadges();
+      if (_pullRemote) return await pullWalletAndUnlocksFromSupabase();
       return false;
     }
 
-        async function pullWalletAndUnlocksFromSupabase() {
-      // Deliberately fail closed: wallet and unlock data are server-owned.
-      // Never hydrate authoritative entitlements from a public client key.
-      state.supabase.connected = false;
-      updateFirebaseSyncBadges();
-      return false;
+    async function callNexoraWalletApi(action, payload = {}) {
+      const user = runtime.fbAuth?.currentUser;
+      if (!user || user.isAnonymous) throw new Error('PERMANENT_ACCOUNT_REQUIRED');
+      const cfg = NEXORA_DEFAULT_CONFIG.studioCatalog;
+      const endpoint = String(cfg?.url || '').replace(/\\/$/, '') + '/functions/v1/nexora-wallet';
+      if (!cfg?.publishableKey || !endpoint.startsWith('https://')) throw new Error('WALLET_API_NOT_CONFIGURED');
+      const idToken = await user.getIdToken();
+      const response = await fetch(endpoint, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'apikey': cfg.publishableKey, 'Authorization': 'Bearer ' + idToken },
+        body: JSON.stringify({ action, ...payload })
+      });
+      const result = await response.json().catch(() => ({}));
+      if (!response.ok) throw new Error(result.error || 'WALLET_API_REQUEST_FAILED');
+      return result;
     }
 
-        async function syncStateToSupabaseNow(showFeedback = false) {
-      // Direct client upserts are denied by the production RLS policy. Keep this
-      // compatibility function inert until the trusted wallet API is integrated.
-      if (showFeedback) {
-        showToast('Secure wallet cloud sync is not enabled yet. Your current wallet remains on this device.');
+    async function pullWalletAndUnlocksFromSupabase() {
+      try {
+        if (!runtime.fbAuth?.currentUser || runtime.fbAuth.currentUser.isAnonymous) {
+          state.supabase.connected = false;
+          updateFirebaseSyncBadges();
+          return false;
+        }
+        const result = await callNexoraWalletApi('wallet');
+        const wallet = result.wallet || {};
+        state.purchasedCoins = Math.max(0, Math.floor(Number(wallet.purchasedCoins) || 0));
+        state.bonusCoins = Math.max(0, Math.floor(Number(wallet.bonusCoins) || 0));
+        state.isVip = Boolean(wallet.isVip);
+        state.vipExpiresAt = Math.max(0, Number(wallet.vipExpiresAt) || 0);
+        state.vipPlanLabel = state.isVip ? String(wallet.vipPlanLabel || 'VIP Pass') : '';
+        state.unlockedEpisodes = wallet.unlockedEpisodes && typeof wallet.unlockedEpisodes === 'object' ? { ...wallet.unlockedEpisodes } : {};
+        state.supabase.connected = true;
+        saveAppState();
+        syncWalletUI();
+        renderVerticalFeed();
+        updateFirebaseSyncBadges();
+        return true;
+      } catch (error) {
+        state.supabase.connected = false;
+        console.warn('[NEXORA Wallet] Secure cloud wallet refresh failed:', error);
+        updateFirebaseSyncBadges();
+        return false;
       }
-      return false;
+    }
+
+    async function syncStateToSupabaseNow(showFeedback = false) {
+      const ok = await pullWalletAndUnlocksFromSupabase();
+      if (showFeedback) showToast(ok ? '✓ Secure wallet and episode access synchronized.' : 'Secure wallet sync is unavailable. No account data was changed.');
+      return ok;
     }
 
         function getCapacitorAdMobPlugin() {
@@ -3197,7 +3199,7 @@
       showToast(`🎬 Episode ${epNum} unlocked on this device. Secure account sync is not enabled yet.`);
     }
 
-        function unlockEpisodeWithCoins(seriesId, epNum) {
+        async function unlockEpisodeWithCoins(seriesId, epNum) {
       const series = getSeriesById(seriesId);
       const ep = series?.episodes.find(e => e.num === epNum);
       if (!ep) return;
@@ -3206,39 +3208,39 @@
         renderVerticalFeed();
         return;
       }
-
-      const cost = Number(ep.num) <= 3 ? 0 : 30;
-      if (getTotalCoins() < cost) {
-        showToast(`Need ${cost} Coins! Watch an ad or top up.`);
-        jumpToStoreSection('coins');
+      if (Number(ep.num) <= 3) {
+        state.unlockedEpisodes[`${seriesId}_ep${epNum}`] = true;
+        state.activeEpisodeBySeries[seriesId] = epNum;
+        renderVerticalFeed();
         return;
       }
-
-      if (state.bonusCoins >= cost) {
-        state.bonusCoins -= cost;
-      } else {
-        const remainder = cost - state.bonusCoins;
-        state.bonusCoins = 0;
-        state.purchasedCoins = Math.max(0, state.purchasedCoins - remainder);
+      if (!runtime.fbAuth?.currentUser || runtime.fbAuth.currentUser.isAnonymous) {
+        showToast('Sign in to your NEXORA account to securely unlock and save episodes.');
+        openAuthModal('login');
+        return;
       }
-
-      const key = `${seriesId}_ep${epNum}`;
-      state.unlockedEpisodes[key] = true;
-      state.activeEpisodeBySeries[seriesId] = epNum;
-      recordContinueWatchingProgress(seriesId, epNum, 10);
-      state.walletHistory.unshift({
-        title: `Unlocked ${series.title} Ep ${epNum}`,
-        amount: `-${cost} Coins`,
-        type: 'debit',
-        time: 'Just now'
-      });
-
-      saveAppState();
-      syncWalletUI();
-      renderVerticalFeed();
-      closeAllSheets();
-      // No client-side write to server-protected wallet or entitlement records.
-      showToast(`🔓 Episode ${epNum} unlocked on this device. Secure wallet sync is not enabled yet.`);
+      try {
+        const result = await callNexoraWalletApi('unlock', { seriesId: String(seriesId), episodeNumber: Number(epNum) });
+        if (!result.ok) {
+          if (result.reason === 'INSUFFICIENT_COINS') {
+            await pullWalletAndUnlocksFromSupabase();
+            showToast('Need 30 Coins! Watch an ad or top up.');
+            jumpToStoreSection('coins');
+            return;
+          }
+          throw new Error(result.error || 'EPISODE_UNLOCK_FAILED');
+        }
+        state.unlockedEpisodes[`${seriesId}_ep${epNum}`] = true;
+        state.activeEpisodeBySeries[seriesId] = epNum;
+        recordContinueWatchingProgress(seriesId, epNum, 10);
+        await pullWalletAndUnlocksFromSupabase();
+        renderVerticalFeed();
+        closeAllSheets();
+        showToast(`🎬 Episode ${epNum} unlocked and saved to your account!`);
+      } catch (error) {
+        console.error('[NEXORA Wallet] Episode unlock failed:', error);
+        showToast('Could not securely unlock this episode. Your coins were not charged.');
+      }
     }
 
         function syncWalletUI() {
@@ -5215,20 +5217,9 @@
             if (runtime.fbDb) {
               const accountSnap = await get(ref(runtime.fbDb, `users/${u.uid}`));
               const accountData = accountSnap.val() || {};
-              if (accountData.wallet && typeof accountData.wallet === 'object') {
-                state.purchasedCoins = Math.max(0, Math.floor(Number(accountData.wallet.purchasedCoins) || 0));
-                state.bonusCoins = Math.max(0, Math.floor(Number(accountData.wallet.bonusCoins) || 0));
-              }
-              if (accountData.vipStatus && typeof accountData.vipStatus === 'object') {
-                const vip = accountData.vipStatus;
-                state.vipExpiresAt = Number(vip.vipExpiresAt) || 0;
-                state.isVip = Boolean(vip.isVip) && (!state.vipExpiresAt || state.vipExpiresAt > Date.now());
-                state.vipPlanLabel = state.isVip ? String(vip.planLabel || 'VIP Pass') : '';
-              }
-              if (accountData.unlockedEpisodes && typeof accountData.unlockedEpisodes === 'object') {
-                state.unlockedEpisodes = { ...accountData.unlockedEpisodes };
-              }
+              // Protected wallet, VIP and unlock records are loaded through nexora-wallet.
               attachRealtimeListeners(runtime.fbDb, u.uid);
+              await pullWalletAndUnlocksFromSupabase();
               state.firebase.connected = true;
               state.firebase.lastError = '';
             }
