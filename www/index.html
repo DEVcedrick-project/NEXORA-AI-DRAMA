@@ -1012,7 +1012,7 @@
       }
     };
 
-    const APP_CURRENT_VERSION = 'v2.6.44';
+    const APP_CURRENT_VERSION = 'v2.6.59';
     const APP_UPDATE_MANIFEST_URL = 'https://raw.githubusercontent.com/DEVcedrick-project/NEXORA-AI-DRAMA/main/update.json';
     const APP_UPDATE_CHECK_INTERVAL_MS = 30 * 60 * 1000;
     let updateCheckInFlight = null;
@@ -1419,7 +1419,7 @@
 
     function pushInAppNotification(notif, showPopup = true) {
       const pushType = String(notif.type || 'new_episode');
-      const type = ['app_update', 'update'].includes(pushType) ? 'update'
+      const type = ['app_update', 'update', 'promo_page'].includes(pushType) ? 'update'
         : pushType === 'continue_watching' ? 'reminder' : 'upload';
       const safeId = String(notif.id || notif.messageId || `push_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`)
         .replace(/[^a-zA-Z0-9_-]/g, '').slice(0, 100);
@@ -2405,7 +2405,7 @@
         await PushNotifications.addListener("pushNotificationReceived", async (notification) => {
           const data = notification?.data || {};
           const type = String(data.type || "new_content");
-          const channelId = type === "app_update" ? "nexora_updates"
+          const channelId = type === "app_update" || type === "promo_page" ? "nexora_updates"
             : type === "continue_watching" ? "nexora_reminders" : "nexora_content";
           const title = notification?.title || data.title || "NEXORA AI DRAMA";
           const body = notification?.body || data.body || data.synopsis || "There's something new waiting for you.";
@@ -2437,6 +2437,19 @@
           window.dispatchEvent(new CustomEvent("nexora:push-opened", {
             detail: { notification: { data } }
           }));
+          if (data.action === "OPEN_PROMO_PAGE") {
+            try {
+              const promoUrl = new URL(String(data.promo_page_url || ""));
+              if (promoUrl.protocol === "https:" && promoUrl.hostname === "nexora-ai-drama-share-eta.vercel.app") {
+                window.location.assign(promoUrl.toString());
+              } else {
+                console.warn("[NEXORA Push] Rejected unapproved promo-page URL.");
+              }
+            } catch (promoError) {
+              console.warn("[NEXORA Push] Invalid promo-page URL:", promoError);
+            }
+            return;
+          }
           if (data.type === "app_update") {
             checkForSystemUpdatesNow(true);
             return;
