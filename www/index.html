@@ -2800,7 +2800,8 @@
       const user = runtime.fbAuth?.currentUser;
       if (!user || user.isAnonymous) throw new Error('PERMANENT_ACCOUNT_REQUIRED');
       const cfg = NEXORA_DEFAULT_CONFIG.studioCatalog;
-      const endpoint = String(cfg?.url || '').replace(/\\/$/, '') + '/functions/v1/nexora-wallet';
+      const baseUrl = String(cfg?.url || '');
+      const endpoint = (baseUrl.endsWith('/') ? baseUrl.slice(0, -1) : baseUrl) + '/functions/v1/nexora-wallet';
       if (!cfg?.publishableKey || !endpoint.startsWith('https://')) throw new Error('WALLET_API_NOT_CONFIGURED');
       const idToken = await user.getIdToken();
       const response = await fetch(endpoint, {
