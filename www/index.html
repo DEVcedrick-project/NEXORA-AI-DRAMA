@@ -198,7 +198,7 @@
 
       </div>
 
-      <!-- Right: Notification Bell + Auth Button + VIP Badge + Coin Balance -->
+      <!-- Right: Notification Bell + Auth Button + Coin Balance -->
       <div class="flex items-center gap-1.5 shrink-0">
         <!-- Notification Bell with Unread Badge -->
         <button onclick="openNotificationDrawer()" id="header-notif-btn" title="Notifications, New Uploads & Safe OTA Updates" class="relative w-7 h-7 rounded-full bg-zinc-900/90 hover:bg-zinc-800 border border-white/15 flex items-center justify-center text-xs text-zinc-200 transition active:scale-95">
@@ -368,7 +368,7 @@
           <div class="p-2.5 rounded-2xl bg-black/50 border border-amber-500/25 flex items-center justify-between gap-2">
             <div class="flex items-center gap-1.5 min-w-0">
               <span class="w-2 h-2 rounded-full bg-amber-400 shrink-0"></span>
-              <span class="text-[11px] font-bold text-amber-200 truncate">Guest Account • Sync to save coins &amp; VIP across devices</span>
+              <span class="text-[11px] font-bold text-amber-200 truncate">Guest Account • Sign in to sync your coins across devices</span>
             </div>
           </div>
 
@@ -604,15 +604,6 @@
         </button>
       </div>
       <div id="ep-drawer-grid" class="grid grid-cols-4 gap-2 py-4 overflow-y-auto no-scrollbar"></div>
-      <div class="pt-2 border-t border-zinc-800 flex items-center justify-between gap-2 shrink-0">
-        <div class="text-[11px]">
-          <span class="text-amber-300 font-extrabold block">👑 VIP Pass = Instant All-Access</span>
-          <span class="text-zinc-400">No coins or ads needed on any drama</span>
-        </div>
-        <button onclick="jumpToStoreSection('vip')" class="px-3.5 py-2 rounded-xl bg-gradient-to-r from-amber-500 to-yellow-400 text-black font-black text-xs shrink-0">
-          Get VIP
-        </button>
-      </div>
     </div>
 
     <!-- SHEET 2: COMMENTS DRAWER -->
@@ -2921,7 +2912,7 @@
       });
     }
     function isVipEntitled() {
-      return Boolean(state.isVip && (!Number(state.vipExpiresAt) || Number(state.vipExpiresAt) > Date.now()));
+      return false;
     }
 
     function getInterstitialAdUnitId() {
@@ -2933,7 +2924,7 @@
       const admob = getCapacitorAdMobPlugin();
       const native = Boolean(window.Capacitor && typeof window.Capacitor.isNativePlatform === 'function' && window.Capacitor.isNativePlatform());
       const adId = getInterstitialAdUnitId();
-      if (!native || !admob || !state.admob.initialized || !adId || isVipEntitled()
+      if (!native || !admob || !state.admob.initialized || !adId
         || runtime.interstitialPreparing || runtime.interstitialReady || runtime.interstitialInFlight
         || typeof admob.prepareInterstitial !== 'function') return false;
       runtime.interstitialPreparing = true;
@@ -2957,7 +2948,7 @@
 
     async function showInterstitialIfReady(reason = 'feed-swipe', options = {}) {
       const admob = getCapacitorAdMobPlugin();
-      if (isVipEntitled() || runtime.adInFlight || runtime.interstitialInFlight || !runtime.interstitialReady
+      if (runtime.adInFlight || runtime.interstitialInFlight || !runtime.interstitialReady
         || !admob || typeof admob.showInterstitial !== 'function') return false;
       runtime.interstitialInFlight = true; runtime.interstitialReady = false;
       if (options.pausePlayback) {
@@ -3144,26 +3135,14 @@
     }
 
     function refreshVipEntitlementState() {
-      const expiry = Number(state.vipExpiresAt) || 0;
-      if (!state.isVip || !expiry || expiry > Date.now()) return false;
-      // Keep the expiry timestamp for account history, but remove active VIP
-      // access immediately. Episodes unlocked separately with coins/ads remain.
-      state.isVip = false;
-      state.vipPlanLabel = '';
-      saveAppState();
-      syncWalletUI();
-      renderVerticalFeed();
-      showToast('Your VIP pass has expired. Renew VIP to watch Episodes 4 and beyond.');
-      return true;
+      // Legacy VIP records remain server-side for history, but this APK grants no subscription access.
+      return false;
     }
-
     function isEpisodeUnlocked(series, ep) {
       if (!series || !ep) return false;
       // Universal release rule: explicitly free episodes and episodes 1–3
       // are free for every drama/movie, including content published later.
       if (ep.isFree === true || Number(ep.num) <= 3) return true;
-      // An active subscription/VIP pass unlocks every episode.
-      if (state.isVip && (state.vipExpiresAt === 0 || state.vipExpiresAt > Date.now())) return true;
       // Episodes 4+ can be unlocked individually with coins or a rewarded ad.
       return Boolean(state.unlockedEpisodes[`${series.id}_ep${ep.num}`]);
     }
@@ -3233,20 +3212,14 @@
       setElText('wallet-purchased-display', state.purchasedCoins);
       setElText('wallet-bonus-display', state.bonusCoins);
 
-      const vipBadge = document.getElementById('header-vip-badge');
-      if (vipBadge) vipBadge.classList.toggle('hidden', !state.isVip);
 
       const starterCard = document.getElementById('starter-bundle-card');
       if (starterCard) starterCard.classList.toggle('hidden', state.starterPackClaimed);
 
+      // VIP labels are no longer shown because passes are disabled in this APK.
       document.querySelectorAll('.profile-vip-pill').forEach(pill => {
-        if (state.isVip) {
-          pill.textContent = `👑 ${state.vipPlanLabel || 'VIP Active'}`;
-          pill.className = 'profile-vip-pill px-2.5 py-1 rounded-full bg-amber-400 text-black text-[10px] font-black shrink-0';
-        } else {
-          pill.textContent = 'Standard';
-          pill.className = 'profile-vip-pill px-2.5 py-1 rounded-full bg-zinc-800 border border-zinc-700 text-[10px] font-extrabold text-zinc-300 shrink-0';
-        }
+        pill.textContent = 'Standard';
+        pill.className = 'profile-vip-pill px-2.5 py-1 rounded-full bg-zinc-800 border border-zinc-700 text-[10px] font-extrabold text-zinc-300 shrink-0';
       });
     }
 
@@ -3845,10 +3818,10 @@
         recordContinueWatchingProgress(series.id, nextEp.num, 5);
         saveAppState(); renderVerticalFeed();
         if (isEpisodeUnlocked(series, nextEp)) showToast(`⏭️ Auto-playing Episode ${nextEp.num}`);
-        else showToast(`🔒 Episode ${nextEp.num} requires Coins or VIP`);
+        else showToast(`🔒 Episode ${nextEp.num} requires Coins or a rewarded ad`);
       };
       // Only show after playback has ended; an unavailable ad never delays playback.
-      if (!isVipEntitled() && runtime.interstitialReady && !runtime.interstitialInFlight) {
+      if (runtime.interstitialReady && !runtime.interstitialInFlight) {
         void showInterstitialIfReady('episode-end').then(advanceEpisode);
       } else advanceEpisode();
     }
@@ -3980,9 +3953,6 @@
                   </button>
                   <button onclick="triggerRewardedAd({ seriesId: '${series.id}', epNum: ${ep.num} })" class="w-full py-2.5 px-4 rounded-2xl bg-zinc-900 hover:bg-zinc-800 border border-amber-500/40 text-amber-300 font-extrabold text-xs">
                     ▶ Watch Ad to Unlock This Episode
-                  </button>
-                  <button onclick="jumpToStoreSection('vip')" class="w-full py-2 px-4 rounded-2xl bg-gradient-to-r from-amber-500 to-yellow-400 text-black font-black text-xs">
-                    👑 Get VIP Pass (Unlock All Episodes)
                   </button>
                 </div>
               </div>
@@ -5384,8 +5354,13 @@
     function confirmCheckoutPurchase() {
       const item = runtime.activeCheckout;
       if (!item) return;
+      if (item.sku === 'vip7' || item.sku === 'vip30') {
+        closeAllSheets();
+        showToast('VIP passes are currently unavailable.');
+        return;
+      }
 
-      // SECURITY: Never grant paid coins, VIP, or starter-pack entitlements
+      // SECURITY: Never grant paid coins or starter-pack entitlements
       // from a client-side button click. Only a verified server-side payment
       // webhook may fulfill a purchase.
       showToast('Secure payment checkout is not connected yet. No payment was taken and no items were activated.');
@@ -5405,7 +5380,6 @@
     }
 
     async function triggerRewardedAd(unlockTarget = null) {
-      if (isVipEntitled()) { showToast('👑 Your VIP pass is completely ad-free.'); return; }
       if (state.adsWatchedToday >= state.maxAdsPerDay) {
         showToast('Daily rewarded ad limit reached (5/5). Come back tomorrow!');
         return;
