@@ -119,6 +119,7 @@ Deno.serve(async req => {
   if (req.method !== "POST") return reply(405, { error: "POST or signed GET callback required." });
   try {
     const userId = await authenticate(req);
+    if (!ALLOWED_AD_UNIT_IDS.length) return reply(503, { error: "AdMob rewarded ad unit allowlist is not configured. Rewards remain disabled." });
     const body = await req.json().catch(() => ({}));
     if (body.action !== "prepare") return reply(400, { error: "Unsupported action." });
     return await issueSession(userId);
