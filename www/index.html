@@ -5419,8 +5419,123 @@
     }
 
     async function triggerRewardedAd(unlockTarget = null) {
-      showToast('Rewarded ads are temporarily paused until AdMob server-side verification is connected.');
-      return;
+      if (isVipEntitled()) { showToast('👑 Your VIP pass is completely ad-free.'); return; }
+      if (state.adsWatchedToday >= state.maxAdsPerDay) {
+        showToast('Daily rewarded ad limit reached (5/5). Come back tomorrow!');
+        return;
+      }
+      if (runtime.adInFlight) {
+        showToast('A rewarded ad is already in progress.');
+        return;
+      }
+
+      const admob = getCapacitorAdMobPlugin();
+      const isNative = Boolean(window.Capacitor && typeof window.Capacitor.isNativePlatform === 'function' && window.Capacitor.isNativePlatform());
+      if (!isNative || !admob || typeof admob.prepareRewardVideoAd !== 'function' || typeof admob.showRewardVideoAd !== 'function') {
+        showToast('Verified rewarded video ads are available in the installed app only.');
+        return;
+      }
+
+      const user = runtime.fbAuth?.currentUser;
+      if (!user || user.isAnonymous) {
+        showToast('Sign in to a permanent NEXORA account before earning coins.');
+        return;
+      }
+
+      closeAllSheets();
+      runtime.pendingAdTarget = unlockTarget;
+      runtime.isSheetOpen = true;
+      const adAttemptId = (runtime.adAttemptId || 0) + 1;
+      runtime.adAttemptId = adAttemptId;
+      runtime.adRewardClaimed = false;
+      runtime.adInFlight = true;
+      const previousCoins = Math.max(0, Number(state.purchasedCoins) || 0) + Math.max(0, Number(state.bonusCoins) || 0);
+
+      try {
+        if (!state.admob.initialized) {
+          await admob.initialize({ requestTrackingAuthorization: true, initializeForTesting: false });
+          state.admob.initialized = true;
+        }
+        if (runtime.adAttemptId !== adAttemptId) return;
+
+        const platform = typeof window.Capacitor.getPlatform === 'function' ? window.Capacitor.getPlatform() : 'android';
+        const adId = platform === 'ios'
+          ? (state.admob.iosRewardedId || NEXORA_DEFAULT_CONFIG.admob.iosRewardedId)
+          : (state.admob.androidRewardedId || NEXORA_DEFAULT_CONFIG.admob.androidRewardedId);
+        if (!adId || adId.includes('3940256099942544')) throw new Error('A production rewarded video ad unit ID is not configured.');
+
+        const cfg = NEXORA_DEFAULT_CONFIG.studioCatalog;
+        const endpoint = String(cfg?.url || '').replace(/\/$/, '') + '/functions/v1/nexora-admob-ssv';
+        if (!cfg?.publishableKey || !endpoint.startsWith('https://')) throw new Error('Secure AdMob reward verification is not configured.');
+
+        const idToken = await user.getIdToken();
+        const sessionResponse = await fetch(endpoint, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', 'apikey': cfg.publishableKey, 'Authorization': 'Bearer ' + idToken },
+          body: JSON.stringify({ action: 'prepare' })
+        });
+        const session = await sessionResponse.json().catch(() => ({}));
+        if (!sessionResponse.ok || !session.userId || !session.customData) {
+          throw new Error(session.error || 'Could not prepare a secure reward session.');
+        }
+        if (runtime.adAttemptId !== adAttemptId) return;
+
+        showToast('Loading verified Google rewarded video...');
+        await admob.prepareRewardVideoAd({
+          adId,
+          isTesting: false,
+          ssv: { userId: session.userId, customData: session.customData }
+        });
+        if (runtime.adAttemptId !== adAttemptId) return;
+
+        const reward = await admob.showRewardVideoAd({ adId });
+        const rewardAmount = Number(reward && reward.amount);
+        const rewardType = typeof (reward && reward.type) === 'string' ? reward.type.trim() : '';
+        if (!Number.isFinite(rewardAmount) || rewardAmount <= 0 || !rewardType) {
+          throw new Error('Google did not confirm a valid rewarded-video result.');
+        }
+        if (runtime.adAttemptId !== adAttemptId) return;
+
+        runtime.adRewardClaimed = true;
+        showToast('Ad watched. Waiting for Google’s secure reward confirmation...');
+        let credited = false;
+        for (let attempt = 0; attempt < 8; attempt++) {
+          if (runtime.adAttemptId !== adAttemptId) return;
+          await new Promise(resolve => setTimeout(resolve, 2000));
+          const synced = await pullWalletAndUnlocksFromSupabase();
+          const currentCoins = Math.max(0, Number(state.purchasedCoins) || 0) + Math.max(0, Number(state.bonusCoins) || 0);
+          if (synced && currentCoins >= previousCoins + Number(session.rewardAmount || 10)) {
+            credited = true;
+            break;
+          }
+        }
+        runtime.adAttemptId += 1;
+        runtime.adInFlight = false;
+        runtime.adRewardClaimed = false;
+        runtime.pendingAdTarget = null;
+        runtime.isSheetOpen = false;
+        if (credited) {
+          state.adsWatchedToday = Math.min(state.maxAdsPerDay, state.adsWatchedToday + 1);
+          saveAppState();
+          syncWalletUI();
+          showToast('✓ Google verified your ad. 10 bonus coins were added to your cloud wallet.');
+        } else {
+          showToast('Your ad was watched. Google’s reward callback is still pending; check your wallet again shortly.');
+        }
+      } catch (error) {
+        if (runtime.adAttemptId === adAttemptId) {
+          runtime.adAttemptId += 1;
+          runtime.adInFlight = false;
+          runtime.adRewardClaimed = false;
+          runtime.pendingAdTarget = null;
+          runtime.isSheetOpen = false;
+        }
+        console.warn('[NEXORA ads] Verified rewarded-video flow failed:', error);
+        showToast('Rewarded video unavailable or not verified. No coins were added.');
+      }
+    }
+
+
       if (isVipEntitled()) { showToast('👑 Your VIP pass is completely ad-free.'); return; }
       if (state.adsWatchedToday >= state.maxAdsPerDay) {
         showToast('Daily rewarded ad limit reached (5/5). Come back tomorrow!');
