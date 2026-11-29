@@ -8,7 +8,7 @@
   },
   "plugins": {
     "SplashScreen": {
-      "launchShowDuration": 2000,
+      "launchShowDuration": 2500,
       "launchFadeOutDuration": 350,
       "splashFullScreen": true,
       "splashImmersive": true,
