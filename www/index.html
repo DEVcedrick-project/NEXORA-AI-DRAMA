@@ -1158,6 +1158,8 @@
       resetConfirmStep: false,
       splashDismissed: false,
       splashTimer: null,
+      splashStartedAt: Date.now(),
+      wtePausedNoticeShown: false,
       activeLiveNotif: null,
       liveNotifTimer: null,
       lastContinueSaveMs: 0,
@@ -1237,7 +1239,7 @@
       if (runtime.splashTimer) clearTimeout(runtime.splashTimer);
       runtime.splashTimer = setTimeout(() => {
         dismissSplashScreen();
-      }, 2000);
+      }, 2500);
     }
 
     function drawNexoraBrandArtwork(ctx, w, h, mode = 'icon') {
@@ -2199,10 +2201,16 @@
     function showToast(msg) {
       const container = document.getElementById('toast-banner');
       if (!container) return;
+      const message = String(msg ?? '');
+      // Collapse identical active notices instead of stacking duplicates over the player.
+      const existing = Array.from(container.children).find(node => node.textContent === message);
+      if (existing) return;
       const el = document.createElement('div');
       el.className = 'px-3.5 py-2 rounded-full bg-zinc-900/95 border border-white/15 text-[11px] font-bold text-white shadow-xl backdrop-blur-md transition-all duration-300';
-      el.textContent = msg;
+      el.textContent = message;
       container.appendChild(el);
+      // Keep transient notices from obscuring the video if different events arrive together.
+      while (container.children.length > 3) container.firstElementChild?.remove();
       setTimeout(() => {
         el.style.opacity = '0';
         el.style.transform = 'translateY(-6px)';
@@ -3399,7 +3407,12 @@
 
     function claimWteReward() {
       if (!state.wte.readyToClaim || runtime.isClaimingWte) return;
-      showToast('Watch-to-Earn rewards are paused until secure server verification is enabled.');
+      // Rewards remain securely blocked until server verification is configured.
+      // Auto-claim may call this every animation tick, so notify only once per app session.
+      if (!runtime.wtePausedNoticeShown) {
+        runtime.wtePausedNoticeShown = true;
+        showToast('Watch-to-Earn rewards are paused until secure server verification is enabled.');
+      }
       return;
       runtime.isClaimingWte = true;
 
@@ -5696,7 +5709,7 @@
       });
 
       // Keep the branded intro visible long enough for the logo and loading animation.
-      runtime.splashTimer = setTimeout(() => dismissSplashScreen(), 2000);
+      runtime.splashTimer = setTimeout(() => dismissSplashScreen(), 2500);
 
       // Ask for notification permission only after the first screen is visible,
       // so the Android permission dialog never interrupts the branded splash.
@@ -5721,8 +5734,11 @@
       runtime.bootstrapStarted = true;
       void bootstrapNexoraApp().catch(error => {
         recordRuntimeError('bootstrap', error);
-        // Never leave a user trapped behind the splash after a startup exception.
-        try { dismissSplashScreen(); } catch (_splashError) {}
+        // Preserve the branded splash's minimum visible time even if startup fails.
+        const elapsed = Date.now() - (runtime.splashStartedAt || Date.now());
+        window.setTimeout(() => {
+          try { dismissSplashScreen(); } catch (_splashError) {}
+        }, Math.max(0, 2500 - elapsed));
         try { showToast('NEXORA encountered a startup issue. Please reopen the app if this continues.'); } catch (_toastError) {}
       });
     }
