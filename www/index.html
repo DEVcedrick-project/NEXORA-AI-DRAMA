@@ -3161,42 +3161,17 @@
       return Boolean(state.unlockedEpisodes[`${series.id}_ep${ep.num}`]);
     }
 
-    function creditCoins(amount, bucket = 'bonus', reason = 'Reward') {
-      const val = Math.max(0, Math.floor(Number(amount) || 0));
-      if (!val) return;
-      if (bucket === 'purchased') {
-        state.purchasedCoins += val;
-      } else {
-        state.bonusCoins += val;
-      }
-      state.walletHistory.unshift({
-        title: reason,
-        amount: `+${val} ${bucket === 'purchased' ? 'Coins' : 'Bonus'}`,
-        type: 'credit',
-        time: 'Just now'
-      });
-      saveAppState();
-      syncWalletUI();
-      // Coin rewards remain local until a trusted server-side reward/ledger API exists.
+    function creditCoins(_amount, _bucket = 'bonus', _reason = 'Reward') {
+      // Client-only coin grants are disabled. Only verified server transactions
+      // may change a wallet balance; AdMob SSV integration is a release blocker.
+      console.warn('[NEXORA Wallet] Ignored a client-only coin credit request.');
+      return false;
     }
 
-    function unlockEpisodeWithRewardedAd(seriesId, epNum) {
-      const series = getSeriesById(seriesId);
-      if (!series) return;
-      const ep = series.episodes.find(e => e.num === epNum);
-      if (!ep || isEpisodeUnlocked(series, ep)) return;
-
-      const key = `${seriesId}_ep${epNum}`;
-      state.unlockedEpisodes[key] = true;
-      state.activeEpisodeBySeries[seriesId] = epNum;
-      recordContinueWatchingProgress(seriesId, epNum, 10);
-      saveAppState();
-      renderVerticalFeed();
-      closeAllSheets();
-
-      // Client-side ad callbacks cannot grant a server-authoritative entitlement.
-      // This local unlock is intentionally not written to Firebase or Supabase.
-      showToast(`🎬 Episode ${epNum} unlocked on this device. Secure account sync is not enabled yet.`);
+    function unlockEpisodeWithRewardedAd(_seriesId, _epNum) {
+      // A client callback is not proof of an earned ad reward.
+      showToast('Ad reward verification is being secured. This episode was not unlocked.');
+      return false;
     }
 
         async function unlockEpisodeWithCoins(seriesId, epNum) {
@@ -5572,28 +5547,13 @@
     }
 
     function completeRewardedAdClaim(expectedAttemptId = runtime.adAttemptId) {
-      // A reward callback is valid only for the current, not-yet-claimed ad.
       if (expectedAttemptId !== runtime.adAttemptId || !runtime.adRewardClaimed) return;
-
-      // Invalidate this attempt immediately: duplicate reward/dismiss events
-      // can no longer grant coins or unlock an episode a second time.
       runtime.adAttemptId += 1;
       runtime.adInFlight = false;
       cleanupAdMobListeners();
-      const target = runtime.pendingAdTarget;
       runtime.pendingAdTarget = null;
       runtime.isSheetOpen = false;
-
-      state.adsWatchedToday = Math.min(state.maxAdsPerDay, state.adsWatchedToday + 1);
-
-      if (target && target.seriesId && target.epNum) {
-        // An episode-unlock ad grants the episode directly; it must not charge coins.
-        unlockEpisodeWithRewardedAd(target.seriesId, target.epNum);
-      } else {
-        creditCoins(5, 'bonus', 'Rewarded Video Ad (+5 Coins)');
-        if (state.activeMainTab === 'profile') renderProfileView();
-        showToast('🎉 +5 Bonus Coins added to your wallet!');
-      }
+      showToast('Reward verification is not active yet. No coins or episode access were granted.');
     }
 
     function handleResetAppDataClick() {
