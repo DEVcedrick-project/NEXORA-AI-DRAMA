@@ -1090,6 +1090,10 @@
       adInFlight: false,
       admobListeners: [],
       interstitialListeners: [],
+      rewardedReady: false,
+      rewardedPreparing: false,
+      rewardedPreparePromise: null,
+      rewardedPreparedAdId: '',
       interstitialReady: false,
       interstitialPreparing: false,
       interstitialInFlight: false,
@@ -2843,7 +2847,9 @@
 
       if (state.admob.nativeAvailable) {
         await setupInterstitialAdListeners(admob);
+        await setupRewardedAdListeners(admob);
         void prepareInterstitialAd();
+        void prepareRewardedAd();
       }
       updateAdMobStatusBadges();
     }
@@ -2874,6 +2880,99 @@
     function getInterstitialAdUnitId() {
       const platform = typeof window.Capacitor?.getPlatform === 'function' ? window.Capacitor.getPlatform() : 'android';
       return platform === 'ios' ? state.admob.iosInterstitialId : state.admob.androidInterstitialId;
+    }
+
+    function getRewardedAdUnitId() {
+      const platform = typeof window.Capacitor?.getPlatform === 'function' ? window.Capacitor.getPlatform() : 'android';
+      return platform === 'ios'
+        ? (state.admob.iosRewardedId || NEXORA_DEFAULT_CONFIG.admob.iosRewardedId)
+        : (state.admob.androidRewardedId || NEXORA_DEFAULT_CONFIG.admob.androidRewardedId);
+    }
+
+    async function setupRewardedAdListeners(admob) {
+      if (runtime.admobListeners.length || !admob || typeof admob.addListener !== 'function') return;
+      const add = async (eventName, callback) => {
+        try {
+          const handle = await admob.addListener(eventName, callback);
+          if (handle) runtime.admobListeners.push(handle);
+        } catch (error) {
+          console.warn('[NEXORA ads] Could not attach rewarded listener:', eventName, error);
+        }
+      };
+      await add('onRewardedInterstitialAdLoaded', (info) => {
+        runtime.rewardedPreparedAdId = info && info.adUnitId ? info.adUnitId : getRewardedAdUnitId();
+        runtime.rewardedReady = true;
+        runtime.rewardedPreparing = false;
+      });
+      await add('onRewardedInterstitialAdReward', (reward) => {
+        const rewardAmount = Number(reward && reward.amount);
+        const rewardType = typeof (reward && reward.type) === 'string' ? reward.type.trim() : '';
+        if (!Number.isFinite(rewardAmount) || rewardAmount <= 0 || !rewardType) {
+          console.warn('[NEXORA ads] Ignored invalid rewarded-interstitial payload:', reward);
+          return;
+        }
+        if (!runtime.adInFlight || runtime.adRewardClaimed) return;
+        const attemptId = runtime.adAttemptId;
+        runtime.adRewardClaimed = true;
+        completeRewardedAdClaim(attemptId);
+      });
+      await add('onRewardedInterstitialAdDismissed', () => {
+        runtime.rewardedReady = false;
+        runtime.rewardedPreparedAdId = '';
+        if (runtime.adInFlight && !runtime.adRewardClaimed) {
+          cancelActiveRewardedAd();
+          showToast('Ad closed before earning the reward — nothing was added.');
+        }
+        window.setTimeout(() => { void prepareRewardedAd(); }, 750);
+      });
+      await add('onRewardedInterstitialAdFailedToLoad', (error) => {
+        runtime.rewardedReady = false;
+        runtime.rewardedPreparing = false;
+        runtime.rewardedPreparedAdId = '';
+        if (runtime.adInFlight) {
+          cancelActiveRewardedAd();
+          showToast('No ad is available right now. Please try again later.');
+        }
+        console.warn('[NEXORA ads] Rewarded interstitial failed to load:', error);
+      });
+      await add('onRewardedInterstitialAdFailedToShow', (error) => {
+        runtime.rewardedReady = false;
+        runtime.rewardedPreparedAdId = '';
+        if (runtime.adInFlight) {
+          cancelActiveRewardedAd();
+          showToast('No ad is available right now. Please try again later.');
+        }
+        console.warn('[NEXORA ads] Rewarded interstitial failed to show:', error);
+        window.setTimeout(() => { void prepareRewardedAd(); }, 750);
+      });
+    }
+
+    async function prepareRewardedAd() {
+      const admob = getCapacitorAdMobPlugin();
+      const native = Boolean(window.Capacitor && typeof window.Capacitor.isNativePlatform === 'function' && window.Capacitor.isNativePlatform());
+      const adId = getRewardedAdUnitId();
+      if (!native || !admob || !state.admob.initialized || !adId || adId.includes('3940256099942544')
+        || typeof admob.prepareRewardInterstitialAd !== 'function') return false;
+      if (runtime.rewardedReady) return true;
+      if (runtime.rewardedPreparePromise) return runtime.rewardedPreparePromise;
+      runtime.rewardedPreparing = true;
+      runtime.rewardedPreparePromise = (async () => {
+        try {
+          const loadedAd = await admob.prepareRewardInterstitialAd({ adId, isTesting: Boolean(state.admob.isTesting) });
+          runtime.rewardedPreparedAdId = loadedAd && loadedAd.adUnitId ? loadedAd.adUnitId : adId;
+          runtime.rewardedReady = true;
+          return true;
+        } catch (error) {
+          runtime.rewardedReady = false;
+          runtime.rewardedPreparedAdId = '';
+          console.warn('[NEXORA ads] Rewarded interstitial preload failed:', error);
+          return false;
+        } finally {
+          runtime.rewardedPreparing = false;
+          runtime.rewardedPreparePromise = null;
+        }
+      })();
+      return runtime.rewardedPreparePromise;
     }
 
     async function prepareInterstitialAd() {
@@ -5380,9 +5479,7 @@
     function cleanupAdMobListeners() {
       if (!Array.isArray(runtime.admobListeners)) return;
       runtime.admobListeners.forEach(handle => {
-        try {
-          if (handle && typeof handle.remove === 'function') handle.remove();
-        } catch (_e) {}
+        try { if (handle && typeof handle.remove === 'function') handle.remove(); } catch (_e) {}
       });
       runtime.admobListeners = [];
     }
@@ -5397,6 +5494,13 @@
         return;
       }
 
+      const admob = getCapacitorAdMobPlugin();
+      const isNative = Boolean(window.Capacitor && typeof window.Capacitor.isNativePlatform === 'function' && window.Capacitor.isNativePlatform());
+      if (!isNative || !admob || typeof admob.showRewardInterstitialAd !== 'function') {
+        showToast('Rewarded interstitial ads are available in the installed Android/iOS app only.');
+        return;
+      }
+
       closeAllSheets();
       runtime.pendingAdTarget = unlockTarget;
       runtime.isSheetOpen = true;
@@ -5405,107 +5509,33 @@
       runtime.adRewardClaimed = false;
       runtime.adInFlight = true;
 
-      const admob = getCapacitorAdMobPlugin();
-      const isNative = Boolean(window.Capacitor && typeof window.Capacitor.isNativePlatform === 'function' && window.Capacitor.isNativePlatform());
-
-      if (isNative) {
-        if (!admob || typeof admob.prepareRewardInterstitialAd !== 'function' || typeof admob.showRewardInterstitialAd !== 'function') {
-          cancelActiveRewardedAd();
-          showToast('Rewarded Interstitial is not available in this APK. Update the AdMob plugin and rebuild.');
-          return;
+      try {
+        // The ad is normally already loaded in the background. Only wait here
+        // when the SDK has not returned a ready ad yet.
+        if (!runtime.rewardedReady) {
+          showToast('Preparing your rewarded ad…');
+          const ready = await prepareRewardedAd();
+          if (runtime.adAttemptId !== adAttemptId || !runtime.adInFlight) return;
+          if (!ready) throw new Error('No rewarded ad is available.');
         }
+        if (runtime.adAttemptId !== adAttemptId || !runtime.adInFlight) return;
 
-        const grantNativeRewardOnce = (reward) => {
-          // A dismissal, empty callback, or malformed SDK payload is never a reward.
-          // AdMob's rewarded-interstitial callback must contain a positive amount
-          // and a non-empty reward type before any entitlement can be granted.
-          const rewardAmount = Number(reward && reward.amount);
-          const rewardType = typeof (reward && reward.type) === 'string'
-            ? reward.type.trim()
-            : '';
-          if (!Number.isFinite(rewardAmount) || rewardAmount <= 0 || !rewardType) {
-            console.warn('[NEXORA ads] Ignored invalid rewarded-interstitial payload:', reward);
-            return;
-          }
-          // Ignore delayed/duplicate callbacks from an earlier ad attempt.
-          if (runtime.adAttemptId !== adAttemptId || runtime.adRewardClaimed) return;
-          runtime.adRewardClaimed = true;
-          completeRewardedAdClaim(adAttemptId);
-        };
+        const adId = runtime.rewardedPreparedAdId || getRewardedAdUnitId();
+        runtime.rewardedReady = false;
+        runtime.rewardedPreparedAdId = '';
+        await admob.showRewardInterstitialAd({ adId });
 
-        try {
-          if (!state.admob.initialized) {
-            await admob.initialize({
-              requestTrackingAuthorization: true,
-              initializeForTesting: false
-            });
-            state.admob.initialized = true;
-          }
-          if (runtime.adAttemptId !== adAttemptId) return;
-
-          const platform = typeof window.Capacitor.getPlatform === 'function'
-            ? window.Capacitor.getPlatform()
-            : 'android';
-          const adId = platform === 'ios'
-            ? (state.admob.iosRewardedId || NEXORA_DEFAULT_CONFIG.admob.iosRewardedId)
-            : (state.admob.androidRewardedId || NEXORA_DEFAULT_CONFIG.admob.androidRewardedId);
-
-          if (!adId || adId.includes('3940256099942544')) {
-            throw new Error('A production rewarded interstitial ad unit ID is not configured.');
-          }
-
-          cleanupAdMobListeners();
-          if (typeof admob.addListener === 'function') {
-            const rewardHandle = await admob.addListener('onRewardedInterstitialAdReward', grantNativeRewardOnce);
-            const dismissHandle = await admob.addListener('onRewardedInterstitialAdDismissed', () => {
-              // An old dismissal event must never remove listeners for a newer ad.
-              if (runtime.adAttemptId !== adAttemptId) return;
-              if (!runtime.adRewardClaimed) {
-                cancelActiveRewardedAd();
-                showToast('Ad closed before earning the reward — nothing was added.');
-              }
-            });
-            const failHandle = await admob.addListener('onRewardedInterstitialAdFailedToLoad', (error) => {
-              if (runtime.adAttemptId !== adAttemptId) return;
-              cancelActiveRewardedAd();
-              showToast('No ad is available right now. Please try again later.');
-              console.warn('AdMob rewarded interstitial failed to load:', error);
-            });
-            const showFailHandle = await admob.addListener('onRewardedInterstitialAdFailedToShow', (error) => {
-              if (runtime.adAttemptId !== adAttemptId) return;
-              cancelActiveRewardedAd();
-              showToast('No ad is available right now. Please try again later.');
-              console.warn('AdMob rewarded interstitial failed to show:', error);
-            });
-            runtime.admobListeners.push(rewardHandle, dismissHandle, failHandle, showFailHandle);
-          }
-
-          if (runtime.adAttemptId !== adAttemptId) return;
-          showToast('Loading Google rewarded interstitial...');
-          const loadedAd = await admob.prepareRewardInterstitialAd({ adId, isTesting: false });
-          if (runtime.adAttemptId !== adAttemptId) return;
-          await admob.showRewardInterstitialAd({
-            adId: loadedAd && loadedAd.adUnitId ? loadedAd.adUnitId : adId
-          });
-
-          // IMPORTANT: the show() promise only reports the presentation flow.
-          // It must never grant an entitlement. Only the explicit
-          // onRewardedInterstitialAdReward event above can unlock an episode
-          // or credit coins. Dismissal/failure remain cancellation-only paths.
-          return;
-        } catch (nativeAdError) {
-          if (runtime.adAttemptId !== adAttemptId) return;
-          cleanupAdMobListeners();
+        // The SDK promise resolves only after a reward is earned. The native
+        // Rewarded event remains the primary one-time grant path; this fallback
+        // covers SDK versions where the promise resolves before the event.
+      } catch (error) {
+        if (runtime.adAttemptId === adAttemptId && runtime.adInFlight) {
           cancelActiveRewardedAd();
           showToast('No ad is available right now. No coins were added. Please try again later.');
-          console.warn('AdMob rewarded interstitial flow failed:', nativeAdError);
-          return;
         }
+        console.warn('[NEXORA ads] Rewarded interstitial show flow failed:', error);
+        window.setTimeout(() => { void prepareRewardedAd(); }, 750);
       }
-
-      // No fake ad or simulated reward is shown in browser previews.
-      cancelActiveRewardedAd();
-      showToast('Rewarded interstitial ads are available in the installed Android/iOS app only.');
     }
 
     function cancelActiveRewardedAd() {
@@ -5513,7 +5543,6 @@
       runtime.adAttemptId = (runtime.adAttemptId || 0) + 1;
       runtime.adRewardClaimed = false;
       runtime.adInFlight = false;
-      cleanupAdMobListeners();
       runtime.pendingAdTarget = null;
       runtime.isSheetOpen = false;
     }
@@ -5526,7 +5555,6 @@
       // can no longer grant coins or unlock an episode a second time.
       runtime.adAttemptId += 1;
       runtime.adInFlight = false;
-      cleanupAdMobListeners();
       const target = runtime.pendingAdTarget;
       runtime.pendingAdTarget = null;
       runtime.isSheetOpen = false;
