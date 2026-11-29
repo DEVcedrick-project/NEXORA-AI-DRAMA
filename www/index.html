@@ -5442,6 +5442,13 @@
         return;
       }
 
+      const walletReady = await pullWalletAndUnlocksFromSupabase();
+      if (!walletReady) {
+        showToast('Please reconnect your secure wallet before watching a rewarded ad.');
+        return;
+      }
+      const previousCoins = Math.max(0, Number(state.purchasedCoins) || 0) + Math.max(0, Number(state.bonusCoins) || 0);
+
       closeAllSheets();
       runtime.pendingAdTarget = unlockTarget;
       runtime.isSheetOpen = true;
@@ -5449,8 +5456,6 @@
       runtime.adAttemptId = adAttemptId;
       runtime.adRewardClaimed = false;
       runtime.adInFlight = true;
-      const previousCoins = Math.max(0, Number(state.purchasedCoins) || 0) + Math.max(0, Number(state.bonusCoins) || 0);
-
       try {
         if (!state.admob.initialized) {
           await admob.initialize({ requestTrackingAuthorization: true, initializeForTesting: false });
