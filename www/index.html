@@ -3398,6 +3398,8 @@
 
     function claimWteReward() {
       if (!state.wte.readyToClaim || runtime.isClaimingWte) return;
+      showToast('Watch-to-Earn rewards are paused until secure server verification is enabled.');
+      return;
       runtime.isClaimingWte = true;
 
       const completedCycle = state.wte.cycle;
@@ -4657,10 +4659,7 @@
       try {
         const result = await callNexoraSocial('comment', seriesId, { comment });
         applyNexoraSocialSnapshot(result);
-        if (!state.missions.commentClaimed) {
-          state.missions.commentClaimed = true;
-          creditCoins(15, 'bonus', 'Mission: First Episode Comment');
-        }
+        // Mission coins are granted only by the trusted reward API.
         input.value = '';
         renderSocialComments(seriesId);
       } catch (error) {
@@ -5334,6 +5333,8 @@
 
     function claimDailyCheckIn() {
       if (state.dailyCheckIn.claimedToday) return;
+      showToast('Daily coin rewards are paused until secure server verification is enabled.');
+      return;
       const rewards = [15, 20, 25, 30, 40, 50, 100];
       const streak = state.dailyCheckIn.streakDay || 1;
       const amt = rewards[Math.min(6, streak - 1)];
@@ -5347,6 +5348,8 @@
 
     function claimWatch30sMission() {
       if (state.missions.watch30sClaimed || (state.missions.watch30sSec || 0) < 30) return;
+      showToast('Mission coin rewards are paused until secure server verification is enabled.');
+      return;
       state.missions.watch30sClaimed = true;
       creditCoins(25, 'bonus', 'Mission: Watch 30s on For You');
       renderProfileView();
@@ -5415,6 +5418,8 @@
     }
 
     async function triggerRewardedAd(unlockTarget = null) {
+      showToast('Rewarded ads are temporarily paused until AdMob server-side verification is connected.');
+      return;
       if (isVipEntitled()) { showToast('👑 Your VIP pass is completely ad-free.'); return; }
       if (state.adsWatchedToday >= state.maxAdsPerDay) {
         showToast('Daily rewarded ad limit reached (5/5). Come back tomorrow!');
