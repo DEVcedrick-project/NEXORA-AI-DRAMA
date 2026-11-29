@@ -2591,40 +2591,9 @@
       // manifest URL/checksum or present an older APK as the current update.
       // Existing update notifications are revalidated against update.json on tap.
 
-      const unsubWallet = onValue(ref(db, `users/${uid}/wallet`), (snap) => {
-        const w = snap.val();
-        if (w && typeof w === 'object') {
-          state.purchasedCoins = Math.max(0, Math.floor(Number(w.purchasedCoins) || 0));
-          state.bonusCoins = Math.max(0, Math.floor(Number(w.bonusCoins) || 0));
-        }
-        // A missing wallet belongs to this UID only; do not retain the wallet
-        // from the account that was signed in before it.
-        saveAppState();
-        syncWalletUI();
-      }, () => {});
-      runtime.fbUnsubs.push(unsubWallet);
-
-      const unsubVip = onValue(ref(db, `users/${uid}/vipStatus`), (snap) => {
-        const v = snap.val();
-        const exp = Number(v?.vipExpiresAt) || 0;
-        state.vipExpiresAt = exp;
-        state.isVip = Boolean(v?.isVip) && (!exp || exp > Date.now());
-        state.vipPlanLabel = state.isVip ? (v?.planLabel || 'VIP Pass') : '';
-        saveAppState();
-        syncWalletUI();
-        renderVerticalFeed();
-      }, () => {});
-      runtime.fbUnsubs.push(unsubVip);
-
-      const unsubUnlocks = onValue(ref(db, `users/${uid}/unlockedEpisodes`), (snap) => {
-        const u = snap.val();
-        if (u && typeof u === 'object') {
-          state.unlockedEpisodes = { ...state.unlockedEpisodes, ...u };
-          saveAppState();
-          renderVerticalFeed();
-        }
-      }, () => {});
-      runtime.fbUnsubs.push(unsubUnlocks);
+      // Wallet, VIP and episode entitlements are not read from Firebase RTDB.
+      // The Firebase-token-verified wallet API is the sole source of truth.
+      void pullWalletAndUnlocksFromSupabase();
     }
 
 
@@ -2820,30 +2789,64 @@
     }
 
     async function initSupabaseClient(_customCfg = null, _pullRemote = true) {
-      // Wallet and entitlement tables intentionally deny direct anon-client access.
-      // Until a Firebase-token-verifying wallet Edge Function is integrated, do not
-      // mark a publishable-key client as a connected or authoritative wallet backend.
       state.supabase.connected = false;
       runtime.sbClient = null;
       updateFirebaseSyncBadges();
+      if (_pullRemote) return await pullWalletAndUnlocksFromSupabase();
       return false;
     }
 
-        async function pullWalletAndUnlocksFromSupabase() {
-      // Deliberately fail closed: wallet and unlock data are server-owned.
-      // Never hydrate authoritative entitlements from a public client key.
-      state.supabase.connected = false;
-      updateFirebaseSyncBadges();
-      return false;
+    async function callNexoraWalletApi(action, payload = {}) {
+      const user = runtime.fbAuth?.currentUser;
+      if (!user || user.isAnonymous) throw new Error('PERMANENT_ACCOUNT_REQUIRED');
+      const cfg = NEXORA_DEFAULT_CONFIG.studioCatalog;
+      const baseUrl = String(cfg?.url || '');
+      const endpoint = (baseUrl.endsWith('/') ? baseUrl.slice(0, -1) : baseUrl) + '/functions/v1/nexora-wallet';
+      if (!cfg?.publishableKey || !endpoint.startsWith('https://')) throw new Error('WALLET_API_NOT_CONFIGURED');
+      const idToken = await user.getIdToken();
+      const response = await fetch(endpoint, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'apikey': cfg.publishableKey, 'Authorization': 'Bearer ' + idToken },
+        body: JSON.stringify({ action, ...payload })
+      });
+      const result = await response.json().catch(() => ({}));
+      if (!response.ok) throw new Error(result.error || 'WALLET_API_REQUEST_FAILED');
+      return result;
     }
 
-        async function syncStateToSupabaseNow(showFeedback = false) {
-      // Direct client upserts are denied by the production RLS policy. Keep this
-      // compatibility function inert until the trusted wallet API is integrated.
-      if (showFeedback) {
-        showToast('Secure wallet cloud sync is not enabled yet. Your current wallet remains on this device.');
+    async function pullWalletAndUnlocksFromSupabase() {
+      try {
+        if (!runtime.fbAuth?.currentUser || runtime.fbAuth.currentUser.isAnonymous) {
+          state.supabase.connected = false;
+          updateFirebaseSyncBadges();
+          return false;
+        }
+        const result = await callNexoraWalletApi('wallet');
+        const wallet = result.wallet || {};
+        state.purchasedCoins = Math.max(0, Math.floor(Number(wallet.purchasedCoins) || 0));
+        state.bonusCoins = Math.max(0, Math.floor(Number(wallet.bonusCoins) || 0));
+        state.isVip = Boolean(wallet.isVip);
+        state.vipExpiresAt = Math.max(0, Number(wallet.vipExpiresAt) || 0);
+        state.vipPlanLabel = state.isVip ? String(wallet.vipPlanLabel || 'VIP Pass') : '';
+        state.unlockedEpisodes = wallet.unlockedEpisodes && typeof wallet.unlockedEpisodes === 'object' ? { ...wallet.unlockedEpisodes } : {};
+        state.supabase.connected = true;
+        saveAppState();
+        syncWalletUI();
+        renderVerticalFeed();
+        updateFirebaseSyncBadges();
+        return true;
+      } catch (error) {
+        state.supabase.connected = false;
+        console.warn('[NEXORA Wallet] Secure cloud wallet refresh failed:', error);
+        updateFirebaseSyncBadges();
+        return false;
       }
-      return false;
+    }
+
+    async function syncStateToSupabaseNow(showFeedback = false) {
+      const ok = await pullWalletAndUnlocksFromSupabase();
+      if (showFeedback) showToast(ok ? '✓ Secure wallet and episode access synchronized.' : 'Secure wallet sync is unavailable. No account data was changed.');
+      return ok;
     }
 
         function getCapacitorAdMobPlugin() {
@@ -3159,45 +3162,20 @@
       return Boolean(state.unlockedEpisodes[`${series.id}_ep${ep.num}`]);
     }
 
-    function creditCoins(amount, bucket = 'bonus', reason = 'Reward') {
-      const val = Math.max(0, Math.floor(Number(amount) || 0));
-      if (!val) return;
-      if (bucket === 'purchased') {
-        state.purchasedCoins += val;
-      } else {
-        state.bonusCoins += val;
-      }
-      state.walletHistory.unshift({
-        title: reason,
-        amount: `+${val} ${bucket === 'purchased' ? 'Coins' : 'Bonus'}`,
-        type: 'credit',
-        time: 'Just now'
-      });
-      saveAppState();
-      syncWalletUI();
-      // Coin rewards remain local until a trusted server-side reward/ledger API exists.
+    function creditCoins(_amount, _bucket = 'bonus', _reason = 'Reward') {
+      // Client-only coin grants are disabled. Only verified server transactions
+      // may change a wallet balance; AdMob SSV integration is a release blocker.
+      console.warn('[NEXORA Wallet] Ignored a client-only coin credit request.');
+      return false;
     }
 
-    function unlockEpisodeWithRewardedAd(seriesId, epNum) {
-      const series = getSeriesById(seriesId);
-      if (!series) return;
-      const ep = series.episodes.find(e => e.num === epNum);
-      if (!ep || isEpisodeUnlocked(series, ep)) return;
-
-      const key = `${seriesId}_ep${epNum}`;
-      state.unlockedEpisodes[key] = true;
-      state.activeEpisodeBySeries[seriesId] = epNum;
-      recordContinueWatchingProgress(seriesId, epNum, 10);
-      saveAppState();
-      renderVerticalFeed();
-      closeAllSheets();
-
-      // Client-side ad callbacks cannot grant a server-authoritative entitlement.
-      // This local unlock is intentionally not written to Firebase or Supabase.
-      showToast(`🎬 Episode ${epNum} unlocked on this device. Secure account sync is not enabled yet.`);
+    function unlockEpisodeWithRewardedAd(_seriesId, _epNum) {
+      // A client callback is not proof of an earned ad reward.
+      showToast('Ad reward verification is being secured. This episode was not unlocked.');
+      return false;
     }
 
-        function unlockEpisodeWithCoins(seriesId, epNum) {
+        async function unlockEpisodeWithCoins(seriesId, epNum) {
       const series = getSeriesById(seriesId);
       const ep = series?.episodes.find(e => e.num === epNum);
       if (!ep) return;
@@ -3206,39 +3184,39 @@
         renderVerticalFeed();
         return;
       }
-
-      const cost = Number(ep.num) <= 3 ? 0 : 30;
-      if (getTotalCoins() < cost) {
-        showToast(`Need ${cost} Coins! Watch an ad or top up.`);
-        jumpToStoreSection('coins');
+      if (Number(ep.num) <= 3) {
+        state.unlockedEpisodes[`${seriesId}_ep${epNum}`] = true;
+        state.activeEpisodeBySeries[seriesId] = epNum;
+        renderVerticalFeed();
         return;
       }
-
-      if (state.bonusCoins >= cost) {
-        state.bonusCoins -= cost;
-      } else {
-        const remainder = cost - state.bonusCoins;
-        state.bonusCoins = 0;
-        state.purchasedCoins = Math.max(0, state.purchasedCoins - remainder);
+      if (!runtime.fbAuth?.currentUser || runtime.fbAuth.currentUser.isAnonymous) {
+        showToast('Sign in to your NEXORA account to securely unlock and save episodes.');
+        openAuthModal('login');
+        return;
       }
-
-      const key = `${seriesId}_ep${epNum}`;
-      state.unlockedEpisodes[key] = true;
-      state.activeEpisodeBySeries[seriesId] = epNum;
-      recordContinueWatchingProgress(seriesId, epNum, 10);
-      state.walletHistory.unshift({
-        title: `Unlocked ${series.title} Ep ${epNum}`,
-        amount: `-${cost} Coins`,
-        type: 'debit',
-        time: 'Just now'
-      });
-
-      saveAppState();
-      syncWalletUI();
-      renderVerticalFeed();
-      closeAllSheets();
-      // No client-side write to server-protected wallet or entitlement records.
-      showToast(`🔓 Episode ${epNum} unlocked on this device. Secure wallet sync is not enabled yet.`);
+      try {
+        const result = await callNexoraWalletApi('unlock', { seriesId: String(seriesId), episodeNumber: Number(epNum) });
+        if (!result.ok) {
+          if (result.reason === 'INSUFFICIENT_COINS') {
+            await pullWalletAndUnlocksFromSupabase();
+            showToast('Need 30 Coins! Watch an ad or top up.');
+            jumpToStoreSection('coins');
+            return;
+          }
+          throw new Error(result.error || 'EPISODE_UNLOCK_FAILED');
+        }
+        state.unlockedEpisodes[`${seriesId}_ep${epNum}`] = true;
+        state.activeEpisodeBySeries[seriesId] = epNum;
+        recordContinueWatchingProgress(seriesId, epNum, 10);
+        await pullWalletAndUnlocksFromSupabase();
+        renderVerticalFeed();
+        closeAllSheets();
+        showToast(`🎬 Episode ${epNum} unlocked and saved to your account!`);
+      } catch (error) {
+        console.error('[NEXORA Wallet] Episode unlock failed:', error);
+        showToast('Could not securely unlock this episode. Your coins were not charged.');
+      }
     }
 
         function syncWalletUI() {
@@ -3421,6 +3399,8 @@
 
     function claimWteReward() {
       if (!state.wte.readyToClaim || runtime.isClaimingWte) return;
+      showToast('Watch-to-Earn rewards are paused until secure server verification is enabled.');
+      return;
       runtime.isClaimingWte = true;
 
       const completedCycle = state.wte.cycle;
@@ -4680,10 +4660,7 @@
       try {
         const result = await callNexoraSocial('comment', seriesId, { comment });
         applyNexoraSocialSnapshot(result);
-        if (!state.missions.commentClaimed) {
-          state.missions.commentClaimed = true;
-          creditCoins(15, 'bonus', 'Mission: First Episode Comment');
-        }
+        // Mission coins are granted only by the trusted reward API.
         input.value = '';
         renderSocialComments(seriesId);
       } catch (error) {
@@ -5215,20 +5192,9 @@
             if (runtime.fbDb) {
               const accountSnap = await get(ref(runtime.fbDb, `users/${u.uid}`));
               const accountData = accountSnap.val() || {};
-              if (accountData.wallet && typeof accountData.wallet === 'object') {
-                state.purchasedCoins = Math.max(0, Math.floor(Number(accountData.wallet.purchasedCoins) || 0));
-                state.bonusCoins = Math.max(0, Math.floor(Number(accountData.wallet.bonusCoins) || 0));
-              }
-              if (accountData.vipStatus && typeof accountData.vipStatus === 'object') {
-                const vip = accountData.vipStatus;
-                state.vipExpiresAt = Number(vip.vipExpiresAt) || 0;
-                state.isVip = Boolean(vip.isVip) && (!state.vipExpiresAt || state.vipExpiresAt > Date.now());
-                state.vipPlanLabel = state.isVip ? String(vip.planLabel || 'VIP Pass') : '';
-              }
-              if (accountData.unlockedEpisodes && typeof accountData.unlockedEpisodes === 'object') {
-                state.unlockedEpisodes = { ...accountData.unlockedEpisodes };
-              }
+              // Protected wallet, VIP and unlock records are loaded through nexora-wallet.
               attachRealtimeListeners(runtime.fbDb, u.uid);
+              await pullWalletAndUnlocksFromSupabase();
               state.firebase.connected = true;
               state.firebase.lastError = '';
             }
@@ -5368,6 +5334,8 @@
 
     function claimDailyCheckIn() {
       if (state.dailyCheckIn.claimedToday) return;
+      showToast('Daily coin rewards are paused until secure server verification is enabled.');
+      return;
       const rewards = [15, 20, 25, 30, 40, 50, 100];
       const streak = state.dailyCheckIn.streakDay || 1;
       const amt = rewards[Math.min(6, streak - 1)];
@@ -5381,6 +5349,8 @@
 
     function claimWatch30sMission() {
       if (state.missions.watch30sClaimed || (state.missions.watch30sSec || 0) < 30) return;
+      showToast('Mission coin rewards are paused until secure server verification is enabled.');
+      return;
       state.missions.watch30sClaimed = true;
       creditCoins(25, 'bonus', 'Mission: Watch 30s on For You');
       renderProfileView();
@@ -5449,6 +5419,128 @@
     }
 
     async function triggerRewardedAd(unlockTarget = null) {
+      if (isVipEntitled()) { showToast('👑 Your VIP pass is completely ad-free.'); return; }
+      if (state.adsWatchedToday >= state.maxAdsPerDay) {
+        showToast('Daily rewarded ad limit reached (5/5). Come back tomorrow!');
+        return;
+      }
+      if (runtime.adInFlight) {
+        showToast('A rewarded ad is already in progress.');
+        return;
+      }
+
+      const admob = getCapacitorAdMobPlugin();
+      const isNative = Boolean(window.Capacitor && typeof window.Capacitor.isNativePlatform === 'function' && window.Capacitor.isNativePlatform());
+      if (!isNative || !admob || typeof admob.prepareRewardVideoAd !== 'function' || typeof admob.showRewardVideoAd !== 'function') {
+        showToast('Verified rewarded video ads are available in the installed app only.');
+        return;
+      }
+
+      const user = runtime.fbAuth?.currentUser;
+      if (!user || user.isAnonymous) {
+        showToast('Sign in to a permanent NEXORA account before earning coins.');
+        return;
+      }
+
+      const walletReady = await pullWalletAndUnlocksFromSupabase();
+      if (!walletReady) {
+        showToast('Please reconnect your secure wallet before watching a rewarded ad.');
+        return;
+      }
+      const previousCoins = Math.max(0, Number(state.purchasedCoins) || 0) + Math.max(0, Number(state.bonusCoins) || 0);
+
+      closeAllSheets();
+      runtime.pendingAdTarget = unlockTarget;
+      runtime.isSheetOpen = true;
+      const adAttemptId = (runtime.adAttemptId || 0) + 1;
+      runtime.adAttemptId = adAttemptId;
+      runtime.adRewardClaimed = false;
+      runtime.adInFlight = true;
+      try {
+        if (!state.admob.initialized) {
+          await admob.initialize({ requestTrackingAuthorization: true, initializeForTesting: false });
+          state.admob.initialized = true;
+        }
+        if (runtime.adAttemptId !== adAttemptId) return;
+
+        const platform = typeof window.Capacitor.getPlatform === 'function' ? window.Capacitor.getPlatform() : 'android';
+        const adId = platform === 'ios'
+          ? (state.admob.iosRewardedId || NEXORA_DEFAULT_CONFIG.admob.iosRewardedId)
+          : (state.admob.androidRewardedId || NEXORA_DEFAULT_CONFIG.admob.androidRewardedId);
+        if (!adId || adId.includes('3940256099942544')) throw new Error('A production rewarded video ad unit ID is not configured.');
+
+        const cfg = NEXORA_DEFAULT_CONFIG.studioCatalog;
+        const endpoint = String(cfg?.url || '').replace(/\/$/, '') + '/functions/v1/nexora-admob-ssv';
+        if (!cfg?.publishableKey || !endpoint.startsWith('https://')) throw new Error('Secure AdMob reward verification is not configured.');
+
+        const idToken = await user.getIdToken();
+        const sessionResponse = await fetch(endpoint, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', 'apikey': cfg.publishableKey, 'Authorization': 'Bearer ' + idToken },
+          body: JSON.stringify({ action: 'prepare' })
+        });
+        const session = await sessionResponse.json().catch(() => ({}));
+        if (!sessionResponse.ok || !session.userId || !session.customData) {
+          throw new Error(session.error || 'Could not prepare a secure reward session.');
+        }
+        if (runtime.adAttemptId !== adAttemptId) return;
+
+        showToast('Loading verified Google rewarded video...');
+        await admob.prepareRewardVideoAd({
+          adId,
+          isTesting: false,
+          ssv: { userId: session.userId, customData: session.customData }
+        });
+        if (runtime.adAttemptId !== adAttemptId) return;
+
+        const reward = await admob.showRewardVideoAd({ adId });
+        const rewardAmount = Number(reward && reward.amount);
+        const rewardType = typeof (reward && reward.type) === 'string' ? reward.type.trim() : '';
+        if (!Number.isFinite(rewardAmount) || rewardAmount <= 0 || !rewardType) {
+          throw new Error('Google did not confirm a valid rewarded-video result.');
+        }
+        if (runtime.adAttemptId !== adAttemptId) return;
+
+        runtime.adRewardClaimed = true;
+        showToast('Ad watched. Waiting for Google’s secure reward confirmation...');
+        let credited = false;
+        for (let attempt = 0; attempt < 8; attempt++) {
+          if (runtime.adAttemptId !== adAttemptId) return;
+          await new Promise(resolve => setTimeout(resolve, 2000));
+          const synced = await pullWalletAndUnlocksFromSupabase();
+          const currentCoins = Math.max(0, Number(state.purchasedCoins) || 0) + Math.max(0, Number(state.bonusCoins) || 0);
+          if (synced && currentCoins >= previousCoins + Number(session.rewardAmount || 10)) {
+            credited = true;
+            break;
+          }
+        }
+        runtime.adAttemptId += 1;
+        runtime.adInFlight = false;
+        runtime.adRewardClaimed = false;
+        runtime.pendingAdTarget = null;
+        runtime.isSheetOpen = false;
+        if (credited) {
+          state.adsWatchedToday = Math.min(state.maxAdsPerDay, state.adsWatchedToday + 1);
+          saveAppState();
+          syncWalletUI();
+          showToast('✓ Google verified your ad. 10 bonus coins were added to your cloud wallet.');
+        } else {
+          showToast('Your ad was watched. Google’s reward callback is still pending; check your wallet again shortly.');
+        }
+      } catch (error) {
+        if (runtime.adAttemptId === adAttemptId) {
+          runtime.adAttemptId += 1;
+          runtime.adInFlight = false;
+          runtime.adRewardClaimed = false;
+          runtime.pendingAdTarget = null;
+          runtime.isSheetOpen = false;
+        }
+        console.warn('[NEXORA ads] Verified rewarded-video flow failed:', error);
+        showToast('Rewarded video unavailable or not verified. No coins were added.');
+      }
+    }
+
+
       if (isVipEntitled()) { showToast('👑 Your VIP pass is completely ad-free.'); return; }
       if (state.adsWatchedToday >= state.maxAdsPerDay) {
         showToast('Daily rewarded ad limit reached (5/5). Come back tomorrow!');
@@ -5581,28 +5673,13 @@
     }
 
     function completeRewardedAdClaim(expectedAttemptId = runtime.adAttemptId) {
-      // A reward callback is valid only for the current, not-yet-claimed ad.
       if (expectedAttemptId !== runtime.adAttemptId || !runtime.adRewardClaimed) return;
-
-      // Invalidate this attempt immediately: duplicate reward/dismiss events
-      // can no longer grant coins or unlock an episode a second time.
       runtime.adAttemptId += 1;
       runtime.adInFlight = false;
       cleanupAdMobListeners();
-      const target = runtime.pendingAdTarget;
       runtime.pendingAdTarget = null;
       runtime.isSheetOpen = false;
-
-      state.adsWatchedToday = Math.min(state.maxAdsPerDay, state.adsWatchedToday + 1);
-
-      if (target && target.seriesId && target.epNum) {
-        // An episode-unlock ad grants the episode directly; it must not charge coins.
-        unlockEpisodeWithRewardedAd(target.seriesId, target.epNum);
-      } else {
-        creditCoins(5, 'bonus', 'Rewarded Video Ad (+5 Coins)');
-        if (state.activeMainTab === 'profile') renderProfileView();
-        showToast('🎉 +5 Bonus Coins added to your wallet!');
-      }
+      showToast('Reward verification is not active yet. No coins or episode access were granted.');
     }
 
     function handleResetAppDataClick() {

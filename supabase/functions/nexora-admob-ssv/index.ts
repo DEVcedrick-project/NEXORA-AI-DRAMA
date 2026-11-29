@@ -1,0 +1,133 @@
+import { createClient } from "npm:@supabase/supabase-js@2";
+import { createRemoteJWKSet, jwtVerify } from "npm:jose@5";
+
+const PROJECT_ID = "nexora-ai-drama";
+const FIREBASE_JWKS = createRemoteJWKSet(new URL("https://www.googleapis.com/service_accounts/v1/jwk/securetoken@system.gserviceaccount.com"));
+const SUPABASE_URL = Deno.env.get("SUPABASE_URL") || "";
+const SERVICE_ROLE_KEY = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") || "";
+const ALLOWED_AD_UNIT_IDS = (Deno.env.get("ADMOB_REWARDED_AD_UNIT_IDS") || "").split(",").map(v => v.trim()).filter(Boolean);
+const REWARD_AMOUNT = 10;
+const REWARD_ITEM = "coins";
+const KEY_URL = "https://www.gstatic.com/admob/reward/verifier-keys.json";
+
+const cors = {
+  "Access-Control-Allow-Origin": "*",
+  "Access-Control-Allow-Headers": "authorization, apikey, content-type, x-client-info",
+  "Access-Control-Allow-Methods": "POST, GET, OPTIONS",
+};
+const reply = (status: number, body: Record<string, unknown>) =>
+  new Response(JSON.stringify(body), { status, headers: { ...cors, "Content-Type": "application/json", "Cache-Control": "no-store" } });
+const db = () => createClient(SUPABASE_URL, SERVICE_ROLE_KEY, { auth: { persistSession: false, autoRefreshToken: false } });
+
+async function authenticate(req: Request) {
+  const token = (req.headers.get("Authorization") || "").replace(/^Bearer\s+/i, "");
+  if (!token || token === req.headers.get("apikey")) throw new Error("AUTH_REQUIRED");
+  const { payload } = await jwtVerify(token, FIREBASE_JWKS, {
+    issuer: `https://securetoken.google.com/${PROJECT_ID}`, audience: PROJECT_ID,
+  });
+  const userId = String(payload.sub || "");
+  const firebase = (payload.firebase || {}) as Record<string, unknown>;
+  if (!userId || userId.length > 128 || firebase.sign_in_provider === "anonymous") throw new Error("PERMANENT_ACCOUNT_REQUIRED");
+  return userId;
+}
+function decodeBase64(value: string) {
+  const normalized = value.replace(/-/g, "+").replace(/_/g, "/");
+  const binary = atob(normalized + "=".repeat((4 - normalized.length % 4) % 4));
+  return Uint8Array.from(binary, c => c.charCodeAt(0));
+}
+function derToP1363(der: Uint8Array) {
+  if (der[0] !== 0x30) throw new Error("Invalid DER signature");
+  let offset = 2;
+  if (der[1] & 0x80) offset = 2 + (der[1] & 0x7f);
+  if (der[offset++] !== 0x02) throw new Error("Invalid DER r");
+  const rLen = der[offset++];
+  let r = der.slice(offset, offset + rLen); offset += rLen;
+  if (der[offset++] !== 0x02) throw new Error("Invalid DER s");
+  const sLen = der[offset++];
+  let s = der.slice(offset, offset + sLen);
+  while (r.length > 32 && r[0] === 0) r = r.slice(1);
+  while (s.length > 32 && s[0] === 0) s = s.slice(1);
+  if (r.length > 32 || s.length > 32) throw new Error("Invalid ECDSA component");
+  const out = new Uint8Array(64);
+  out.set(r, 32 - r.length); out.set(s, 64 - s.length);
+  return out;
+}
+async function verifyCallback(url: URL) {
+  const query = url.search.startsWith("?") ? url.search.slice(1) : url.search;
+  const sigIndex = query.lastIndexOf("&signature=");
+  const keyIndex = query.lastIndexOf("&key_id=");
+  if (sigIndex < 0 || keyIndex <= sigIndex) throw new Error("Missing signature fields");
+  const signedContent = query.slice(0, sigIndex);
+  const params = new URLSearchParams(query);
+  const signatureText = params.get("signature") || "";
+  const keyId = Number(params.get("key_id"));
+  if (!/^\d+$/.test(String(keyId)) || !signatureText || params.getAll("signature").length !== 1 || params.getAll("key_id").length !== 1) throw new Error("Malformed signature");
+  const keyResponse = await fetch(KEY_URL, { headers: { "Cache-Control": "no-cache" } });
+  if (!keyResponse.ok) throw new Error("AdMob verifier keys unavailable");
+  const keySet = await keyResponse.json();
+  const key = Array.isArray(keySet.keys) ? keySet.keys.find((entry: any) => Number(entry.keyId) === keyId) : null;
+  if (!key?.base64) throw new Error("Unknown AdMob signing key");
+  const publicKey = await crypto.subtle.importKey("raw", decodeBase64(key.base64), { name: "ECDSA", namedCurve: "P-256" }, false, ["verify"]);
+  const signature = derToP1363(decodeBase64(signatureText));
+  const valid = await crypto.subtle.verify({ name: "ECDSA", hash: "SHA-256" }, publicKey, signature, new TextEncoder().encode(signedContent));
+  if (!valid) throw new Error("Invalid AdMob signature");
+  return params;
+}
+async function issueSession(userId: string) {
+  const nonceBytes = crypto.getRandomValues(new Uint8Array(32));
+  const nonce = Array.from(nonceBytes, b => b.toString(16).padStart(2, "0")).join("");
+  const client = db();
+  const { error } = await client.from("nexora_ad_reward_sessions").insert({
+    nonce, user_id: userId, expires_at: new Date(Date.now() + 60 * 60 * 1000).toISOString(),
+  });
+  if (error) throw error;
+  return reply(200, { ok: true, userId, customData: nonce, rewardAmount: REWARD_AMOUNT, rewardItem: REWARD_ITEM });
+}
+async function handleSsv(url: URL) {
+  if (!ALLOWED_AD_UNIT_IDS.length) return reply(503, { error: "AdMob rewarded ad unit allowlist is not configured." });
+  const params = await verifyCallback(url);
+  const userId = params.get("user_id") || "";
+  const nonce = params.get("custom_data") || "";
+  const transactionId = params.get("transaction_id") || "";
+  const adUnit = params.get("ad_unit") || "";
+  const rewardAmount = Number(params.get("reward_amount"));
+  const rewardItem = params.get("reward_item") || "";
+  const rawTimestamp = Number(params.get("timestamp"));
+  // AdMob examples have used microsecond-scale values; normalize them to milliseconds.
+  const timestamp = rawTimestamp > 1e14 ? rawTimestamp / 1000 : rawTimestamp;
+  if (!userId || !nonce || !transactionId || !ALLOWED_AD_UNIT_IDS.includes(adUnit)
+      || rewardAmount !== REWARD_AMOUNT || rewardItem !== REWARD_ITEM
+      || !Number.isFinite(timestamp) || Math.abs(Date.now() - timestamp) > 24 * 60 * 60 * 1000) {
+    return reply(400, { error: "Reward callback does not match configured reward rules." });
+  }
+  const { data, error } = await db().rpc("nexora_credit_verified_ad_reward", {
+    p_user_id: userId, p_nonce: nonce, p_transaction_id: transactionId, p_reward_amount: rewardAmount,
+  });
+  if (error || !data?.ok) {
+    console.error("[nexora-admob-ssv] credit failed", error?.message || data);
+    return reply(500, { error: "Reward credit failed; callback retry is safe." });
+  }
+  return reply(200, { received: true, credited: Boolean(data.credited), duplicate: Boolean(data.duplicate) });
+}
+Deno.serve(async req => {
+  if (req.method === "OPTIONS") return new Response("ok", { headers: cors });
+  const url = new URL(req.url);
+  if (req.method === "GET" && (url.searchParams.has("signature") || url.searchParams.has("key_id"))) {
+    try { return await handleSsv(url); }
+    catch (error) { console.error("[nexora-admob-ssv] verification failed", error); return reply(401, { error: "AdMob callback verification failed." }); }
+  }
+  if (req.method !== "POST") return reply(405, { error: "POST or signed GET callback required." });
+  try {
+    const userId = await authenticate(req);
+    if (!ALLOWED_AD_UNIT_IDS.length) return reply(503, { error: "AdMob rewarded ad unit allowlist is not configured. Rewards remain disabled." });
+    const body = await req.json().catch(() => ({}));
+    if (body.action !== "prepare") return reply(400, { error: "Unsupported action." });
+    return await issueSession(userId);
+  } catch (error) {
+    const message = error instanceof Error ? error.message : "";
+    if (message === "AUTH_REQUIRED") return reply(401, { error: "Sign in required." });
+    if (message === "PERMANENT_ACCOUNT_REQUIRED") return reply(403, { error: "A permanent account is required." });
+    console.error("[nexora-admob-ssv] request failed", error);
+    return reply(500, { error: "Could not prepare reward session." });
+  }
+});
