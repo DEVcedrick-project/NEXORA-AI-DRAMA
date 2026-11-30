@@ -10,7 +10,7 @@ const SERVICE_ROLE_KEY = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") || "";
 const DEFAULT_REWARDED_AD_UNIT_ID = "ca-app-pub-4497851143738030/9184937369";
 const configuredAdUnitIds = (Deno.env.get("ADMOB_REWARDED_AD_UNIT_IDS") || "").split(",").map(v => v.trim()).filter(Boolean);
 // Blank/whitespace-only optional configuration must not disable the known production unit.
-const ALLOWED_AD_UNIT_IDS = configuredAdUnitIds.length ? configuredAdUnitIds : [DEFAULT_REWARDED_AD_UNIT_ID];
+const ALLOWED_AD_UNIT_IDS = [...new Set([DEFAULT_REWARDED_AD_UNIT_ID, ...configuredAdUnitIds])];
 const REWARD_AMOUNT = 5;
 const REWARD_ITEM = "coins";
 const KEY_URL = "https://www.gstatic.com/admob/reward/verifier-keys.json";
@@ -84,8 +84,12 @@ async function issueSession(userId: string) {
   if (progressError) throw progressError;
   const dailyAdCount = Math.max(0, Number(progress?.dailyAdCount) || 0);
   if (dailyAdCount >= 5) {
+    console.info("[nexora-admob-ssv] daily reward limit reached", { dailyAdCount });
     return reply(429, { error: "DAILY_AD_LIMIT_REACHED", dailyAdCount, maxAdsPerDay: 5 });
   }
+  console.info("[nexora-admob-ssv] reward session prepared", {
+    dailyAdCount, verifiedAdCount: Math.max(0, Number(progress?.verifiedAdCount) || 0),
+  });
   const nonceBytes = crypto.getRandomValues(new Uint8Array(32));
   const nonce = Array.from(nonceBytes, b => b.toString(16).padStart(2, "0")).join("");
   const { error } = await client.from("nexora_ad_reward_sessions").insert({
@@ -131,9 +135,16 @@ async function handleSsv(url: URL) {
   const rawTimestamp = Number(params.get("timestamp"));
   // AdMob examples have used microsecond-scale values; normalize them to milliseconds.
   const timestamp = rawTimestamp > 1e14 ? rawTimestamp / 1000 : rawTimestamp;
-  if (!userId || !nonce || !transactionId || !ALLOWED_AD_UNIT_IDS.includes(adUnit)
-      || rewardAmount !== REWARD_AMOUNT || rewardItem !== REWARD_ITEM
-      || !Number.isFinite(timestamp) || Math.abs(Date.now() - timestamp) > 24 * 60 * 60 * 1000) {
+  const callbackAgeMs = Math.abs(Date.now() - timestamp);
+  const callbackValid = Boolean(userId && nonce && transactionId && ALLOWED_AD_UNIT_IDS.includes(adUnit)
+    && rewardAmount === REWARD_AMOUNT && rewardItem === REWARD_ITEM
+    && Number.isFinite(timestamp) && callbackAgeMs <= 24 * 60 * 60 * 1000);
+  if (!callbackValid) {
+    console.warn("[nexora-admob-ssv] signed callback rejected by reward rules", {
+      hasUserId: Boolean(userId), hasNonce: Boolean(nonce), hasTransactionId: Boolean(transactionId),
+      adUnitAllowed: ALLOWED_AD_UNIT_IDS.includes(adUnit), rewardAmount, rewardItem,
+      callbackAgeMs: Number.isFinite(callbackAgeMs) ? callbackAgeMs : null,
+    });
     return reply(400, { error: "Reward callback does not match configured reward rules." });
   }
   const { data, error } = await db().rpc("nexora_credit_verified_ad_reward", {
@@ -143,6 +154,7 @@ async function handleSsv(url: URL) {
     console.error("[nexora-admob-ssv] credit failed", error?.message || data);
     return reply(500, { error: "Reward credit failed; callback retry is safe." });
   }
+  console.info("[nexora-admob-ssv] reward callback processed", { credited: Boolean(data.credited), duplicate: Boolean(data.duplicate), dailyLimitReached: Boolean(data.dailyLimitReached) });
   return reply(200, { received: true, credited: Boolean(data.credited), duplicate: Boolean(data.duplicate), dailyLimitReached: Boolean(data.dailyLimitReached) });
 }
 Deno.serve(async req => {

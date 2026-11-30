@@ -911,7 +911,7 @@ import { initializeApp, getApps, deleteApp } from "/vendor/firebase.js";
       }
     };
 
-    const APP_CURRENT_VERSION = 'v2.6.73';
+    const APP_CURRENT_VERSION = 'v2.6.74';
     const APP_UPDATE_MANIFEST_URL = 'https://raw.githubusercontent.com/DEVcedrick-project/NEXORA-AI-DRAMA/main/update.json';
     const APP_UPDATE_CHECK_INTERVAL_MS = 30 * 60 * 1000;
     let updateCheckInFlight = null;
@@ -2877,7 +2877,10 @@ import { initializeApp, getApps, deleteApp } from "/vendor/firebase.js";
           && (message.includes('no form') || message.includes('form(s) configured') || message.includes('input app id')))
         || message.includes('no forms configured for the app')
         || message.includes('no form configured for the app')
-        || message.includes('no consent message configured for the app');
+        || message.includes('no consent message configured for the app')
+        || message.includes('ump has not granted permission')
+        || message.includes('consent form is unavailable')
+        || message.includes('consent form not available');
     }
     function isAdMobPublisherConfigurationError(error) {
       const message = getAdMobErrorText(error).toLowerCase();
@@ -5870,6 +5873,7 @@ import { initializeApp, getApps, deleteApp } from "/vendor/firebase.js";
       runtime.adInFlight = false;
       cleanupAdMobListeners();
       runtime.isSheetOpen = false;
+      syncWalletUI();
     }
     function handleResetAppDataClick() {
       if (!runtime.resetConfirmStep) {
