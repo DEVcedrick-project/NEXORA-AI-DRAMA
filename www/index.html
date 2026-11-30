@@ -2989,15 +2989,23 @@ import { initializeApp, getApps, deleteApp } from "/vendor/firebase.js";
       }
     }
 
+    // Production AdMob identifiers must belong to the same publisher account.
+    // Old local overrides from test builds must never silently replace production units.
+    const NEXORA_ADMOB_PUBLISHER_ID = '4497851143738030';
+    function isValidNexoraAdUnitId(value) {
+      return typeof value === 'string'
+        && new RegExp('^ca-app-pub-' + NEXORA_ADMOB_PUBLISHER_ID + '/[0-9]{10}$').test(value.trim());
+    }
+
     async function initCapacitorAdMobBridge() {
       try {
         const saved = window.localStorage.getItem(ADMOB_CONFIG_STORAGE_KEY);
         if (saved) {
           const parsed = JSON.parse(saved);
           if (parsed && typeof parsed === 'object') {
-            if (parsed.androidRewardedId) state.admob.androidRewardedId = parsed.androidRewardedId;
+            if (parsed.androidRewardedId && isValidNexoraAdUnitId(parsed.androidRewardedId)) state.admob.androidRewardedId = parsed.androidRewardedId;
             if (parsed.iosRewardedId) state.admob.iosRewardedId = parsed.iosRewardedId;
-            if (parsed.androidInterstitialId) state.admob.androidInterstitialId = parsed.androidInterstitialId;
+            if (parsed.androidInterstitialId && isValidNexoraAdUnitId(parsed.androidInterstitialId)) state.admob.androidInterstitialId = parsed.androidInterstitialId;
             if (parsed.iosInterstitialId) state.admob.iosInterstitialId = parsed.iosInterstitialId;
           }
         }
@@ -3151,6 +3159,10 @@ import { initializeApp, getApps, deleteApp } from "/vendor/firebase.js";
       event.preventDefault();
       const androidId = document.getElementById('admob-android-input').value.trim();
       const iosId = document.getElementById('admob-ios-input').value.trim();
+      if (androidId && !isValidNexoraAdUnitId(androidId)) {
+        showToast('Invalid Android AdMob unit: use an active unit from publisher 4497851143738030.');
+        return;
+      }
       if (androidId) state.admob.androidRewardedId = androidId;
       if (iosId) state.admob.iosRewardedId = iosId;
       try {
@@ -5736,6 +5748,9 @@ import { initializeApp, getApps, deleteApp } from "/vendor/firebase.js";
         const adId = platform === 'ios'
           ? state.admob.iosRewardedId
           : (state.admob.androidRewardedId || NEXORA_DEFAULT_CONFIG.admob.androidRewardedId);
+        if (platform === 'android' && !isValidNexoraAdUnitId(adId)) {
+          throw new Error('The Android rewarded ad unit does not match NEXORA publisher 4497851143738030. Check the AdMob app and ad unit in the publisher account.');
+        }
         if (!adId || adId.includes('3940256099942544')) throw new Error('A production rewarded video ad unit ID is not configured.');
 
         const cfg = NEXORA_DEFAULT_CONFIG.aiDramaBackend;
