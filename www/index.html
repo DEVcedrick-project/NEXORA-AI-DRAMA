@@ -2934,6 +2934,14 @@ import { initializeApp, getApps, deleteApp } from "/vendor/firebase.js";
       const parts = [error?.message, error?.code !== undefined ? 'code ' + error.code : '', error?.domain ? 'domain ' + error.domain : '', error?.cause?.message].filter(Boolean);
       return parts.join(' | ').replace(/[\\r\\n]+/g, ' ').slice(0, 220) || 'Unknown Google Mobile Ads error';
     }
+    function isAdMobConsentConfigurationError(error) {
+      const message = getAdMobErrorText(error).toLowerCase();
+      return (message.includes('publisher') && message.includes('account configuration')
+          && (message.includes('no form') || message.includes('form(s) configured') || message.includes('input app id')))
+        || message.includes('no forms configured for the app')
+        || message.includes('no form configured for the app')
+        || message.includes('no consent message configured for the app');
+    }
     function isAdMobPublisherConfigurationError(error) {
       const message = getAdMobErrorText(error).toLowerCase();
       return message.includes('no ad formats configured') || message.includes('no formats configured')
@@ -2941,7 +2949,7 @@ import { initializeApp, getApps, deleteApp } from "/vendor/firebase.js";
         || message.includes("ad unit doesn't match format") || message.includes('invalid ad unit');
     }
     function isRetryableAdMobLoadError(error) {
-      if (isAdMobPublisherConfigurationError(error)) return false;
+      if (isAdMobConsentConfigurationError(error) || isAdMobPublisherConfigurationError(error)) return false;
       const code = String(error?.code ?? '');
       const message = getAdMobErrorText(error).toLowerCase();
       return code === '3' || code === '2' || code === '0'
@@ -3064,8 +3072,12 @@ import { initializeApp, getApps, deleteApp } from "/vendor/firebase.js";
         updateAdMobStatusBadges();
         return true;
       } catch (error) {
-        console.warn('[NEXORA ads] Native initialization did not finish; scheduling a bounded retry:', error);
-        scheduleAdMobInitializationRetry();
+        if (isAdMobConsentConfigurationError(error)) {
+          console.error('[NEXORA ads] UMP consent form is missing from AdMob Privacy & Messaging for this app ID. Configure and publish the consent message in AdMob; automatic retries are disabled for this dashboard error.', error);
+        } else {
+          console.warn('[NEXORA ads] Native initialization did not finish; scheduling a bounded retry:', error);
+          scheduleAdMobInitializationRetry();
+        }
         updateAdMobStatusBadges();
         return false;
       } finally {
@@ -3185,8 +3197,9 @@ import { initializeApp, getApps, deleteApp } from "/vendor/firebase.js";
     function updateAdMobStatusBadges() {
       const bridgeBadge = document.getElementById('admob-bridge-status-badge');
       const profilePill = document.getElementById('admob-mode-pill');
+      const consentSetupRequired = isAdMobConsentConfigurationError(state.admob.lastInitError || state.admob.lastAdError);
       const label = state.admob.initialized && state.admob.canRequestAds ? 'NATIVE ADS READY'
-        : (state.admob.nativeAvailable ? 'NATIVE ADS RETRYING' : 'WEB FALLBACK');
+        : (consentSetupRequired ? 'CONSENT SETUP REQUIRED' : (state.admob.nativeAvailable ? 'NATIVE ADS RETRYING' : 'WEB FALLBACK'));
       if (bridgeBadge) {
         bridgeBadge.textContent = label;
         bridgeBadge.className = state.admob.initialized && state.admob.canRequestAds
@@ -5905,8 +5918,10 @@ import { initializeApp, getApps, deleteApp } from "/vendor/firebase.js";
         const errorMessage = getAdMobErrorText(nativeError);
         console.warn('[NEXORA ads] Verified rewarded-video flow failed:', nativeError);
         recordRuntimeError('admob-rewarded-flow', nativeError, { adUnitId: state.admob.androidRewardedId });
-        if (isAdMobPublisherConfigurationError(nativeError)) {
-          showToast('AdMob setup error: open the rewarded ad unit in AdMob and enable at least one allowed ad type (Video or Interactive). No coins were added.');
+        if (isAdMobConsentConfigurationError(nativeError)) {
+          showToast('AdMob privacy setup required: publish a consent message for this Android app in AdMob > Privacy & Messaging, then reopen NEXORA. No coins were added.');
+        } else if (isAdMobPublisherConfigurationError(nativeError)) {
+          showToast('AdMob ad-unit setup error: check the rewarded unit format and publisher settings in AdMob. No coins were added.');
         } else {
           showToast('Rewarded ad failed' + errorCode + ': ' + errorMessage + '. No coins were added.');
         }
