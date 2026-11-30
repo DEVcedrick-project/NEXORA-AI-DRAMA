@@ -492,7 +492,7 @@
               </div>
               <p class="text-[10px] text-zinc-400">Earn <span class="text-amber-300 font-bold">+5 Bonus Coins</span> • <span id="ads-remaining-label">5/5</span> left today</p>
             </div>
-            <button onclick="triggerRewardedAd(null)" class="px-3 py-1.5 rounded-xl bg-amber-500/20 hover:bg-amber-500/30 border border-amber-500/40 text-amber-300 font-extrabold text-[11px] shrink-0 transition">
+            <button onclick="triggerRewardedAd()" class="px-3 py-1.5 rounded-xl bg-amber-500/20 hover:bg-amber-500/30 border border-amber-500/40 text-amber-300 font-extrabold text-[11px] shrink-0 transition">
               ▶ Watch
             </button>
           </div>
@@ -3287,7 +3287,7 @@ import { initializeApp, getApps, deleteApp } from "/vendor/firebase.js";
       // Universal release rule: explicitly free episodes and episodes 1–3
       // are free for every drama/movie, including content published later.
       if (ep.isFree === true || Number(ep.num) <= 3) return true;
-      // Episodes 4+ can be unlocked individually with coins or a rewarded ad.
+      // Episodes 4+ require a server-saved entitlement; rewarded ads add coins to the cloud wallet.
       return Boolean(state.unlockedEpisodes[`${series.id}_ep${ep.num}`]);
     }
 
@@ -3297,13 +3297,6 @@ import { initializeApp, getApps, deleteApp } from "/vendor/firebase.js";
       console.warn('[NEXORA Wallet] Ignored a client-only coin credit request.');
       return false;
     }
-
-    function unlockEpisodeWithRewardedAd(_seriesId, _epNum) {
-      // A client callback is not proof of an earned ad reward.
-      showToast('Ad reward verification is being secured. This episode was not unlocked.');
-      return false;
-    }
-
         async function unlockEpisodeWithCoins(seriesId, epNum) {
       const series = getSeriesById(seriesId);
       const ep = series?.episodes.find(e => e.num === epNum);
@@ -3500,63 +3493,13 @@ import { initializeApp, getApps, deleteApp } from "/vendor/firebase.js";
     }
 
     function advanceWatchToEarnTimer(_dt) {
-      // Do not show a countdown or claim state while this local-only reward is disabled.
+      // This local-only reward is paused; never animate a false claim countdown.
       state.wte.readyToClaim = false;
       state.wte.elapsedSec = 0;
-      syncWteHud();
-      return;
-      if (!state.missions.watch30sClaimed) {
-        state.missions.watch30sSec = Math.min(30, (state.missions.watch30sSec || 0) + dt);
-      }
-
-      if (state.wte.readyToClaim) {
-        if (state.wte.autoClaim && !runtime.isClaimingWte) {
-          claimWteReward();
-        }
-        return;
-      }
-
-      state.wte.elapsedSec = Math.min(state.wte.targetSec, (state.wte.elapsedSec || 0) + dt);
-      if (state.wte.elapsedSec >= state.wte.targetSec) {
-        state.wte.readyToClaim = true;
-        if (state.wte.autoClaim && !runtime.isClaimingWte) {
-          claimWteReward();
-          return;
-        }
-      }
-      const hudSecond = Math.ceil(Math.max(0, state.wte.targetSec - state.wte.elapsedSec));
-      if (runtime.lastWteHudSecond !== hudSecond) {
-        runtime.lastWteHudSecond = hudSecond;
-        syncWteHud();
-      }
     }
 
     function claimWteReward() {
-      if (!state.wte.readyToClaim || runtime.isClaimingWte) return;
-      // Rewards remain securely blocked until server verification is configured.
-      // Auto-claim may call this every animation tick, so notify only once per app session.
-      if (!runtime.wtePausedNoticeShown) {
-        runtime.wtePausedNoticeShown = true;
-        showToast('Watch-to-Earn rewards are paused until secure server verification is enabled.');
-      }
-      return;
-      runtime.isClaimingWte = true;
-
-      const completedCycle = state.wte.cycle;
-      const chestBonus = (completedCycle === 3 || completedCycle === 6) ? 15 : (completedCycle === 10 ? 30 : 0);
-      const reward = 5 + chestBonus;
-
-      creditCoins(reward, 'bonus', `Watch-to-Earn Cycle ${completedCycle}${chestBonus ? ' + Chest' : ''}`);
-      state.wte.earnedToday = (state.wte.earnedToday || 0) + reward;
-      state.wte.cycle = completedCycle >= state.wte.maxCycles ? 1 : completedCycle + 1;
-      state.wte.elapsedSec = 0;
-      state.wte.readyToClaim = false;
-
-      saveAppState();
-      syncWteHud();
-      renderWteCyclesGrid();
-      runtime.isClaimingWte = false;
-      showToast(`🪙 +${reward} Bonus Coins from Watch-to-Earn!`);
+      showToast('Watch-to-Earn rewards are temporarily paused. Earn coins with verified ads instead.');
     }
 
     function renderWteCyclesGrid() {
@@ -4134,8 +4077,8 @@ import { initializeApp, getApps, deleteApp } from "/vendor/firebase.js";
                   <button onclick="unlockEpisodeWithCoins('${series.id}', ${ep.num})" class="w-full py-2.5 px-4 rounded-2xl bg-gradient-to-r from-[#ff2e63] to-violet-600 text-white font-black text-xs shadow-lg">
                     🪙 Unlock with 30 Coins (Bal: ${getTotalCoins()})
                   </button>
-                  <button onclick="triggerRewardedAd({ seriesId: '${series.id}', epNum: ${ep.num} })" class="w-full py-2.5 px-4 rounded-2xl bg-zinc-900 hover:bg-zinc-800 border border-amber-500/40 text-amber-300 font-extrabold text-xs">
-                    ▶ Watch Ad to Earn 10 Coins
+                  <button onclick="triggerRewardedAd()" class="w-full py-2.5 px-4 rounded-2xl bg-zinc-900 hover:bg-zinc-800 border border-amber-500/40 text-amber-300 font-extrabold text-xs">
+                    ▶ Watch Ad to Earn 5 Coins
                   </button>
                 </div>
               </div>
@@ -5226,14 +5169,13 @@ import { initializeApp, getApps, deleteApp } from "/vendor/firebase.js";
 
       const missionsEl = document.getElementById('missions-list-container');
       if (missionsEl) {
-        const watchReady = (state.missions.watch30sSec || 0) >= 30;
         missionsEl.innerHTML = `
           <div class="p-2.5 rounded-xl bg-black/40 border border-zinc-800 flex items-center justify-between gap-2">
             <div>
-              <p class="text-[11px] font-bold text-white">Watch 30s on For You Feed</p>
-              <p class="text-[10px] text-zinc-400">${Math.floor(state.missions.watch30sSec || 0)}/30s • +25 Bonus Coins</p>
+              <p class="text-[11px] font-bold text-white">Watch Mission</p>
+              <p class="text-[10px] text-zinc-400">Temporarily paused while secure rewards are finalized</p>
             </div>
-            <button disabled aria-disabled="true" onclick="claimWatch30sMission()" class="px-2.5 py-1 rounded-lg text-[10px] font-extrabold bg-zinc-800 text-zinc-500 opacity-60 cursor-not-allowed">
+            <button disabled aria-disabled="true" class="px-2.5 py-1 rounded-lg text-[10px] font-extrabold bg-zinc-800 text-zinc-500 opacity-60 cursor-not-allowed">
               Paused
             </button>
           </div>
@@ -5611,28 +5553,11 @@ import { initializeApp, getApps, deleteApp } from "/vendor/firebase.js";
     }
 
     function claimDailyCheckIn() {
-      if (state.dailyCheckIn.claimedToday) return;
-      showToast('Daily coin rewards are paused until secure server verification is enabled.');
-      return;
-      const rewards = [15, 20, 25, 30, 40, 50, 100];
-      const streak = state.dailyCheckIn.streakDay || 1;
-      const amt = rewards[Math.min(6, streak - 1)];
-
-      state.dailyCheckIn.claimedToday = true;
-      state.dailyCheckIn.streakDay = streak >= 7 ? 1 : streak + 1;
-      creditCoins(amt, 'bonus', `Day ${streak} Check-In Bonus`);
-      renderProfileView();
-      showToast(`🎁 +${amt} Bonus Coins claimed!`);
+      showToast('Daily check-in rewards are temporarily paused. Earn coins with verified ads instead.');
     }
 
     function claimWatch30sMission() {
-      if (state.missions.watch30sClaimed || (state.missions.watch30sSec || 0) < 30) return;
-      showToast('Mission coin rewards are paused until secure server verification is enabled.');
-      return;
-      state.missions.watch30sClaimed = true;
-      creditCoins(25, 'bonus', 'Mission: Watch 30s on For You');
-      renderProfileView();
-      showToast('🎉 +25 Mission Bonus Coins claimed!');
+      showToast('Watch mission rewards are temporarily paused. Earn coins with verified ads instead.');
     }
 
     // =========================================================================
@@ -5697,7 +5622,7 @@ import { initializeApp, getApps, deleteApp } from "/vendor/firebase.js";
       throw lastError || new Error('Google could not load a rewarded ad.');
     }
 
-    async function triggerRewardedAd(unlockTarget = null) {
+    async function triggerRewardedAd() {
       if (state.adsWatchedToday >= state.maxAdsPerDay) {
         showToast('Daily rewarded ad limit reached (5/5). Come back tomorrow!');
         return;
@@ -5847,16 +5772,6 @@ import { initializeApp, getApps, deleteApp } from "/vendor/firebase.js";
       cleanupAdMobListeners();
       runtime.isSheetOpen = false;
     }
-
-    function completeRewardedAdClaim(expectedAttemptId = runtime.adAttemptId) {
-      if (expectedAttemptId !== runtime.adAttemptId || !runtime.adRewardClaimed) return;
-      runtime.adAttemptId += 1;
-      runtime.adInFlight = false;
-      cleanupAdMobListeners();
-      runtime.isSheetOpen = false;
-      showToast('Reward verification is not active yet. No coins or episode access were granted.');
-    }
-
     function handleResetAppDataClick() {
       if (!runtime.resetConfirmStep) {
         runtime.resetConfirmStep = true;
@@ -5932,7 +5847,6 @@ import { initializeApp, getApps, deleteApp } from "/vendor/firebase.js";
       triggerRewardedAd,
       showAdPrivacyOptions,
       cancelActiveRewardedAd,
-      completeRewardedAdClaim,
       handleResetAppDataClick
     });
 
