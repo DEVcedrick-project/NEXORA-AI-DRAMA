@@ -4814,8 +4814,18 @@
 
       const source = video.dataset.previewSrc;
       if (!source) return;
+      let previewStarted = false;
+      let previewFinished = false;
+      video.addEventListener('timeupdate', () => {
+        if (video.currentTime >= 12) {
+          previewFinished = true;
+          video.pause();
+          try { video.currentTime = 0; } catch (_e) {}
+        }
+      });
       const startPreview = () => {
-        if (document.hidden || !video.isConnected) return;
+        if (previewStarted || previewFinished || document.hidden || !video.isConnected) return;
+        previewStarted = true;
         const play = () => video.play().catch(() => {});
         if (isHlsStreamUrl(source)) {
           if (window.Hls && window.Hls.isSupported()) {
@@ -4845,7 +4855,7 @@
         for (const entry of entries) {
           if (entry.isIntersecting && entry.intersectionRatio >= 0.6) {
             startPreview();
-            runtime.discoverPreviewObserver?.unobserve(video);
+            if (previewStarted && !previewFinished && !document.hidden) video.play().catch(() => {});
           } else {
             video.pause();
           }
