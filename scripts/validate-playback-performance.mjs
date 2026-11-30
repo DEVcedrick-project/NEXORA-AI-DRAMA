@@ -5,7 +5,8 @@ function assert(condition, message) {
   if (!condition) throw new Error(message);
 }
 
-assert(html.includes("const APP_CURRENT_VERSION = 'v2.6.66';"), "Viewer version must match package version 2.6.63.");
+const packageVersion = JSON.parse(fs.readFileSync("package.json", "utf8")).version;
+assert(html.includes(`const APP_CURRENT_VERSION = 'v${packageVersion}';`), `Viewer version must match package.json version v${packageVersion}.`);
 assert(html.includes('id="next-ep-preloader-video" class="hidden" playsinline muted preload="metadata"'),
   "Hidden next-episode video must use metadata-only preload by default.");
 assert(html.includes("if (pct >= 70)"), "Next-episode preloading must wait until most of the current episode has played.");
