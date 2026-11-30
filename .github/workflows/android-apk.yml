@@ -29,7 +29,7 @@ on:
 
 concurrency:
   group: nexora-ai-drama-android-${{ github.ref }}
-  cancel-in-progress: false
+  cancel-in-progress: true
 
 permissions:
   contents: write
@@ -37,6 +37,7 @@ permissions:
 jobs:
   build-android-apk:
     runs-on: ubuntu-latest
+    timeout-minutes: 35
     steps:
       - name: Checkout source
         uses: actions/checkout@v7
