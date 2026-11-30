@@ -90,6 +90,8 @@ assert(source.includes("await FirebaseAppCheck.initialize()") &&
 assert(source.includes('FirebaseAppCheck.getToken({ forceRefresh: false })') &&
   source.includes('"x-firebase-appcheck": appCheckToken'),
   "Push registration must retrieve a native App Check token and send it to the backend.");
+assert(!source.includes('if (!appCheckToken) {') && source.includes("continuing to the server policy check"),
+  "Missing App Check tokens must not block push registration when server enforcement is disabled.");
 assert(pushFunction.includes('Deno.env.get("NEXORA_APP_CHECK_ENFORCE") === "true"') &&
   pushFunction.includes("isAppCheckAllowed(appCheckStatus, appCheckEnforcementEnabled)"),
   "Push registration must reject missing or invalid App Check tokens when enforcement is enabled.");
