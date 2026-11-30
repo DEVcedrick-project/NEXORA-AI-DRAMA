@@ -8,7 +8,8 @@
     "cap:open": "npx cap open android",
     "build-native-plugins": "node scripts/build-native-plugins.mjs",
     "test:app-check": "node --experimental-strip-types --test scripts/test-app-check-enforcement.mjs",
-    "test:playback-performance": "node scripts/validate-playback-performance.mjs"
+    "test:playback-performance": "node scripts/validate-playback-performance.mjs",
+    "test:admob-integration": "node scripts/validate-admob-integration.mjs"
   },
   "dependencies": {
     "@capacitor-community/admob": "^8.0.0",
