@@ -1473,10 +1473,6 @@ import { initializeApp, getApps, deleteApp } from "/vendor/firebase.js";
         // Route in-app update alerts to the same official UPDATE NOW website.
         openOfficialUpdateWebsite();
         return;
-        }
-        // Let the viewer review the release and press Update Now themselves.
-        openOtaUpdateModal();
-        return;
       } else if (item.seriesId) {
         selectEpisodeFromDrawer(item.seriesId, item.epNum || 1);
       } else if (item.type === 'reminder') {
