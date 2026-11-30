@@ -1032,8 +1032,6 @@ import { initializeApp, getApps, deleteApp } from "/vendor/firebase.js";
       preloadedTargetKey: '',
       isPreloadedReady: false,
       isSheetOpen: false,
-      activeCheckout: null,
-      checkoutMethod: 'GCash',
       adAttemptId: 0,
       adRewardClaimed: false,
       adInFlight: false,
@@ -5095,7 +5093,7 @@ import { initializeApp, getApps, deleteApp } from "/vendor/firebase.js";
     }
 
     // =========================================================================
-    // 13. PROFILE, AUTHENTICATION, CHECK-IN, CHECKOUT & REWARDED ADS
+    // 13. PROFILE, AUTHENTICATION, CHECK-IN & REWARDED ADS
     // =========================================================================
     function updateAuthStatusUI() {
       const authUser = runtime.fbAuth?.currentUser || null;
