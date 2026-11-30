@@ -5786,6 +5786,7 @@ import { initializeApp, getApps, deleteApp } from "/vendor/firebase.js";
             break;
           }
         }
+        cleanupAdMobListeners();
         runtime.adAttemptId += 1;
         runtime.adInFlight = false;
         runtime.adRewardClaimed = false;
