@@ -7,3 +7,4 @@ export { AdMob } from "@capacitor-community/admob";
 import { registerPlugin } from "@capacitor/core";
 export const NexoraUpdater = registerPlugin("NexoraUpdater");
 export { App } from "@capacitor/app";
+export { Browser } from "@capacitor/browser";
