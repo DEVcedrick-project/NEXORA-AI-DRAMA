@@ -71,15 +71,11 @@
     .animate-ring-claim {
       animation: ringPulse 1.4s infinite;
     }
-    @keyframes splashLogoEntrance {
-      0% { opacity: 0; transform: scale(0.84) translateY(12px); }
-      60% { opacity: 1; transform: scale(1.03) translateY(0); }
-      100% { opacity: 1; transform: scale(1) translateY(0); }
-    }
     @keyframes splashBarLoad {
       0% { width: 0%; }
-      45% { width: 62%; }
-      85% { width: 92%; }
+      35% { width: 24%; }
+      70% { width: 68%; }
+      92% { width: 91%; }
       100% { width: 100%; }
     }
     @keyframes splashSheenSweep {
@@ -87,8 +83,8 @@
       100% { transform: translateX(240%) skewX(-22deg); }
     }
     .animate-splash-logo {
-      animation: splashLogoEntrance 0.45s cubic-bezier(0.16, 1, 0.3, 1) both;
-      will-change: transform, opacity;
+      opacity: 1;
+      transform: none;
     }
     #nexora-splash-screen {
       opacity: 1;
@@ -102,14 +98,14 @@
       pointer-events: none;
     }
     @media (prefers-reduced-motion: reduce) {
-      .animate-splash-logo, .animate-splash-bar, .animate-splash-sheen {
-        animation-duration: 0.01ms !important;
+      .animate-splash-bar, .animate-splash-sheen {
+        animation-duration: 2.8s !important;
         animation-iteration-count: 1 !important;
       }
       #nexora-splash-screen { transition-duration: 180ms; }
     }
     .animate-splash-bar {
-      animation: splashBarLoad 0.6s cubic-bezier(0.4, 0, 0.2, 1) forwards;
+      animation: splashBarLoad 2.8s cubic-bezier(0.22, 1, 0.36, 1) forwards;
     }
     .animate-splash-sheen {
       animation: splashSheenSweep 1.6s ease-in-out 0.25s infinite;
@@ -1145,6 +1141,8 @@ import { initializeApp, getApps, deleteApp } from "/vendor/firebase.js";
       interstitialResolve: null,
       interstitialTimeout: null,
       interstitialRetryTimer: null,
+      admobInitRetryTimer: null,
+      admobInitRetryAttempt: 0,
       discoverPreviewObserver: null,
       discoverPreviewHls: null,
       feedSwipeCount: 0,
@@ -1246,7 +1244,7 @@ import { initializeApp, getApps, deleteApp } from "/vendor/firebase.js";
       if (runtime.splashTimer) clearTimeout(runtime.splashTimer);
       runtime.splashTimer = setTimeout(() => {
         dismissSplashScreen();
-      }, 2500);
+      }, 2800);
     }
 
     function drawNexoraBrandArtwork(ctx, w, h, mode = 'icon') {
@@ -2989,6 +2987,19 @@ import { initializeApp, getApps, deleteApp } from "/vendor/firebase.js";
       }
     }
 
+    function scheduleAdMobInitializationRetry() {
+      if (runtime.admobInitRetryTimer) return;
+      const delays = [1500, 3000, 6000, 12000, 30000];
+      const index = Math.min(runtime.admobInitRetryAttempt, delays.length - 1);
+      runtime.admobInitRetryAttempt += 1;
+      runtime.admobInitRetryTimer = window.setTimeout(() => {
+        runtime.admobInitRetryTimer = null;
+        if (!document.hidden && navigator.onLine !== false) {
+          void initCapacitorAdMobBridge();
+        }
+      }, delays[index]);
+    }
+
     async function initCapacitorAdMobBridge() {
       try {
         const saved = window.localStorage.getItem(ADMOB_CONFIG_STORAGE_KEY);
@@ -3010,18 +3021,28 @@ import { initializeApp, getApps, deleteApp } from "/vendor/firebase.js";
 
       try {
         await ensureAdMobReady();
+        runtime.admobInitRetryAttempt = 0;
+        if (runtime.admobInitRetryTimer) {
+          clearTimeout(runtime.admobInitRetryTimer);
+          runtime.admobInitRetryTimer = null;
+        }
         await setupInterstitialAdListeners(admob);
         void prepareInterstitialAd();
       } catch (error) {
-        console.warn('[NEXORA ads] Startup initialization will retry when app returns online/foreground:', error);
+        console.warn('[NEXORA ads] Startup initialization failed; scheduling a safe retry:', error);
+        scheduleAdMobInitializationRetry();
       }
       if (!runtime.admobLifecycleListenersAttached) {
         runtime.admobLifecycleListenersAttached = true;
-        window.addEventListener('online', () => { void ensureAdMobReady().then(() => prepareInterstitialAd()).catch(() => {}); });
+        window.addEventListener('online', () => {
+          runtime.admobInitRetryAttempt = 0;
+          void initCapacitorAdMobBridge();
+        });
         document.addEventListener('visibilitychange', () => {
-          if (!document.hidden) void ensureAdMobReady().then(() => {
-            if (!runtime.interstitialReady) return prepareInterstitialAd();
-          }).catch(() => {});
+          if (!document.hidden) {
+            runtime.admobInitRetryAttempt = 0;
+            void initCapacitorAdMobBridge();
+          }
         });
       }
       updateAdMobStatusBadges();
@@ -5974,7 +5995,7 @@ import { initializeApp, getApps, deleteApp } from "/vendor/firebase.js";
       });
 
       // Keep the branded intro visible long enough for the logo and loading animation.
-      runtime.splashTimer = setTimeout(() => dismissSplashScreen(), 2500);
+      runtime.splashTimer = setTimeout(() => dismissSplashScreen(), 2800);
 
       // Ask for notification permission only after the first screen is visible,
       // so the Android permission dialog never interrupts the branded splash.
@@ -6003,7 +6024,7 @@ import { initializeApp, getApps, deleteApp } from "/vendor/firebase.js";
         const elapsed = Date.now() - (runtime.splashStartedAt || Date.now());
         window.setTimeout(() => {
           try { dismissSplashScreen(); } catch (_splashError) {}
-        }, Math.max(0, 2500 - elapsed));
+        }, Math.max(0, 2800 - elapsed));
         try { showToast('NEXORA encountered a startup issue. Please reopen the app if this continues.'); } catch (_toastError) {}
       });
     }
