@@ -1011,7 +1011,7 @@
       }
     };
 
-    const APP_CURRENT_VERSION = 'v2.6.44';
+    const APP_CURRENT_VERSION = 'v2.6.45';
     const APP_UPDATE_MANIFEST_URL = 'https://raw.githubusercontent.com/DEVcedrick-project/NEXORA-AI-DRAMA/main/update.json';
     const APP_UPDATE_CHECK_INTERVAL_MS = 30 * 60 * 1000;
     let updateCheckInFlight = null;
@@ -2641,7 +2641,8 @@
             videoUrl: safeHttpsMediaUrl(ep.video_url),
             posterUrl: safeHttpsMediaUrl(ep.thumbnail_url) || safeCoverUrl,
             subtitleUrl: '',
-            subtitleLines: episodeSynopsis ? [episodeSynopsis] : []
+            subtitleLines: episodeSynopsis ? [episodeSynopsis] : [],
+            isDraftPreview: ep._ownerDraftPreview === true
           };
         })
         .sort((a, b) => a.num - b.num);
@@ -2658,6 +2659,7 @@
         accentB: colors[1],
         tagline: typeof drama.synopsis === 'string' ? drama.synopsis.slice(0, 1000) : '',
         coverUrl: safeCoverUrl,
+        isDraftPreview: drama._ownerDraftPreview === true,
         episodes
       };
     }
@@ -2674,8 +2676,10 @@
         if (dramaError) throw dramaError;
 
         let mapped = [];
-        if (Array.isArray(dramas) && dramas.length) {
-          const ids = dramas.map(drama => drama.id);
+        const publicDramas = Array.isArray(dramas) ? [...dramas] : [];
+        let publicEpisodeRows = [];
+        if (publicDramas.length) {
+          const ids = publicDramas.map(drama => drama.id);
           const { data: episodes, error: episodeError } = await client
             .from('ai_drama_episodes')
             .select('id, drama_id, episode_number, title, synopsis, video_url, video_owner, thumbnail_url, duration_seconds, status, sort_order')
@@ -2684,15 +2688,59 @@
             .order('sort_order', { ascending: true })
             .order('episode_number', { ascending: true });
           if (episodeError) throw episodeError;
-          const episodeRows = Array.isArray(episodes) ? episodes : [];
-          mapped = dramas
-            .map((drama, index) => mapPublishedDrama(
-              drama,
-              episodeRows.filter(ep => ep.drama_id === drama.id),
-              index
-            ))
-            .filter(Boolean);
+          publicEpisodeRows = Array.isArray(episodes) ? episodes : [];
         }
+
+        // Draft media is never added to the public catalog. The separate Edge
+        // Function validates the Firebase ID token and returns drafts only to
+        // the allowlisted owner account; no client-supplied email is trusted.
+        const ownerUser = runtime.fbAuth?.currentUser;
+        if (ownerUser && !ownerUser.isAnonymous &&
+            String(ownerUser.email || '').toLowerCase() === 'cedrickdavebausin@gmail.com') {
+          try {
+            const ownerToken = await ownerUser.getIdToken();
+            const previewResponse = await fetch(
+              cfg.url.replace(/\\/$/, '') + '/functions/v1/nexora-owner-catalog-preview',
+              {
+                method: 'POST',
+                headers: {
+                  'Authorization': 'Bearer ' + ownerToken,
+                  'apikey': cfg.publishableKey,
+                  'Content-Type': 'application/json'
+                },
+                body: JSON.stringify({ action: 'list-drafts' })
+              }
+            );
+            if (previewResponse.ok) {
+              const preview = await previewResponse.json();
+              const previewDramas = Array.isArray(preview.dramas) ? preview.dramas : [];
+              const previewEpisodes = Array.isArray(preview.episodes) ? preview.episodes : [];
+              const knownDramaIds = new Set(publicDramas.map(drama => String(drama.id)));
+              for (const drama of previewDramas) {
+                if (!knownDramaIds.has(String(drama.id))) {
+                  publicDramas.push({ ...drama, _ownerDraftPreview: true, status: 'published' });
+                }
+              }
+              publicEpisodeRows.push(...previewEpisodes.map(ep => ({
+                ...ep,
+                status: 'published',
+                _ownerDraftPreview: true
+              })));
+            } else if (previewResponse.status !== 403 && previewResponse.status !== 401) {
+              console.warn('[NEXORA Catalog] Owner draft preview unavailable:', previewResponse.status);
+            }
+          } catch (previewError) {
+            console.warn('[NEXORA Catalog] Owner draft preview unavailable:', previewError);
+          }
+        }
+
+        mapped = publicDramas
+          .map((drama, index) => mapPublishedDrama(
+            drama,
+            publicEpisodeRows.filter(ep => ep.drama_id === drama.id),
+            index
+          ))
+          .filter(Boolean);
 
         const catalogChanged = JSON.stringify(state.seriesCatalog) !== JSON.stringify(mapped);
         if (!catalogChanged && !runtime.catalogLoading && !runtime.catalogError) return true;
@@ -3943,6 +3991,7 @@
               </span>
               <h2 class="text-xl font-black text-white mt-2 drop-shadow-lg">${escapeHtml(series.title)}</h2>
               <p class="text-xs font-mono font-bold text-amber-300 mt-1">EPISODE ${ep.num} • ${escapeHtml(ep.title)}</p>
+              ${ep.isDraftPreview ? '<span class="mt-2 px-2 py-1 rounded-full bg-amber-400/15 border border-amber-300/50 text-[9px] font-black tracking-widest text-amber-200">OWNER PREVIEW • NOT PUBLIC</span>' : ''}
               <p class="text-[11px] text-zinc-200/85 mt-2 max-w-[270px] line-clamp-2">${escapeHtml(series.tagline)}</p>
             </div>
 
