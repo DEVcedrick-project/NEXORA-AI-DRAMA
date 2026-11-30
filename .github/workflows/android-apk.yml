@@ -59,6 +59,8 @@ jobs:
 
       - name: Validate published catalog input boundaries
         run: node scripts/validate-catalog-safety.mjs
+      - name: Verify playback, memory and ad continuity safeguards
+        run: npm run test:playback-performance
 
       - name: Set up Node.js
         uses: actions/setup-node@v7
