@@ -88,7 +88,7 @@ jobs:
       - name: Validate client cloud security boundaries
         run: node scripts/validate-client-cloud-boundaries.mjs
 
-      - name: Verify push registration requires valid App Check attestation
+      - name: Verify push registration rejects unauthenticated requests
         run: bash scripts/test-push-registration-auth.sh
 
       - name: Bundle native notification bridges locally
