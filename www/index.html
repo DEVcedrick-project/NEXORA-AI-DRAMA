@@ -3430,9 +3430,12 @@ import { initializeApp, getApps, deleteApp } from "/vendor/firebase.js";
         const sheet = document.getElementById(id);
         if (sheet) {
           sheet.classList.add('translate-y-full');
-          sheet.classList.add('pointer-events-none');
           sheet.setAttribute('aria-hidden', 'true');
-          sheet.setAttribute('inert', '');
+          if (id === 'notification-sheet') {
+            // A closed notification drawer must not retain a transparent hitbox.
+            sheet.classList.add('pointer-events-none');
+            sheet.setAttribute('inert', '');
+          }
           if (id === 'episode-sheet') {
             // Use an explicit display state as well as utility classes. This
             // prevents the drawer's flex layout/transition from surviving a
