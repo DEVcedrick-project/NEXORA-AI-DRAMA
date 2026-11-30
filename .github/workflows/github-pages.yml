@@ -2,9 +2,6 @@ name: Deploy NEXORA AI DRAMA website to GitHub Pages
 on:
   push:
     branches: [main]
-    paths:
-      - 'docs/**'
-      - '.github/workflows/github-pages.yml'
   workflow_dispatch:
 permissions:
   contents: read
@@ -25,7 +22,7 @@ jobs:
       - name: Configure Pages
         uses: actions/configure-pages@v5
       - name: Upload website
-        uses: actions/upload-pages-artifact@v3
+        uses: actions/upload-pages-artifact@v4
         with:
           path: docs
       - name: Deploy website
