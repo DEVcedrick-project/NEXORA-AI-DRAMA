@@ -517,7 +517,7 @@ jobs:
             const manifest = {
               version,
               title: `NEXORA AI DRAMA v${version}`,
-              notes: 'Adds official APK SHA-256 verification and full archive integrity checks before Android installation.',
+              notes: 'Adds one-tap episode Copy Link, viewport-scoped social loading, and aligned release version metadata.',
               sha256,
               downloadUrl: `https://github.com/DEVcedrick-project/NEXORA-AI-DRAMA/releases/download/v${version}/NEXORA-AI-DRAMA-release.apk`
             };
