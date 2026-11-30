@@ -2024,6 +2024,7 @@ import { initializeApp, getApps, deleteApp } from "/vendor/firebase.js";
         vipPlanLabel: String(state.vipPlanLabel || ''),
         starterPackClaimed: Boolean(state.starterPackClaimed),
         unlockedEpisodes: state.unlockedEpisodes,
+        savedSeries: state.user.isGuest ? [...new Set(state.savedSeries)] : [],
         walletHistory: state.walletHistory.slice(0, 25),
         wte: state.wte,
         dailyCheckIn: state.dailyCheckIn,
@@ -2155,7 +2156,9 @@ import { initializeApp, getApps, deleteApp } from "/vendor/firebase.js";
         }
         // Shared social state is always hydrated from the authenticated backend,
         // never from a previous account's device-local snapshot.
-        state.savedSeries = [];
+        state.savedSeries = parsed.user?.isGuest === true && Array.isArray(parsed.savedSeries)
+          ? [...new Set(parsed.savedSeries.filter(id => typeof id === 'string' && id.length <= 128))]
+          : [];
         state.likedSeries = {};
         state.commentsBySeries = {};
         state.socialLikesCount = {};
@@ -4514,11 +4517,43 @@ import { initializeApp, getApps, deleteApp } from "/vendor/firebase.js";
     }
 
     async function toggleSaveSeries(seriesId) {
+      const id = String(seriesId || '');
+      if (!id || !getSeriesById(id)) {
+        showToast('This drama is no longer available to save.');
+        return;
+      }
+      const wasSaved = state.savedSeries.includes(id);
+      const nextSaved = !wasSaved;
+      // Optimistically update and persist first, so Save works for guests and
+      // remains available during a temporary social API/network outage.
+      state.savedSeries = nextSaved
+        ? [...new Set([...state.savedSeries, id])]
+        : state.savedSeries.filter(item => item !== id);
+      saveAppState();
+      const icon = document.getElementById(`save-icon-${id}`);
+      const label = document.getElementById(`save-label-${id}`);
+      if (icon) {
+        icon.classList.toggle('text-amber-400', nextSaved);
+        icon.classList.toggle('text-white', !nextSaved);
+        icon.querySelector('i')?.classList.toggle('fill-amber-400', nextSaved);
+      }
+      if (label) label.textContent = nextSaved ? 'Saved' : 'Save';
+      if (state.activeMainTab === 'mylist') renderMyListView();
+
+      const user = runtime.fbAuth?.currentUser;
+      if (!user || user.isAnonymous) {
+        showToast(nextSaved ? 'Saved on this device' : 'Removed from My List');
+        return;
+      }
       try {
-        const result = await callNexoraSocial('save', seriesId);
+        const result = await callNexoraSocial('save', id);
         applyNexoraSocialSnapshot(result);
         showToast(result.saved ? 'Saved to My List' : 'Removed from My List');
-      } catch (error) { showToast(error.message || 'Could not save post.'); if (!runtime.fbAuth?.currentUser || runtime.fbAuth.currentUser.isAnonymous) openAuthModal('login'); }
+      } catch (error) {
+        // Keep the device-local save rather than making the button appear broken.
+        showToast(nextSaved ? 'Saved on this device; cloud sync is unavailable.' : 'Removed on this device; cloud sync is unavailable.');
+        console.warn('[NEXORA social] Save sync failed:', error);
+      }
     }
 
     const NEXORA_EPISODE_SHARE_BASE_URL = 'https://nexora-ai-drama-share-eta.vercel.app/';
@@ -4622,28 +4657,51 @@ import { initializeApp, getApps, deleteApp } from "/vendor/firebase.js";
         return;
       }
       try {
+        const nativeClipboard = window.Capacitor?.isNativePlatform?.()
+          ? (await import('./vendor/nexora-native-plugins.js')).Clipboard
+          : null;
+        if (nativeClipboard?.write) {
+          await nativeClipboard.write({ string: payload.url });
+          showToast('Episode link copied! Share it anywhere.');
+          return;
+        }
+      } catch (error) {
+        console.warn('[NEXORA share] Native clipboard failed; trying browser clipboard.', error);
+      }
+      try {
         if (navigator.clipboard?.writeText) {
           await navigator.clipboard.writeText(payload.url);
           showToast('Episode link copied! Share it anywhere.');
           return;
         }
-      } catch (_error) {}
+      } catch (error) {
+        console.warn('[NEXORA share] Browser clipboard failed; trying compatibility copy.', error);
+      }
       try {
         const field = document.createElement('textarea');
         field.value = payload.url;
         field.setAttribute('readonly', '');
         field.style.position = 'fixed';
-        field.style.opacity = '0';
+        field.style.left = '0';
+        field.style.top = '0';
+        field.style.width = '2px';
+        field.style.height = '2px';
+        field.style.opacity = '0.01';
+        field.style.fontSize = '16px';
         document.body.appendChild(field);
+        field.focus();
         field.select();
+        field.setSelectionRange(0, field.value.length);
         const copied = document.execCommand('copy');
         field.remove();
         if (copied) {
           showToast('Episode link copied! Share it anywhere.');
           return;
         }
-      } catch (_error) {}
-      showToast('Could not copy the episode link. Please try again.');
+      } catch (error) {
+        console.warn('[NEXORA share] Compatibility clipboard failed.', error);
+      }
+      showToast('Copy is unavailable on this device. Use Share instead.');
     }
 
     async function shareSeriesLink(seriesId) {
