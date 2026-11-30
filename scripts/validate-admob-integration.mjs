@@ -28,7 +28,7 @@ assert(html.includes("setupRewardedAdListeners") && html.includes("onRewardedVid
   "Rewarded ad load/show failures must be captured from native AdMob events.");
 assert(html.includes("Math.min(5000, 2000 + attempt * 500)") && html.includes("attempt < 12"),
   "Reward verification must tolerate delayed Google SSV callbacks with bounded backoff.");
-assert(html.includes("nativeError?.message") && html.includes("nativeError.code"),
+assert(html.includes("getAdMobErrorText(nativeError)") && html.includes("nativeError.code"),
   "Rewarded ad failures must surface actionable native SDK diagnostics.");
 assert(html.includes("prepareInterstitial") && html.includes("showInterstitial"),
   "Interstitial ad prepare/show flow must remain connected.");
