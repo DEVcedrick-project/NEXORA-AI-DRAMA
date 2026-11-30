@@ -2917,6 +2917,59 @@
       return null;
     }
 
+    async function ensureAdMobReady() {
+      const admob = getCapacitorAdMobPlugin();
+      const isNative = Boolean(window.Capacitor && typeof window.Capacitor.isNativePlatform === 'function' && window.Capacitor.isNativePlatform());
+      if (!isNative || !admob) throw new Error('Native Google Mobile Ads plugin is unavailable.');
+      state.admob.nativeAvailable = true;
+      if (state.admob.initialized && state.admob.canRequestAds) return admob;
+      if (runtime.admobInitInFlight) return runtime.admobInitInFlight;
+      runtime.admobInitInFlight = (async () => {
+        try {
+          if (typeof admob.requestConsentInfo !== 'function') throw new Error('AdMob UMP consent API is unavailable. Update the native app plugin.');
+          let consent = await admob.requestConsentInfo();
+          const status = String(consent?.status || '').toLowerCase();
+          if (consent?.isConsentFormAvailable && (status.includes('required') || consent.canRequestAds === false)) {
+            consent = await admob.showConsentForm();
+          }
+          state.admob.canRequestAds = Boolean(consent?.canRequestAds);
+          if (!state.admob.canRequestAds) throw new Error('Google consent is not ready; ads are paused until consent permits requests.');
+          if (!state.admob.initialized) {
+            await admob.initialize({ initializeForTesting: Boolean(state.admob.isTesting) });
+            state.admob.initialized = true;
+          }
+          state.admob.lastInitError = '';
+          return admob;
+        } catch (error) {
+          state.admob.initialized = false;
+          state.admob.canRequestAds = false;
+          state.admob.lastInitError = error?.message || String(error);
+          console.warn('[NEXORA ads] Consent/SDK initialization failed; ad requests paused:', error);
+          throw error;
+        } finally {
+          runtime.admobInitInFlight = null;
+          updateAdMobStatusBadges();
+        }
+      })();
+      return runtime.admobInitInFlight;
+    }
+
+    async function showAdPrivacyOptions() {
+      const admob = getCapacitorAdMobPlugin();
+      if (!admob || typeof admob.showPrivacyOptionsForm !== 'function') {
+        showToast('Google privacy options are not available on this app version.');
+        return false;
+      }
+      try {
+        await admob.showPrivacyOptionsForm();
+        return true;
+      } catch (error) {
+        console.warn('[NEXORA ads] Privacy options form failed:', error);
+        showToast('Could not open Google privacy options. Please try again.');
+        return false;
+      }
+    }
+
     async function initCapacitorAdMobBridge() {
       try {
         const saved = window.localStorage.getItem(ADMOB_CONFIG_STORAGE_KEY);
@@ -2929,30 +2982,27 @@
             if (parsed.iosInterstitialId) state.admob.iosInterstitialId = parsed.iosInterstitialId;
           }
         }
-      } catch (_e) {}
+      } catch (error) { console.warn('[NEXORA ads] Saved ad configuration could not be read:', error); }
 
       const admob = getCapacitorAdMobPlugin();
       const isNative = Boolean(window.Capacitor && typeof window.Capacitor.isNativePlatform === 'function' && window.Capacitor.isNativePlatform());
       state.admob.nativeAvailable = Boolean(admob && isNative);
+      if (!state.admob.nativeAvailable) { updateAdMobStatusBadges(); return; }
 
-      if (state.admob.nativeAvailable && !state.admob.initialized) {
-        try {
-          await admob.initialize({
-            requestTrackingAuthorization: true,
-            initializeForTesting: Boolean(state.admob.isTesting)
-          });
-          state.admob.initialized = true;
-        } catch (_err) {
-          state.admob.nativeAvailable = false;
-        }
-      }
-
-      if (state.admob.nativeAvailable) {
+      try {
+        await ensureAdMobReady();
         await setupInterstitialAdListeners(admob);
         void prepareInterstitialAd();
-        window.addEventListener('online', () => { void prepareInterstitialAd(); });
+      } catch (error) {
+        console.warn('[NEXORA ads] Startup initialization will retry when app returns online/foreground:', error);
+      }
+      if (!runtime.admobLifecycleListenersAttached) {
+        runtime.admobLifecycleListenersAttached = true;
+        window.addEventListener('online', () => { void ensureAdMobReady().then(() => prepareInterstitialAd()).catch(() => {}); });
         document.addEventListener('visibilitychange', () => {
-          if (!document.hidden && !runtime.interstitialReady) void prepareInterstitialAd();
+          if (!document.hidden) void ensureAdMobReady().then(() => {
+            if (!runtime.interstitialReady) return prepareInterstitialAd();
+          }).catch(() => {});
         });
       }
       updateAdMobStatusBadges();
@@ -5635,10 +5685,7 @@
       runtime.adRewardClaimed = false;
       runtime.adInFlight = true;
       try {
-        if (!state.admob.initialized) {
-          await admob.initialize({ requestTrackingAuthorization: true, initializeForTesting: false });
-          state.admob.initialized = true;
-        }
+        await ensureAdMobReady();
         if (runtime.adAttemptId !== adAttemptId) return;
 
         const platform = typeof window.Capacitor.getPlatform === 'function' ? window.Capacitor.getPlatform() : 'android';
@@ -5815,6 +5862,7 @@
       selectCheckoutMethod,
       confirmCheckoutPurchase,
       triggerRewardedAd,
+      showAdPrivacyOptions,
       cancelActiveRewardedAd,
       completeRewardedAdClaim,
       handleResetAppDataClick
