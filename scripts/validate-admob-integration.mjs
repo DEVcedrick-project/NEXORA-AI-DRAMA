@@ -28,20 +28,27 @@ assert(html.includes("setupRewardedAdListeners") && html.includes("onRewardedVid
   "Rewarded ad load/show failures must be captured from native AdMob events.");
 assert(html.includes("Math.min(5000, 2000 + attempt * 500)") && html.includes("attempt < 12"),
   "Reward verification must tolerate delayed Google SSV callbacks with bounded backoff.");
-assert(html.includes("nativeError?.message") && html.includes("nativeError.code"),
+assert(html.includes("getAdMobErrorText(nativeError)") && html.includes("nativeError.code"),
   "Rewarded ad failures must surface actionable native SDK diagnostics.");
 assert(html.includes("prepareInterstitial") && html.includes("showInterstitial"),
   "Interstitial ad prepare/show flow must remain connected.");
 
-assert(html.includes("function scheduleAdMobInitializationRetry()") && html.includes("admobInitRetryAttempt"),
+assert(html.includes("function scheduleAdMobInitializationRetry()") && html.includes("admobRetryAttempt"),
   "AdMob startup must retry initialization failures without requiring a network or foreground event.");
 assert(html.includes("scheduleAdMobInitializationRetry();") && html.includes("void initCapacitorAdMobBridge();"),
   "AdMob startup retry must re-enter the full consent and initialization flow.");
 assert(capacitor.plugins?.SplashScreen?.launchShowDuration === 450,
   "Native logo splash must be brief before the animated in-app splash.");
-assert(html.includes("splashBarLoad 2.5s") && html.includes("dismissSplashScreen(), 2500"),
-  "Animated in-app splash must run for approximately 2.5 seconds.");
-assert(html.includes("splashLogoPopIn") && html.includes("splashGlowPulse") && html.includes("splash-orbit-reverse"),
+assert(html.includes("minimumVisibleMs = 2500") && html.includes("setStartupProgress") && html.includes("Getting your dramas ready"), "Animated in-app progress splash must run for approximately 2.5 seconds.");
+assert(html.includes("splashLogoBrief") && html.includes("splashGlowPulse") && html.includes("splash-orbit-reverse"),
   "In-app splash must have a quick logo entrance and continuous live glow/orbit motion.");
 
 console.log("PASS: AdMob dependency, explicit Capacitor plugin registration, consent gate, and production ad placements.");
+
+// Regression coverage for the deep rewarded-ad lifecycle fix.
+assert(html.includes("function isNexoraAdUnitId") && html.includes("function isNexoraAdAppId"), "Production ad unit and app publisher IDs must be validated.");
+assert(html.includes("async function prepareRewardedAdWithRetry") && html.includes("attempt < 3"), "Transient rewarded-ad load failures must use bounded retries.");
+assert(html.includes("function isAdMobConsentConfigurationError") && html.includes("Privacy & Messaging"), "Missing UMP consent messages must be diagnosed separately.");
+assert(html.includes("const [walletReady, readyAdmob, session] = await Promise.all(["), "Wallet sync, AdMob readiness, and secure SSV session prep must run concurrently.");
+assert(html.includes("runtime.adInFlight = true;") && html.includes("if (runtime.adInFlight)"), "Rewarded-ad requests must lock before network work to prevent duplicate taps.");
+assert(html.includes("String(session.userId) !== String(user.uid)") && html.includes("ssv: { userId: session.userId, customData: session.customData }"), "SSV reward sessions must remain bound to the authenticated user.");
