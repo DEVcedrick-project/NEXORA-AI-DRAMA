@@ -62,14 +62,6 @@
             // In the installed Capacitor WebView, this returns to the bundled app.
             // The app then runs its native checksum-verified OTA installer.
             window.location.href='https://localhost/?nexoraUpdate=1';
-            window.setTimeout(function(){
-              if(document.visibilityState==='visible'&&!document.hidden){
-                window.clearTimeout(fallback);
-                fallbackStarted=true;
-                button.setAttribute('aria-disabled','false');
-                status.textContent='NEXORA did not resume. Tap UPDATE NOW again to download the APK directly.';
-              }
-            },900);
           }catch(_error){
             window.clearTimeout(fallback);
             window.location.href=release.downloadUrl;
