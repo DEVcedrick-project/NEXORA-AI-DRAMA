@@ -110,7 +110,7 @@ h1{animation:copyReveal 1s .22s both}
   const episode = q.get('episode') || '1';
   const episodeTitle = q.get('episodeTitle') || ('Episode ' + episode);
   const creator = q.get('creator') || 'NEXORA AI DRAMA';
-  const dramaId = q.get('dramaId') || q.get('drama_id') || '';
+  const dramaId = q.get('drama') || q.get('dramaId') || q.get('drama_id') || '';
   const episodeId = q.get('episodeId') || q.get('episode_id') || '';
   const appLink = q.get('appLink') || '';
   const intentLink = q.get('androidIntentLink') || '';
