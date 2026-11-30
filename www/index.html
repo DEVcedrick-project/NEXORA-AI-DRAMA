@@ -3149,24 +3149,20 @@ import { initializeApp, getApps, deleteApp } from "/vendor/firebase.js";
     function updateAdMobStatusBadges() {
       const bridgeBadge = document.getElementById('admob-bridge-status-badge');
       const profilePill = document.getElementById('admob-mode-pill');
-      if (state.admob.nativeAvailable) {
-        if (bridgeBadge) {
-          bridgeBadge.textContent = 'CAPACITOR NATIVE';
-          bridgeBadge.className = 'text-[9px] font-mono px-2 py-0.5 rounded bg-amber-400/20 text-amber-300 font-extrabold';
-        }
-        if (profilePill) {
-          profilePill.textContent = 'Native AdMob';
-          profilePill.className = 'px-1.5 py-0.5 rounded bg-amber-500/20 text-[9px] font-mono text-amber-300 font-bold';
-        }
-      } else {
-        if (bridgeBadge) {
-          bridgeBadge.textContent = 'WEB FALLBACK';
-          bridgeBadge.className = 'text-[9px] font-mono px-2 py-0.5 rounded bg-zinc-800 text-zinc-400';
-        }
-        if (profilePill) {
-          profilePill.textContent = 'Web Preview';
-          profilePill.className = 'px-1.5 py-0.5 rounded bg-zinc-800 text-[9px] font-mono text-zinc-300';
-        }
+      const label = state.admob.initialized && state.admob.canRequestAds ? 'NATIVE ADS READY'
+        : (state.admob.nativeAvailable ? 'NATIVE ADS RETRYING' : 'WEB FALLBACK');
+      if (bridgeBadge) {
+        bridgeBadge.textContent = label;
+        bridgeBadge.className = state.admob.initialized && state.admob.canRequestAds
+          ? 'text-[9px] font-mono px-2 py-0.5 rounded bg-emerald-400/20 text-emerald-300 font-extrabold'
+          : (state.admob.nativeAvailable ? 'text-[9px] font-mono px-2 py-0.5 rounded bg-amber-400/20 text-amber-300 font-extrabold' : 'text-[9px] font-mono px-2 py-0.5 rounded bg-zinc-800 text-zinc-400');
+      }
+      if (profilePill) {
+        profilePill.textContent = state.admob.initialized && state.admob.canRequestAds ? 'AdMob Ready'
+          : (state.admob.nativeAvailable ? 'AdMob Retrying' : 'Web Preview');
+        profilePill.className = state.admob.initialized && state.admob.canRequestAds
+          ? 'px-1.5 py-0.5 rounded bg-emerald-500/20 text-[9px] font-mono text-emerald-300 font-bold'
+          : (state.admob.nativeAvailable ? 'px-1.5 py-0.5 rounded bg-amber-500/20 text-[9px] font-mono text-amber-300 font-bold' : 'px-1.5 py-0.5 rounded bg-zinc-800 text-[9px] font-mono text-zinc-300');
       }
     }
 
@@ -5719,6 +5715,30 @@ import { initializeApp, getApps, deleteApp } from "/vendor/firebase.js";
       });
     }
 
+    async function prepareRewardedAdWithRetry(admob, options) {
+      let lastError = null;
+      for (let attempt = 0; attempt < 3; attempt++) {
+        runtime.lastRewardedAdError = null;
+        try {
+          const loaded = await admob.prepareRewardVideoAd(options);
+          runtime.lastRewardedAdError = null;
+          state.admob.lastAdError = '';
+          state.admob.lastAdErrorCode = '';
+          state.admob.lastAdErrorDomain = '';
+          return loaded;
+        } catch (error) {
+          lastError = runtime.lastRewardedAdError || error;
+          state.admob.lastAdError = getAdMobErrorText(lastError);
+          state.admob.lastAdErrorCode = String(lastError?.code ?? '');
+          state.admob.lastAdErrorDomain = String(lastError?.domain ?? '');
+          recordRuntimeError('admob-rewarded-load', lastError, { attempt: attempt + 1, adUnitId: options?.adId });
+          if (!isRetryableAdMobLoadError(lastError) || attempt === 2) throw lastError;
+          await new Promise(resolve => window.setTimeout(resolve, 1200 * (attempt + 1)));
+        }
+      }
+      throw lastError || new Error('Google could not load a rewarded ad.');
+    }
+
     async function triggerRewardedAd(unlockTarget = null) {
       if (isVipEntitled()) { showToast('👑 Your VIP pass is completely ad-free.'); return; }
       if (state.adsWatchedToday >= state.maxAdsPerDay) {
@@ -5765,6 +5785,9 @@ import { initializeApp, getApps, deleteApp } from "/vendor/firebase.js";
         const adId = platform === 'ios'
           ? state.admob.iosRewardedId
           : (state.admob.androidRewardedId || NEXORA_DEFAULT_CONFIG.admob.androidRewardedId);
+        if (platform === 'android' && !isNexoraAdUnitId(adId)) {
+          throw new Error('The Android rewarded ad unit does not belong to NEXORA publisher 4497851143738030.');
+        }
         if (!adId || adId.includes('3940256099942544')) throw new Error('A production rewarded video ad unit ID is not configured.');
 
         const cfg = NEXORA_DEFAULT_CONFIG.aiDramaBackend;
@@ -5785,11 +5808,14 @@ import { initializeApp, getApps, deleteApp } from "/vendor/firebase.js";
 
         await setupRewardedAdListeners(admob);
         showToast('Loading verified Google rewarded video...');
-        await admob.prepareRewardVideoAd({
+        const preparedAd = await prepareRewardedAdWithRetry(admob, {
           adId,
-          isTesting: false,
+          isTesting: Boolean(state.admob.isTesting),
           ssv: { userId: session.userId, customData: session.customData }
         });
+        if (preparedAd?.adUnitId && preparedAd.adUnitId !== adId) {
+          throw new Error('Google loaded a different rewarded ad unit than the one requested.');
+        }
         if (runtime.adAttemptId !== adAttemptId) return;
 
         const reward = await admob.showRewardVideoAd({ adId });
@@ -5840,9 +5866,14 @@ import { initializeApp, getApps, deleteApp } from "/vendor/firebase.js";
         cleanupAdMobListeners();
         const nativeError = runtime.lastRewardedAdError || error;
         const errorCode = nativeError && nativeError.code !== undefined ? ' (code ' + nativeError.code + ')' : '';
-        const errorMessage = String(nativeError?.message || nativeError || 'Unknown Google Mobile Ads error').replace(/[\\r\\n]+/g, ' ').slice(0, 110);
+        const errorMessage = getAdMobErrorText(nativeError);
         console.warn('[NEXORA ads] Verified rewarded-video flow failed:', nativeError);
-        showToast('Rewarded ad failed' + errorCode + ': ' + errorMessage + '. No coins were added.');
+        recordRuntimeError('admob-rewarded-flow', nativeError, { adUnitId: state.admob.androidRewardedId });
+        if (isAdMobPublisherConfigurationError(nativeError)) {
+          showToast('AdMob setup error: open the rewarded ad unit in AdMob and enable at least one allowed ad type (Video or Interactive). No coins were added.');
+        } else {
+          showToast('Rewarded ad failed' + errorCode + ': ' + errorMessage + '. No coins were added.');
+        }
       }
     }
 
