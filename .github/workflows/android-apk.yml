@@ -303,12 +303,15 @@ jobs:
           ADMOB_APP_ID: ${{ secrets.ADMOB_APP_ID }}
         run: |
           python - <<'PY'
-          import os
+          import os, re
           from pathlib import Path
 
+          publisher_id = "4497851143738030"
           manifest = Path("android/app/src/main/AndroidManifest.xml")
           text = manifest.read_text()
-          app_id = os.environ.get("ADMOB_APP_ID") or "ca-app-pub-4497851143738030~6143841058"
+          app_id = (os.environ.get("ADMOB_APP_ID") or "ca-app-pub-4497851143738030~6143841058").strip()
+          if not re.fullmatch(r"ca-app-pub-" + publisher_id + r"~[0-9]{10}", app_id):
+              raise SystemExit("::error::ADMOB_APP_ID must be the NEXORA Android App ID from publisher 4497851143738030 (App ID format uses ~, not /).")
           metadata = f'    <meta-data android:name="com.google.android.gms.ads.APPLICATION_ID" android:value="{app_id}"/>\n'
           if "com.google.android.gms.ads.APPLICATION_ID" in text:
               import re
@@ -321,6 +324,9 @@ jobs:
           else:
               text = text.replace("</application>", metadata + "    </application>", 1)
           manifest.write_text(text)
+          if text.count("com.google.android.gms.ads.APPLICATION_ID") != 1 or app_id not in text:
+              raise SystemExit("Expected exactly one correct AdMob APPLICATION_ID metadata entry in the merged Android manifest.")
+          print(f"Configured AdMob App ID for publisher {publisher_id}.")
           PY
 
       - name: Check release signing configuration
@@ -435,7 +441,8 @@ jobs:
           "$BUILD_TOOLS/aapt" dump badging "$APK" | grep -F "package: name='com.devcedrick.nexoraaidrama'"
           "$BUILD_TOOLS/aapt" dump xmltree "$APK" AndroidManifest.xml > /tmp/nexora-manifest-tree.txt
           grep -F "com.devcedrick.nexoraaidrama" /tmp/nexora-manifest-tree.txt
-          echo "APK archive, signature, package ID and binary manifest checks passed."
+          grep -F "ca-app-pub-4497851143738030~6143841058" /tmp/nexora-manifest-tree.txt
+          echo "APK archive, signature, package ID, AdMob App ID and binary manifest checks passed."
 
       - name: Enable KVM hardware acceleration for Android emulator
         if: steps.signing.outputs.enabled == 'true'
