@@ -41,7 +41,7 @@
         const data=await response.json();
         if(!/^v?\d+\.\d+\.\d+$/.test(String(data.version||''))||!/^https:\/\//i.test(String(data.downloadUrl||''))||!/^[a-f0-9]{64}$/i.test(String(data.sha256||'')))throw new Error('The release information is incomplete or invalid.');
         version.textContent=String(data.version).startsWith('v')?data.version:'v'+data.version;
-        notes.textContent=data.notes||'Performance improvements and fixes.';
+        notes.textContent='Performance improvements and fixes.';
         button.href=data.downloadUrl;
         button.setAttribute('aria-disabled','false');
         button.setAttribute('download','NEXORA-AI-DRAMA.apk');
