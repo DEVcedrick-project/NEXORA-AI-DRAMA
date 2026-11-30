@@ -19,8 +19,12 @@ assert(html.includes("maxBufferLength: 3") && html.includes("maxBufferSize: 5 * 
   "The hidden preloader must use a small bounded HLS buffer.");
 assert(html.includes("runtime.preloaderHls?.stopLoad()"),
   "The hidden HLS preloader must stop fetching after its first warm fragment.");
-assert(!html.includes("showInterstitialIfReady('feed-swipe'"),
-  "Interstitial ads must not interrupt feed swipes.");
+assert(html.includes("const shouldShowFeedAd = runtime.feedSwipeCount > 0 && runtime.feedSwipeCount % 2 === 0")
+  && html.includes("Show a ready interstitial only at the settled-slide boundary, before the next video starts.")
+  && html.includes("setTimeout(activateSettledSlide, 220)")
+  && html.includes("showInterstitialIfReady('feed-swipe')")
+  && html.includes("const outgoingVideo = previousId ? document.getElementById"),
+  "Interstitials may appear after every two settled swipes, but must wait until the swipe ends and the outgoing video stops before the next episode starts.");
 assert(html.includes("function scheduleInterstitialRetry") && html.includes("scheduleInterstitialRetry();"),
   "Interstitial preparation must retry after load failures and resume on connectivity/foreground changes.");
 assert(html.includes("minimumVisibleMs = 2500") && html.includes("setStartupProgress") && html.includes("Getting your dramas ready") && html.includes("splashLogoBrief"), "The brief logo handoff and animated progress splash must run for about 2.5 seconds.");
