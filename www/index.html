@@ -911,7 +911,7 @@ import { initializeApp, getApps, deleteApp } from "/vendor/firebase.js";
       }
     };
 
-    const APP_CURRENT_VERSION = 'v2.6.75';
+    const APP_CURRENT_VERSION = 'v2.6.76';
     const APP_UPDATE_MANIFEST_URL = 'https://raw.githubusercontent.com/DEVcedrick-project/NEXORA-AI-DRAMA/main/update.json';
     const APP_UPDATE_CHECK_INTERVAL_MS = 30 * 60 * 1000;
     let updateCheckInFlight = null;
@@ -6019,6 +6019,25 @@ import { initializeApp, getApps, deleteApp } from "/vendor/firebase.js";
       setStartupProgress(100, completed === startupSteps.length ? 'Ready. Enjoy the story.' : 'Opening NEXORA. Some services will finish connecting in the background…');
       await new Promise(resolve => window.setTimeout(resolve, 180));
       dismissSplashScreen();
+
+      // The update website returns to this bundled Capacitor origin after UPDATE NOW.
+      // Route that one-shot handoff through the existing native checksum-verified
+      // downloader and Android package installer, preserving in-place app data.
+      if (new URLSearchParams(window.location.search).get('nexoraUpdate') === '1') {
+        try {
+          window.history.replaceState({}, document.title, window.location.pathname);
+          const available = await checkForSystemUpdatesNow(false);
+          if (available && state.pendingOtaUpdate) {
+            openOtaUpdateModal();
+            await applySafeOtaSystemUpdate();
+          } else {
+            showToast('No newer official update is currently available.');
+          }
+        } catch (updateError) {
+          console.error('[NEXORA OTA] Website handoff failed:', updateError);
+          showToast(updateError?.message || 'Could not start the secure update.');
+        }
+      }
 
       // Ask for notification permission only after the loading screen has gone away.
       window.setTimeout(() => { void initNativePushNotifications(); }, 1200);
