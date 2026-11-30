@@ -20,11 +20,11 @@ for (const forbidden of ["wallet:", "vipStatus:", "unlockedEpisodes:"]) {
   assert(!profileSync.includes(forbidden), `Profile sync must not write protected ${forbidden} data.`);
 }
 
-const rewardCredit = block("function creditCoins(", "function unlockEpisodeWithRewardedAd(");
+const rewardCredit = block("function creditCoins(", "async function unlockEpisodeWithCoins(");
 assert(!/update\(ref\([^)]*wallet/.test(rewardCredit), "Client coin rewards must not write Firebase wallet balances.");
 
-const rewardedUnlock = block("function unlockEpisodeWithRewardedAd(", "function unlockEpisodeWithCoins(");
-assert(!/update\(ref\(/.test(rewardedUnlock), "Rewarded-ad callbacks must not write server entitlements.");
+const rewardedAdFlow = block("async function triggerRewardedAd(", "function cancelActiveRewardedAd(");
+assert(!/update\(ref\(/.test(rewardedAdFlow), "Rewarded-ad callbacks must not write server entitlements directly.");
 
 const coinUnlock = block("function unlockEpisodeWithCoins(", "function syncWalletUI(");
 assert(!/update\(ref\(/.test(coinUnlock), "Coin unlocks must not write server wallet or entitlement records.");
