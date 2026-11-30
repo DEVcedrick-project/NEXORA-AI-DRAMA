@@ -2931,7 +2931,7 @@ import { initializeApp, getApps, deleteApp } from "/vendor/firebase.js";
       return typeof value === 'string' && new RegExp('^ca-app-pub-' + NEXORA_ADMOB_PUBLISHER_ID + '~[0-9]{10}$').test(value.trim());
     }
     function getAdMobErrorText(error) {
-      const parts = [error?.message, error?.code !== undefined ? 'code ' + error.code : '', error?.domain ? 'domain ' + error.domain : '', error?.cause?.message].filter(Boolean);
+      const parts = [typeof error === 'string' ? error : error?.message, error?.code !== undefined ? 'code ' + error.code : '', error?.domain ? 'domain ' + error.domain : '', error?.cause?.message].filter(Boolean);
       return parts.join(' | ').replace(/[\\r\\n]+/g, ' ').slice(0, 220) || 'Unknown Google Mobile Ads error';
     }
     function isAdMobConsentConfigurationError(error) {
@@ -3208,7 +3208,7 @@ import { initializeApp, getApps, deleteApp } from "/vendor/firebase.js";
       }
       if (profilePill) {
         profilePill.textContent = state.admob.initialized && state.admob.canRequestAds ? 'AdMob Ready'
-          : (state.admob.nativeAvailable ? 'AdMob Retrying' : 'Web Preview');
+          : (consentSetupRequired ? 'Consent Setup Needed' : (state.admob.nativeAvailable ? 'AdMob Retrying' : 'Web Preview'));
         profilePill.className = state.admob.initialized && state.admob.canRequestAds
           ? 'px-1.5 py-0.5 rounded bg-emerald-500/20 text-[9px] font-mono text-emerald-300 font-bold'
           : (state.admob.nativeAvailable ? 'px-1.5 py-0.5 rounded bg-amber-500/20 text-[9px] font-mono text-amber-300 font-bold' : 'px-1.5 py-0.5 rounded bg-zinc-800 text-[9px] font-mono text-zinc-300');
