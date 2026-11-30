@@ -20,6 +20,8 @@ assert(html.includes("runtime.preloaderHls?.stopLoad()"),
   "The hidden HLS preloader must stop fetching after its first warm fragment.");
 assert(!html.includes("showInterstitialIfReady('feed-swipe'"),
   "Interstitial ads must not interrupt feed swipes.");
+assert(html.includes("function scheduleInterstitialRetry") && html.includes("scheduleInterstitialRetry();"),
+  "Interstitial preparation must retry after load failures and resume on connectivity/foreground changes.");
 assert(html.includes("}, 2500);"), "The existing 2.5-second splash display must be preserved.");
 
 console.log("PASS: bounded HLS memory, connection-aware metadata preloading, non-interruptive feed ads, and splash timing.");
