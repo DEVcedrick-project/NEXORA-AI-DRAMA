@@ -763,7 +763,7 @@ checkout sheet    <!-- SHEET 6: AUTH MODAL -->
     <!-- ===================================================================== -->
     <!-- SHEET 9: NOTIFICATION CENTER (UPLOADS, SAFE OTA UPDATES & CONTINUE)   -->
     <!-- ===================================================================== -->
-    <div id="notification-sheet" class="translate-y-full transition-transform duration-300 absolute bottom-0 inset-x-0 z-50 bg-[#12121a] border-t border-zinc-800 rounded-t-3xl p-5 max-h-[86%] flex flex-col">
+    <div id="notification-sheet" class="translate-y-full pointer-events-none transition-transform duration-300 absolute bottom-0 inset-x-0 z-50 bg-[#12121a] border-t border-zinc-800 rounded-t-3xl p-5 max-h-[86%] flex flex-col" aria-hidden="true" inert>
       <div class="w-10 h-1 bg-zinc-700 rounded-full mx-auto mb-3 shrink-0"></div>
       <div class="flex items-start justify-between gap-2 pb-3 border-b border-zinc-800 shrink-0">
         <div>
@@ -1444,7 +1444,12 @@ import { initializeApp, getApps, deleteApp } from "/vendor/firebase.js";
       renderNotificationCenter();
       runtime.isSheetOpen = true;
       document.getElementById('sheet-backdrop')?.classList.remove('hidden');
-      document.getElementById('notification-sheet')?.classList.remove('translate-y-full');
+      const drawer = document.getElementById('notification-sheet');
+      if (drawer) {
+        drawer.classList.remove('translate-y-full', 'pointer-events-none');
+        drawer.removeAttribute('inert');
+        drawer.setAttribute('aria-hidden', 'false');
+      }
     }
 
     function setNotificationFilter(filter) {
@@ -3392,13 +3397,22 @@ import { initializeApp, getApps, deleteApp } from "/vendor/firebase.js";
       }
     }
 
-    function jumpToStoreSection(section) {
+    function jumpToStoreSection(section = 'coins', event) {
+      // Keep the wallet action isolated from adjacent header controls and stale drawers.
+      event?.preventDefault?.();
+      event?.stopPropagation?.();
       closeAllSheets();
+      const notifications = document.getElementById('notification-sheet');
+      if (notifications) {
+        notifications.classList.add('translate-y-full', 'pointer-events-none');
+        notifications.setAttribute('aria-hidden', 'true');
+        notifications.setAttribute('inert', '');
+      }
       switchMainTab('profile');
-      setTimeout(() => {
-        const target = document.getElementById('store-coins-section');
+      requestAnimationFrame(() => {
+        const target = document.getElementById(section === 'coins' ? 'store-coins-section' : 'store-coins-section');
         target?.scrollIntoView({ behavior: 'smooth', block: 'start' });
-      }, 80);
+      });
     }
 
     function closeAllSheets() {
@@ -3416,7 +3430,9 @@ import { initializeApp, getApps, deleteApp } from "/vendor/firebase.js";
         const sheet = document.getElementById(id);
         if (sheet) {
           sheet.classList.add('translate-y-full');
+          sheet.classList.add('pointer-events-none');
           sheet.setAttribute('aria-hidden', 'true');
+          sheet.setAttribute('inert', '');
           if (id === 'episode-sheet') {
             // Use an explicit display state as well as utility classes. This
             // prevents the drawer's flex layout/transition from surviving a
