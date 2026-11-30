@@ -531,7 +531,7 @@ jobs:
             const manifest = {
               version,
               title: `NEXORA AI DRAMA v${version}`,
-              notes: 'Removes the discontinued VIP subscription flow and improves rewarded-ad reliability during temporary wallet sync failures.',
+              notes: 'Fixes episode Copy Link with native Android clipboard and makes Save to My List persist reliably for guest and signed-in viewers.',
               sha256,
               downloadUrl: `https://github.com/DEVcedrick-project/NEXORA-AI-DRAMA/releases/download/v${version}/NEXORA-AI-DRAMA-release.apk`
             };
