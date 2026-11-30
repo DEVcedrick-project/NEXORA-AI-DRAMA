@@ -65,3 +65,12 @@ The viewer app reads its published catalog from the dedicated NEXORA AI DRAMA Su
 ## Android notifications
 
 The app includes native FCM registration and active `nexora-push-register` and `nexora-push-broadcast` Edge Functions. New device registrations now require a cryptographically verified Firebase ID token and are capped at five devices per Firebase account; the app-ID header is only an additional check. Firebase App Check attestation is still not configured, and the two existing device records have not yet been linked to a Firebase UID until an updated app re-registers them. The broadcast function depends on Firebase service-account and release-webhook secrets stored outside this repository. Verify those secrets and perform real foreground/background delivery tests before claiming push delivery is production-ready. In-app catalog alerts are not proof of background system-tray delivery.
+
+## Public website hosting
+
+- Public static website and episode-share landing page: https://devcedrick-project.github.io/NEXORA-AI-DRAMA/
+- Privacy policy: https://devcedrick-project.github.io/NEXORA-AI-DRAMA/privacy.html
+- These pages are deployed from `docs/` by `.github/workflows/github-pages.yml` using GitHub Pages and GitHub Actions.
+- In repository Settings → Pages, set the build and deployment source to **GitHub Actions**. The first deployment will not publish until Pages is enabled for this repository.
+- Episode sharing now targets the GitHub Pages landing page instead of the old Vercel share URL. The landing page uses the app deep link and Android intent link supplied in the share URL.
+- GitHub Pages only hosts static files. It does not replace Supabase Edge Functions, Firebase services, video storage/CDN, or any trusted server-side wallet/reward verification. Those remain on their existing providers unless separately migrated and tested.
