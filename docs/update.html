@@ -28,9 +28,8 @@
     <div class="version"><span>AVAILABLE UPDATE</span><strong id="version">Checking…</strong></div>
     <div class="notes" id="notes">Loading release information…</div>
     <a class="btn" id="updateNow" href="#" aria-disabled="true">UPDATE NOW</a>
-    <a id="browserFallback" href="#" style="display:none;margin-top:12px;color:#c4b5fd;font-size:12px;font-weight:800;text-decoration:underline">App not opening? Download the update APK</a>
     <p class="status" id="status" role="status" aria-live="polite"><span class="spin"></span>Checking the official release…</p>
-    <p class="foot">Best experience: tap UPDATE NOW to reopen NEXORA and use its secure in-app updater with real download progress. Android installs the signed update over the existing app; do not uninstall. Your app data is retained. If the installed app is too old to support this handoff, use the APK fallback and install it over the existing app.</p>
+    <p class="foot">Tap UPDATE NOW to download the official signed APK. Android will ask you to confirm installation. Install it over your existing NEXORA app; do not uninstall, so your app data stays in place.</p>
   </main>
   <script>
     (async function(){
@@ -43,22 +42,12 @@
         if(!/^v?\d+\.\d+\.\d+$/.test(String(data.version||''))||!/^https:\/\//i.test(String(data.downloadUrl||''))||!/^[a-f0-9]{64}$/i.test(String(data.sha256||'')))throw new Error('The release information is incomplete or invalid.');
         version.textContent=String(data.version).startsWith('v')?data.version:'v'+data.version;
         notes.textContent=String(data.notes||'Performance improvements and fixes.');
-        const fallback=document.getElementById('browserFallback');
-        fallback.href=data.downloadUrl;
-        fallback.style.display='none';
-        button.href='intent://update#Intent;scheme=nexora;package=com.devcedrick.nexoraaidrama;end';
+        button.href=data.downloadUrl;
+        button.setAttribute('download','NEXORA-AI-DRAMA.apk');
         button.setAttribute('aria-disabled','false');
-        status.textContent='Official release verified. Tap UPDATE NOW to open NEXORA’s secure in-app updater.';
-        button.addEventListener('click',function(event){
-          event.preventDefault();
-          status.textContent='Trying to open NEXORA…';
-          window.location.href='intent://update#Intent;scheme=nexora;package=com.devcedrick.nexoraaidrama;end';
-          window.setTimeout(function(){
-            if(document.visibilityState==='visible'){
-              status.textContent='NEXORA did not open. Your installed version may need the compatibility update first. Download and install the APK over your existing app — do not uninstall.';
-              fallback.style.display='inline-block';
-            }
-          },2200);
+        status.textContent='Official APK verified. Tap UPDATE NOW to download and install the update.';
+        button.addEventListener('click',function(){
+          status.textContent='Downloading the official NEXORA APK… When Android finishes, tap the download to install the update.';
         });
       }catch(error){
         version.textContent='Unavailable';notes.textContent='Please try again in a moment.';
