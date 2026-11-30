@@ -1,7 +1,7 @@
 {
-  "version": "2.6.72",
-  "title": "NEXORA AI DRAMA v2.6.72",
+  "version": "2.6.73",
+  "title": "NEXORA AI DRAMA v2.6.73",
   "notes": "Fixes episode Copy Link with native Android clipboard and makes Save to My List persist reliably for guest and signed-in viewers.",
-  "sha256": "67c72f5f3ab30eef991136ea9df9b5063cf911136387380bec824b367f31b645",
-  "downloadUrl": "https://github.com/DEVcedrick-project/NEXORA-AI-DRAMA/releases/download/v2.6.72/NEXORA-AI-DRAMA-release.apk"
+  "sha256": "fdaca4de7b0383cc445702f4c42927b0408bfffb08e98808ef2d9d4ec3c3ba89",
+  "downloadUrl": "https://github.com/DEVcedrick-project/NEXORA-AI-DRAMA/releases/download/v2.6.73/NEXORA-AI-DRAMA-release.apk"
 }
