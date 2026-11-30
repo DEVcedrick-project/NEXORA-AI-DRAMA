@@ -3359,7 +3359,8 @@ import { initializeApp, getApps, deleteApp } from "/vendor/firebase.js";
         if (progress) progress.textContent = item.claimed ? 'Already claimed on this account' : `${Math.min(count,item.required)} / ${item.required} verified ads`;
         if (bar) bar.style.width = `${Math.min(100, count / item.required * 100)}%`;
         if (button) {
-          button.disabled = item.claimed || count < item.required;
+          button.disabled = item.claimed;
+          button.onclick = () => item.claimed ? null : (count >= item.required ? claimAdPass(item.key === 'binge' ? 'binge_3d' : 'vip_7d') : triggerRewardedAd());
           button.textContent = item.claimed ? 'Claimed' : count >= item.required ? 'Claim Pass' : 'Watch Ads';
           button.classList.toggle('opacity-40', button.disabled);
         }
@@ -3376,7 +3377,8 @@ import { initializeApp, getApps, deleteApp } from "/vendor/firebase.js";
         const button = document.getElementById(item.button);
         if (label) label.textContent = claimed ? 'Already claimed' : `${Math.min(count,item.required)} / ${item.required} verified ads`;
         if (button) {
-          button.disabled = claimed || count < item.required;
+          button.disabled = claimed;
+          button.onclick = () => claimed ? null : (count >= item.required ? claimAdCoinPack(item.id) : triggerRewardedAd());
           button.textContent = claimed ? 'Claimed' : count >= item.required ? 'Claim Coins' : 'Watch Ads';
           button.classList.toggle('opacity-40', button.disabled);
         }
