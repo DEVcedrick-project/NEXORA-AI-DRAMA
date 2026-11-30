@@ -1547,7 +1547,7 @@
       showToast('All notifications marked as read');
     }
 
-    function handleNotificationItemClick(notifId) {
+    async function handleNotificationItemClick(notifId) {
       const item = state.notifications.find(n => n.id === notifId);
       if (!item) return;
       item.unread = false;
@@ -1555,10 +1555,16 @@
       syncNotificationBadge();
       closeAllSheets();
 
-      if (item.type === 'update') {
-        // Show the update notice in the notification center, never the blocking OTA modal.
-        state.activeNotifFilter = 'update';
-        openNotificationDrawer();
+      if (item.type === 'update' || item.type === 'app_update') {
+        // Never trust a stale notification payload: fetch the official manifest again
+        // before starting the signed, checksum-verified in-place APK update.
+        const hasUpdate = await checkForSystemUpdatesNow(false);
+        if (!hasUpdate || !state.pendingOtaUpdate) {
+          showToast('NEXORA is already up to date, or the update is temporarily unavailable.');
+          return;
+        }
+        openOtaUpdateModal();
+        await applySafeOtaSystemUpdate();
         return;
       } else if (item.seriesId) {
         selectEpisodeFromDrawer(item.seriesId, item.epNum || 1);
@@ -1619,7 +1625,7 @@
       listEl.innerHTML = filtered.length === 0
         ? `<p class="text-xs text-zinc-500 text-center py-8">No notifications in this category yet.</p>`
         : filtered.map(n => {
-            const isUpdate = n.type === 'update';
+            const isUpdate = n.type === 'update' || n.type === 'app_update';
             const isReminder = n.type === 'reminder';
             const label = isUpdate ? '🛡️ Official App Update' : isReminder ? '▶ Continue Watching' : '🎬 New Episode';
             const labelClass = isUpdate ? 'text-emerald-300' : isReminder ? 'text-violet-300' : 'text-amber-300';
@@ -1638,10 +1644,15 @@
           }).join('');
     }
 
-    // Automatic update prompts are intentionally disabled in NEXORA AI DRAMA.
+    // The update screen is opened only after a viewer taps an official update notice.
     function openOtaUpdateModal() {
-      document.getElementById('ota-update-modal')?.classList.add('hidden');
-      return false;
+      const modal = document.getElementById('ota-update-modal');
+      const badge = document.getElementById('ota-version-badge');
+      if (badge && state.pendingOtaUpdate?.version) {
+        badge.textContent = `${APP_CURRENT_VERSION} → ${state.pendingOtaUpdate.version}`;
+      }
+      modal?.classList.remove('hidden');
+      return Boolean(modal);
     }
 
     function closeOtaUpdateModal() {
@@ -1694,10 +1705,10 @@
           // Store a durable in-app notice once per release. No popup or forced update screen.
           pushInAppNotification({
             id: `manifest_update_${normalizedVersion.replace(/[^a-zA-Z0-9_-]/g, '_')}`,
-            type: 'app_update',
+            type: 'update',
             version: normalizedVersion,
             title: state.pendingOtaUpdate.title,
-            body: `${state.pendingOtaUpdate.notes} Open this notification to review the available update.`
+            body: `${state.pendingOtaUpdate.notes} Tap this notification to download and install the update over your existing app.`
           }, false);
           return true;
         } catch (error) {
