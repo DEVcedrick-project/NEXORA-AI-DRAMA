@@ -58,6 +58,6 @@ console.log("PASS: AdMob dependency, explicit Capacitor plugin registration, con
 assert(html.includes("function isNexoraAdUnitId") && html.includes("function isNexoraAdAppId"), "Production ad unit and app publisher IDs must be validated.");
 assert(html.includes("async function prepareRewardedAdWithRetry") && html.includes("attempt < 3"), "Transient rewarded-ad load failures must use bounded retries.");
 assert(html.includes("function isAdMobConsentConfigurationError") && html.includes("Privacy & Messaging"), "Missing UMP consent messages must be diagnosed separately.");
-assert(html.includes("const [walletReady, readyAdmob, session] = await Promise.all(["), "Wallet sync, AdMob readiness, and secure SSV session prep must run concurrently.");
+assert(html.includes("const [walletReady, readyAdmob, session] = await Promise.all([") && html.includes("allowing the ad to run while secure reward confirmation retries") && !html.includes("if (!walletReady) throw new Error"), "Wallet sync must not block rewarded-ad loading; server-side reward verification remains authoritative.");
 assert(html.includes("runtime.adInFlight = true;") && html.includes("if (runtime.adInFlight)"), "Rewarded-ad requests must lock before network work to prevent duplicate taps.");
 assert(html.includes("String(session.userId) !== String(user.uid)") && html.includes("ssv: { userId: session.userId, customData: session.customData }"), "SSV reward sessions must remain bound to the authenticated user.");
