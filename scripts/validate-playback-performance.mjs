@@ -5,7 +5,7 @@ function assert(condition, message) {
   if (!condition) throw new Error(message);
 }
 
-assert(html.includes("const APP_CURRENT_VERSION = 'v2.6.63';"), "Viewer version must match package version 2.6.63.");
+assert(html.includes("const APP_CURRENT_VERSION = 'v2.6.66';"), "Viewer version must match package version 2.6.63.");
 assert(html.includes('id="next-ep-preloader-video" class="hidden" playsinline muted preload="metadata"'),
   "Hidden next-episode video must use metadata-only preload by default.");
 assert(html.includes("if (pct >= 70)"), "Next-episode preloading must wait until most of the current episode has played.");
@@ -22,7 +22,7 @@ assert(!html.includes("showInterstitialIfReady('feed-swipe'"),
   "Interstitial ads must not interrupt feed swipes.");
 assert(html.includes("function scheduleInterstitialRetry") && html.includes("scheduleInterstitialRetry();"),
   "Interstitial preparation must retry after load failures and resume on connectivity/foreground changes.");
-assert(html.includes("}, 2500);"), "The existing 2.5-second splash display must be preserved.");
+assert(html.includes("dismissSplashScreen(), 2500") && html.includes("splashBarLoad 2.5s"), "The animated 2.5-second splash display must be preserved.");
 assert(html.includes("NEXORA PREMIERE") && html.includes("discover-featured-preview"),
   "Discover must render a premium featured drama banner with an actual published episode preview.");
 assert(html.includes("new IntersectionObserver") && html.includes("connection?.saveData")
