@@ -5794,6 +5794,8 @@ import { initializeApp, getApps, deleteApp } from "/vendor/firebase.js";
         showToast('Daily rewarded ad limit reached (5/5). Come back tomorrow!');
         return;
       }
+      // Acquire the lock before any network request so rapid taps cannot start
+      // multiple wallet/session/ad requests for the same user.
       if (runtime.adInFlight) {
         showToast('A rewarded ad is already in progress.');
         return;
@@ -5812,24 +5814,15 @@ import { initializeApp, getApps, deleteApp } from "/vendor/firebase.js";
         return;
       }
 
-      const walletReady = await pullWalletAndUnlocksFromSupabase();
-      if (!walletReady) {
-        showToast('Please reconnect your secure wallet before watching a rewarded ad.');
-        return;
-      }
-      const previousCoins = Math.max(0, Number(state.purchasedCoins) || 0) + Math.max(0, Number(state.bonusCoins) || 0);
-
-      closeAllSheets();
-      runtime.pendingAdTarget = unlockTarget;
-      runtime.isSheetOpen = true;
       const adAttemptId = (runtime.adAttemptId || 0) + 1;
       runtime.adAttemptId = adAttemptId;
-      runtime.adRewardClaimed = false;
       runtime.adInFlight = true;
-      try {
-        await ensureAdMobReady();
-        if (runtime.adAttemptId !== adAttemptId) return;
+      runtime.adRewardClaimed = false;
+      runtime.pendingAdTarget = unlockTarget;
+      runtime.isSheetOpen = true;
+      closeAllSheets();
 
+      try {
         const platform = typeof window.Capacitor.getPlatform === 'function' ? window.Capacitor.getPlatform() : 'android';
         const adId = platform === 'ios'
           ? state.admob.iosRewardedId
@@ -5843,20 +5836,35 @@ import { initializeApp, getApps, deleteApp } from "/vendor/firebase.js";
         const endpoint = String(cfg?.url || '').replace(/\/$/, '') + '/functions/v1/nexora-admob-ssv';
         if (!cfg?.publishableKey || !endpoint.startsWith('https://')) throw new Error('Secure AdMob reward verification is not configured.');
 
-        const idToken = await user.getIdToken();
-        const sessionResponse = await fetch(endpoint, {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json', 'apikey': cfg.publishableKey, 'Authorization': 'Bearer ' + idToken },
-          body: JSON.stringify({ action: 'prepare' })
-        });
-        const session = await sessionResponse.json().catch(() => ({}));
-        if (!sessionResponse.ok || !session.userId || !session.customData) {
-          throw new Error(session.error || 'Could not prepare a secure reward session.');
-        }
+        // These three independent operations used to run one after another.
+        // Run them concurrently to remove avoidable network/consent wait time.
+        showToast('Preparing your secure reward and Google ad…');
+        const [walletReady, readyAdmob, session] = await Promise.all([
+          pullWalletAndUnlocksFromSupabase(),
+          ensureAdMobReady(),
+          (async () => {
+            const idToken = await user.getIdToken();
+            const response = await fetch(endpoint, {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json', 'apikey': cfg.publishableKey, 'Authorization': 'Bearer ' + idToken },
+              body: JSON.stringify({ action: 'prepare' })
+            });
+            const payload = await response.json().catch(() => ({}));
+            if (!response.ok || !payload.userId || !payload.customData) {
+              throw new Error(payload.error || 'Could not prepare a secure reward session.');
+            }
+            return payload;
+          })()
+        ]);
         if (runtime.adAttemptId !== adAttemptId) return;
+        if (!walletReady) throw new Error('Please reconnect your secure wallet before watching a rewarded ad.');
+        if (!readyAdmob || !state.admob.canRequestAds) throw new Error('Google ads are not ready yet. Please try again shortly.');
+        if (String(session.userId) !== String(user.uid)) throw new Error('Secure reward session account mismatch.');
 
+        const previousCoins = Math.max(0, Number(state.purchasedCoins) || 0) + Math.max(0, Number(state.bonusCoins) || 0);
         await setupRewardedAdListeners(admob);
-        showToast('Loading verified Google rewarded video...');
+        if (runtime.adAttemptId !== adAttemptId) return;
+        showToast('Loading your Google rewarded video…');
         const preparedAd = await prepareRewardedAdWithRetry(admob, {
           adId,
           isTesting: Boolean(state.admob.isTesting),
@@ -5876,10 +5884,8 @@ import { initializeApp, getApps, deleteApp } from "/vendor/firebase.js";
         if (runtime.adAttemptId !== adAttemptId) return;
 
         runtime.adRewardClaimed = true;
-        showToast('Ad watched. Waiting for Google’s secure reward confirmation...');
+        showToast('Ad watched. Waiting for Google’s secure reward confirmation…');
         let credited = false;
-        // Google SSV delivery can be delayed. Keep the reward session alive
-        // with bounded backoff instead of giving up after only 16 seconds.
         for (let attempt = 0; attempt < 12; attempt++) {
           if (runtime.adAttemptId !== adAttemptId) return;
           await new Promise(resolve => setTimeout(resolve, Math.min(5000, 2000 + attempt * 500)));
@@ -5919,15 +5925,14 @@ import { initializeApp, getApps, deleteApp } from "/vendor/firebase.js";
         console.warn('[NEXORA ads] Verified rewarded-video flow failed:', nativeError);
         recordRuntimeError('admob-rewarded-flow', nativeError, { adUnitId: state.admob.androidRewardedId });
         if (isAdMobConsentConfigurationError(nativeError)) {
-          showToast('AdMob privacy setup required: publish a consent message for this Android app in AdMob > Privacy & Messaging, then reopen NEXORA. No coins were added.');
+          showToast('AdMob privacy setup required: publish a consent message for this Android app in AdMob > Privacy & Messaging. No coins were added.');
         } else if (isAdMobPublisherConfigurationError(nativeError)) {
-          showToast('AdMob ad-unit setup error: check the rewarded unit format and publisher settings in AdMob. No coins were added.');
+          showToast('AdMob ad-unit setup error: check the rewarded unit format and publisher settings. No coins were added.');
         } else {
           showToast('Rewarded ad failed' + errorCode + ': ' + errorMessage + '. No coins were added.');
         }
       }
     }
-
 
     function cancelActiveRewardedAd() {
       // Invalidate pending native callbacks before removing listeners.
