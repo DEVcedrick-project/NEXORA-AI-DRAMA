@@ -2666,6 +2666,7 @@
 
     async function refreshPublishedDramaCatalog(showErrors = false) {
       const client = runtime.catalogClient;
+      const cfg = NEXORA_DEFAULT_CONFIG.aiDramaBackend;
       if (!client) return false;
       try {
         const { data: dramas, error: dramaError } = await client
