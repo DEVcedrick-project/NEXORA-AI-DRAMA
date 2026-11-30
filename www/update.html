@@ -40,28 +40,34 @@
         const response=await fetch(manifestUrl+'?t='+Date.now(),{cache:'no-store'});
         if(!response.ok)throw new Error('Release information is unavailable ('+response.status+').');
         release=await response.json();
-        if(!/^v?\d+\.\d+\.\d+$/.test(String(release.version||''))||!/^https:\/\//i.test(String(release.downloadUrl||''))||!/^[a-f0-9]{64}$/i.test(String(release.sha256||'')))throw new Error('The release information is incomplete or invalid.');
+        if(!/^v?\\d+\\.\\d+\\.\\d+$/.test(String(release.version||''))||!/^https:\\/\\//i.test(String(release.downloadUrl||''))||!/^[a-f0-9]{64}$/i.test(String(release.sha256||'')))throw new Error('The release information is incomplete or invalid.');
         version.textContent=String(release.version).startsWith('v')?release.version:'v'+release.version;
         notes.textContent=String(release.notes||'Performance improvements and fixes.').slice(0,1000);
         button.href=release.downloadUrl;
         button.setAttribute('aria-disabled','false');
-        status.textContent='Official release verified. Tap UPDATE NOW to install over your existing app.';
+        status.textContent='Official release verified. Tap UPDATE NOW to return to NEXORA and install securely.';
         button.addEventListener('click',function(event){
           if(!release)return;
           event.preventDefault();
           button.setAttribute('aria-disabled','true');
-          status.textContent='Returning to NEXORA to download and verify the update…';
-          let fallbackStarted=false;
+          status.textContent='Opening NEXORA secure updater…';
+          let handedOff=false;
           const fallback=window.setTimeout(function(){
-            if(fallbackStarted)return;
-            fallbackStarted=true;
-            status.textContent='Opening the official APK download. When it finishes, open it and choose Update — do not uninstall NEXORA.';
+            if(handedOff)return;
+            status.textContent='NEXORA did not open. Starting the official APK download; install it over your existing app without uninstalling.';
             window.location.href=release.downloadUrl;
-          },1800);
+          },2500);
+          const markHandoff=function(){
+            handedOff=true;
+            window.clearTimeout(fallback);
+          };
+          document.addEventListener('visibilitychange',function(){
+            if(document.hidden)markHandoff();
+          },{once:true});
+          window.addEventListener('pagehide',markHandoff,{once:true});
+          const intentUrl='intent://update#Intent;scheme=nexora;package=com.devcedrick.nexoraaidrama;S.browser_fallback_url='+encodeURIComponent(release.downloadUrl)+';end';
           try{
-            // In the installed Capacitor WebView, this returns to the bundled app.
-            // The app then runs its native checksum-verified OTA installer.
-            window.location.href='https://localhost/?nexoraUpdate=1';
+            window.location.href=intentUrl;
           }catch(_error){
             window.clearTimeout(fallback);
             window.location.href=release.downloadUrl;
