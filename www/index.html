@@ -2859,7 +2859,9 @@ import { initializeApp, getApps, deleteApp } from "/vendor/firebase.js";
           && (message.includes('no form') || message.includes('form(s) configured') || message.includes('input app id')))
         || message.includes('no forms configured for the app')
         || message.includes('no form configured for the app')
-        || message.includes('no consent message configured for the app');
+        || message.includes('no consent message configured for the app')
+        || message.includes('google ump has not granted permission to request ads')
+        || message.includes('consent setup required: google ump');
     }
     function isAdMobPublisherConfigurationError(error) {
       const message = getAdMobErrorText(error).toLowerCase();
@@ -5739,12 +5741,19 @@ import { initializeApp, getApps, deleteApp } from "/vendor/firebase.js";
         const endpoint = String(cfg?.url || '').replace(/\/$/, '') + '/functions/v1/nexora-admob-ssv';
         if (!cfg?.publishableKey || !endpoint.startsWith('https://')) throw new Error('Secure AdMob reward verification is not configured.');
 
-        // These three independent operations used to run one after another.
-        // Run them concurrently to remove avoidable network/consent wait time.
-        showToast('Preparing your secure reward and Google ad…');
-        const [walletReady, readyAdmob, session] = await Promise.all([
+        // Confirm native SDK + UMP consent BEFORE creating a server reward session.
+        // This prevents phantom sessions when Google is not yet permitted to serve ads.
+        showToast('Checking Google ad availability…');
+        const readyAdmob = await ensureAdMobReady();
+        if (!readyAdmob || !state.admob.canRequestAds) {
+          throw new Error('AdMob consent setup required: Google UMP has not granted permission to request ads. Publish the consent message and privacy policy URL in AdMob > Privacy & Messaging.');
+        }
+        if (runtime.adAttemptId !== adAttemptId) return;
+
+        // Once Google is ready, prepare the wallet and account-bound SSV session together.
+        showToast('Preparing your secure reward…');
+        const [walletReady, session] = await Promise.all([
           pullWalletAndUnlocksFromSupabase(),
-          ensureAdMobReady(),
           (async () => {
             const idToken = await user.getIdToken();
             const response = await fetch(endpoint, {
@@ -5761,7 +5770,6 @@ import { initializeApp, getApps, deleteApp } from "/vendor/firebase.js";
         ]);
         if (runtime.adAttemptId !== adAttemptId) return;
         if (!walletReady) console.warn('[NEXORA ads] Wallet sync is unavailable; allowing the ad to run while secure reward confirmation retries.');
-        if (!readyAdmob || !state.admob.canRequestAds) throw new Error('Google ads are not ready yet. Please try again shortly.');
         if (String(session.userId) !== String(user.uid)) throw new Error('Secure reward session account mismatch.');
 
         // Capture both wallet balance and server-verified ad count before presentation.
