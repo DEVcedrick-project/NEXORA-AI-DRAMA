@@ -1425,11 +1425,8 @@ import { initializeApp, getApps, deleteApp } from "/vendor/firebase.js";
       syncNotificationBadge();
 
       if (item.type === 'update' || item.type === 'app_update') {
-        // Open the Update Now screen first. Never start an APK transfer until
-        // the viewer explicitly presses Update Now.
-        const hasUpdate = await checkForSystemUpdatesNow(false);
-        if (hasUpdate && state.pendingOtaUpdate) openOtaUpdateModal();
-        else showToast('NEXORA is already up to date, or the update is temporarily unavailable.');
+        // Use the same official update website as Android push notifications.
+        openOfficialUpdateWebsite();
         return;
       } else if (item.seriesId) {
         selectEpisodeFromDrawer(item.seriesId, item.epNum || 1);
@@ -1473,12 +1470,9 @@ import { initializeApp, getApps, deleteApp } from "/vendor/firebase.js";
       closeAllSheets();
 
       if (item.type === 'update' || item.type === 'app_update') {
-        // Never trust a stale notification payload: fetch the official manifest again
-        // before starting the signed, checksum-verified in-place APK update.
-        const hasUpdate = await checkForSystemUpdatesNow(false);
-        if (!hasUpdate || !state.pendingOtaUpdate) {
-          showToast('NEXORA is already up to date, or the update is temporarily unavailable.');
-          return;
+        // Route in-app update alerts to the same official UPDATE NOW website.
+        openOfficialUpdateWebsite();
+        return;
         }
         // Let the viewer review the release and press Update Now themselves.
         openOtaUpdateModal();
@@ -1559,6 +1553,28 @@ import { initializeApp, getApps, deleteApp } from "/vendor/firebase.js";
               </button>
             `;
           }).join('');
+    }
+
+    const NEXORA_OFFICIAL_UPDATE_PAGE = 'https://devcedrick-project.github.io/NEXORA-AI-DRAMA/update.html';
+
+    async function openOfficialUpdateWebsite() {
+      try {
+        const { Browser } = await import('./vendor/nexora-native-plugins.js');
+        if (Browser && typeof Browser.open === 'function') {
+          await Browser.open({ url: NEXORA_OFFICIAL_UPDATE_PAGE, presentationStyle: 'fullscreen' });
+          return true;
+        }
+      } catch (error) {
+        console.warn('[NEXORA Updater] Native browser open unavailable; using system link fallback.', error);
+      }
+      try {
+        const opened = window.open(NEXORA_OFFICIAL_UPDATE_PAGE, '_system');
+        if (opened) return true;
+      } catch (error) {
+        console.warn('[NEXORA Updater] Could not open official update page.', error);
+      }
+      showToast('Could not open the update website. Please check your internet connection.');
+      return false;
     }
 
     // The update screen is opened only after a viewer taps an official update notice.
@@ -2381,14 +2397,9 @@ import { initializeApp, getApps, deleteApp } from "/vendor/firebase.js";
             detail: { notification: { data } }
           }));
           if (data.type === "app_update" || data.type === "update") {
-            // Tapping the Android push notification brings the installed app
-            // forward and displays the Update Now screen. Download starts only
-            // after the user confirms with the Update Now button.
-            switchMainTab("foryou");
-            checkForSystemUpdatesNow(false).then((hasUpdate) => {
-              if (hasUpdate && state.pendingOtaUpdate) openOtaUpdateModal();
-              else showToast('NEXORA is already up to date, or the update is temporarily unavailable.');
-            });
+            // Open the official GitHub Pages update website from Android push.
+            // Download begins only after the viewer taps UPDATE NOW on that page.
+            openOfficialUpdateWebsite();
             return;
           }
           if (["new_episode", "new_content", "continue_watching"].includes(data.type)) {
