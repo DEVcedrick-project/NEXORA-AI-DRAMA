@@ -23,5 +23,12 @@ assert(!html.includes("showInterstitialIfReady('feed-swipe'"),
 assert(html.includes("function scheduleInterstitialRetry") && html.includes("scheduleInterstitialRetry();"),
   "Interstitial preparation must retry after load failures and resume on connectivity/foreground changes.");
 assert(html.includes("}, 2500);"), "The existing 2.5-second splash display must be preserved.");
+assert(html.includes("NEXORA PREMIERE") && html.includes("discover-featured-preview"),
+  "Discover must render a premium featured drama banner with an actual published episode preview.");
+assert(html.includes("new IntersectionObserver") && html.includes("connection?.saveData")
+  && html.includes("video.currentTime >= 12"),
+  "Featured video previews must be visibility-triggered, Data Saver-aware and capped at twelve seconds.");
+assert(html.includes("function stopDiscoverFeaturedPreview") && html.includes("runtime.discoverPreviewHls.destroy()"),
+  "Featured preview media and HLS resources must be cleaned up.");
 
 console.log("PASS: bounded HLS memory, connection-aware metadata preloading, non-interruptive feed ads, and splash timing.");
