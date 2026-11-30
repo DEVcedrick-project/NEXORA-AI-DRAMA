@@ -5,7 +5,9 @@ const PROJECT_ID = "nexora-ai-drama";
 const FIREBASE_JWKS = createRemoteJWKSet(new URL("https://www.googleapis.com/service_accounts/v1/jwk/securetoken@system.gserviceaccount.com"));
 const SUPABASE_URL = Deno.env.get("SUPABASE_URL") || "";
 const SERVICE_ROLE_KEY = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") || "";
-const ALLOWED_AD_UNIT_IDS = (Deno.env.get("ADMOB_REWARDED_AD_UNIT_IDS") || "").split(",").map(v => v.trim()).filter(Boolean);
+// Ad unit IDs are public identifiers, not secrets. Keep the app's production rewarded unit
+// allowlisted by default so missing optional project secrets cannot disable all rewards.
+const ALLOWED_AD_UNIT_IDS = (Deno.env.get("ADMOB_REWARDED_AD_UNIT_IDS") || "ca-app-pub-4497851143738030/9184937369").split(",").map(v => v.trim()).filter(Boolean);
 const REWARD_AMOUNT = 10;
 const REWARD_ITEM = "coins";
 const KEY_URL = "https://www.gstatic.com/admob/reward/verifier-keys.json";
