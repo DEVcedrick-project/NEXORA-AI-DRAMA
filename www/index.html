@@ -5814,13 +5814,13 @@ import { initializeApp, getApps, deleteApp } from "/vendor/firebase.js";
         return;
       }
 
+      closeAllSheets();
       const adAttemptId = (runtime.adAttemptId || 0) + 1;
       runtime.adAttemptId = adAttemptId;
       runtime.adInFlight = true;
       runtime.adRewardClaimed = false;
       runtime.pendingAdTarget = unlockTarget;
       runtime.isSheetOpen = true;
-      closeAllSheets();
 
       try {
         const platform = typeof window.Capacitor.getPlatform === 'function' ? window.Capacitor.getPlatform() : 'android';
