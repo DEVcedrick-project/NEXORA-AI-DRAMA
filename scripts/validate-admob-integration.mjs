@@ -59,8 +59,12 @@ assert(html.includes("function isNexoraAdUnitId") && html.includes("function isN
 assert(html.includes("async function prepareRewardedAdWithRetry") && html.includes("attempt < 3"), "Transient rewarded-ad load failures must use bounded retries.");
 assert(html.includes("function isAdMobConsentConfigurationError") && html.includes("Privacy & Messaging"), "Missing UMP consent messages must be diagnosed separately.");
 assert(html.includes("const [walletReady, readyAdmob, session] = await Promise.all([") && html.includes("allowing the ad to run while secure reward confirmation retries") && !html.includes("if (!walletReady) throw new Error"), "Wallet sync must not block rewarded-ad loading; server-side reward verification remains authoritative.");
+assert(html.includes("body: JSON.stringify({ action: 'status', customData: session.customData })") && html.includes("statusPayload.status === 'credited'"), "Reward completion must be confirmed against the exact server-side AdMob session, not a local balance guess.");
+assert(html.includes("wallet.dailyAdCount") && html.includes("state.verifiedAdCount"), "Daily and lifetime verified-ad progress must hydrate from the account wallet.");
+assert(html.includes("shouldShowFeedAd") && html.includes("runtime.feedSwipeCount % 2 === 0") && html.includes("showInterstitialIfReady('feed-swipe')"), "A ready interstitial must be shown at the settled transition after every two feed swipes.");
+assert(html.includes("Episodes 1–3 are free. Unlock later episodes for 30 Coins, or watch a rewarded ad to earn 5 Coins.") && !html.includes("earn 10 Coins"), "Episode unlock copy must match the 30-coin price and five-coin reward.");
 assert(html.includes("runtime.adInFlight = true;") && html.includes("if (runtime.adInFlight)"), "Rewarded-ad requests must lock before network work to prevent duplicate taps.");
 assert(html.includes("String(session.userId) !== String(user.uid)") && html.includes("ssv: { userId: session.userId, customData: session.customData }"), "SSV reward sessions must remain bound to the authenticated user.");
-assert(html.includes("+5 Bonus Coins") && html.includes("session.rewardAmount || 5") && html.includes("5 bonus coins were added"), "Rewarded ads must award exactly five coins in the viewer.");
+assert(html.includes("+5 Bonus Coins") && html.includes("5 bonus coins were added"), "Rewarded ads must award exactly five coins in the viewer.");
 assert(fs.readFileSync("supabase/functions/nexora-admob-ssv/index.ts", "utf8").includes("const REWARD_AMOUNT = 5;"), "AdMob SSV must issue five-coin rewards.");
 assert(!html.includes("Watch an ad or top up") && !html.includes("openCheckoutModal"), "Ads-only wallet UI must not retain payment/top-up navigation.");
