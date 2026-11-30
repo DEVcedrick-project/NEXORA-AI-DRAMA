@@ -2636,8 +2636,8 @@
             title: typeof ep.title === 'string' && ep.title.trim() ? ep.title.trim().slice(0, 120) : `Episode ${episodeNumber}`,
             duration: Math.max(1, Math.min(14400, Math.round(Number(ep.duration_seconds) || 60))),
             // Apply the same pricing policy to every newly published drama or movie.
-            isFree: episodeNumber <= 3,
-            coinCost: episodeNumber <= 3 ? 0 : 30,
+            isFree: episodeNumber <= 3 || ep._ownerDraftPreview === true,
+            coinCost: episodeNumber <= 3 || ep._ownerDraftPreview === true ? 0 : 30,
             videoUrl: safeHttpsMediaUrl(ep.video_url),
             posterUrl: safeHttpsMediaUrl(ep.thumbnail_url) || safeCoverUrl,
             subtitleUrl: '',
