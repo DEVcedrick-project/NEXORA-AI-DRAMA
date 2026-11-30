@@ -461,7 +461,7 @@
 
           <div class="grid grid-cols-2 gap-2 pt-2 border-t border-white/10">
             <div class="p-2.5 rounded-xl bg-black/50 border border-zinc-800/80">
-              <span class="text-[10px] text-zinc-400 block">Purchased Coins</span>
+              <span class="text-[10px] text-zinc-400 block">Account Coins</span>
               <span id="wallet-purchased-display" class="text-sm font-mono font-extrabold text-white">0</span>
               <span class="text-[9px] text-emerald-400 block">Never expire</span>
             </div>
@@ -480,8 +480,8 @@
           </div>
 
           <div id="checkin-days-grid" class="grid grid-cols-7 gap-1"></div>
-          <button id="btn-daily-checkin" onclick="claimDailyCheckIn()" class="w-full py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-extrabold text-xs transition">
-            Claim Today's Check-In (+15 Coins)
+          <button id="btn-daily-checkin" disabled aria-disabled="true" onclick="claimDailyCheckIn()" class="w-full py-2 rounded-xl bg-zinc-800 text-zinc-500 font-extrabold text-xs opacity-60 cursor-not-allowed">
+            Daily Check-In Temporarily Paused
           </button>
 
           <div class="p-3 rounded-2xl bg-black/50 border border-zinc-800 flex items-center justify-between gap-2">
@@ -578,8 +578,8 @@
       <div class="w-10 h-1 bg-zinc-700 rounded-full mx-auto"></div>
       <div class="flex items-start justify-between">
         <div>
-          <span class="text-[10px] font-black uppercase tracking-wider text-amber-400">For You Watch-to-Earn</span>
-          <h3 class="text-base font-black text-white mt-0.5">Watch 15s = Instant Bonus Coins</h3>
+          <span class="text-[10px] font-black uppercase tracking-wider text-amber-400">Watch-to-Earn Temporarily Paused</span>
+          <h3 class="text-base font-black text-white mt-0.5">Coin rewards are being secured</h3>
         </div>
         <button onclick="closeAllSheets()" class="p-1.5 rounded-full bg-zinc-800 text-zinc-300">
           <i data-lucide="x" class="w-4 h-4"></i>
@@ -597,7 +597,7 @@
         <div class="flex items-center justify-between pt-1">
           <span class="text-[11px] text-zinc-400">Earned today: <strong id="wte-sheet-earned" class="text-emerald-400 font-mono">0 Coins</strong></span>
           <button id="wte-sheet-claim-btn" onclick="claimWteReward()" class="hidden px-3.5 py-1.5 rounded-xl bg-gradient-to-r from-amber-500 to-yellow-400 text-black font-black text-xs animate-pulse">
-            Claim +5 Coins!
+            Rewards Paused
           </button>
         </div>
       </div>
@@ -607,7 +607,7 @@
           <p class="text-xs font-extrabold text-white">Auto-Claim Cycle Rewards</p>
           <p class="text-[10px] text-zinc-400">Automatically credit coins as soon as each 15s ring completes</p>
         </div>
-        <input id="wte-autoclaim-checkbox" type="checkbox" onchange="toggleWteAutoClaim(this.checked)" class="w-4 h-4 accent-amber-400 rounded cursor-pointer" />
+        <input id="wte-autoclaim-checkbox" type="checkbox" disabled aria-disabled="true" onchange="toggleWteAutoClaim(this.checked)" class="w-4 h-4 accent-amber-400 rounded cursor-pointer" />
       </div>
 
       <div class="space-y-2">
@@ -616,7 +616,7 @@
       </div>
     </div>
 
-checkout sheet    <!-- SHEET 6: AUTH MODAL -->
+<!-- SHEET 6: AUTH MODAL -->
     <div id="auth-sheet" class="translate-y-full transition-transform duration-300 absolute bottom-0 inset-x-0 z-50 bg-[#12121a] border-t border-zinc-800 rounded-t-3xl p-5 max-h-[90%] overflow-y-auto no-scrollbar space-y-4">
       <div class="w-10 h-1 bg-zinc-700 rounded-full mx-auto"></div>
 
@@ -3474,13 +3474,12 @@ import { initializeApp, getApps, deleteApp } from "/vendor/firebase.js";
       }
 
       if (ringText) {
-        if (state.wte.readyToClaim) {
-          ringText.textContent = 'CLAIM!';
-          ringBtn?.classList.add('animate-ring-claim');
-        } else {
-          const left = Math.max(0, Math.ceil(state.wte.targetSec - state.wte.elapsedSec));
-          ringText.textContent = `${left}s`;
-          ringBtn?.classList.remove('animate-ring-claim');
+        ringText.textContent = 'PAUSED';
+        ringBtn?.classList.remove('animate-ring-claim');
+        if (ringBtn) {
+          ringBtn.disabled = true;
+          ringBtn.setAttribute('aria-disabled', 'true');
+          ringBtn.title = 'Watch-to-Earn rewards are temporarily paused';
         }
       }
 
@@ -3491,17 +3490,22 @@ import { initializeApp, getApps, deleteApp } from "/vendor/firebase.js";
       const sheetClaimBtn = document.getElementById('wte-sheet-claim-btn');
 
       if (sheetCycle) sheetCycle.textContent = `${state.wte.cycle} / ${state.wte.maxCycles}`;
-      if (sheetTimer) {
-        sheetTimer.textContent = state.wte.readyToClaim
-          ? 'Ready to claim!'
-          : `${Math.max(0, state.wte.targetSec - state.wte.elapsedSec).toFixed(1)}s remaining`;
-      }
+      if (sheetTimer) sheetTimer.textContent = 'Rewards temporarily paused';
       if (sheetBar) sheetBar.style.width = `${Math.round(ratio * 100)}%`;
       if (sheetEarned) sheetEarned.textContent = `${state.wte.earnedToday} Coins`;
-      if (sheetClaimBtn) sheetClaimBtn.classList.toggle('hidden', !state.wte.readyToClaim);
+      if (sheetClaimBtn) {
+        sheetClaimBtn.classList.add('hidden');
+        sheetClaimBtn.disabled = true;
+        sheetClaimBtn.setAttribute('aria-disabled', 'true');
+      }
     }
 
-    function advanceWatchToEarnTimer(dt) {
+    function advanceWatchToEarnTimer(_dt) {
+      // Do not show a countdown or claim state while this local-only reward is disabled.
+      state.wte.readyToClaim = false;
+      state.wte.elapsedSec = 0;
+      syncWteHud();
+      return;
       if (!state.missions.watch30sClaimed) {
         state.missions.watch30sSec = Math.min(30, (state.missions.watch30sSec || 0) + dt);
       }
@@ -3583,7 +3587,11 @@ import { initializeApp, getApps, deleteApp } from "/vendor/firebase.js";
     function openWteSheet() {
       closeAllSheets();
       const autoCb = document.getElementById('wte-autoclaim-checkbox');
-      if (autoCb) autoCb.checked = Boolean(state.wte.autoClaim);
+      if (autoCb) {
+        autoCb.checked = false;
+        autoCb.disabled = true;
+        autoCb.setAttribute('aria-disabled', 'true');
+      }
       renderWteCyclesGrid();
       syncWteHud();
       runtime.isSheetOpen = true;
@@ -5207,16 +5215,10 @@ import { initializeApp, getApps, deleteApp } from "/vendor/firebase.js";
 
       const checkBtn = document.getElementById('btn-daily-checkin');
       if (checkBtn) {
-        const todayReward = rewards[Math.min(6, streak - 1)];
-        if (state.dailyCheckIn.claimedToday) {
-          checkBtn.disabled = true;
-          checkBtn.textContent = '✓ Checked In Today';
-          checkBtn.className = 'w-full py-2 rounded-xl bg-zinc-800 text-zinc-500 font-extrabold text-xs';
-        } else {
-          checkBtn.disabled = false;
-          checkBtn.textContent = `Claim Today's Check-In (+${todayReward} Coins)`;
-          checkBtn.className = 'w-full py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-extrabold text-xs transition';
-        }
+        checkBtn.disabled = true;
+        checkBtn.setAttribute('aria-disabled', 'true');
+        checkBtn.textContent = 'Daily Check-In Temporarily Paused';
+        checkBtn.className = 'w-full py-2 rounded-xl bg-zinc-800 text-zinc-500 font-extrabold text-xs opacity-60 cursor-not-allowed';
       }
 
       const adsLeft = Math.max(0, state.maxAdsPerDay - state.adsWatchedToday);
@@ -5232,14 +5234,8 @@ import { initializeApp, getApps, deleteApp } from "/vendor/firebase.js";
               <p class="text-[11px] font-bold text-white">Watch 30s on For You Feed</p>
               <p class="text-[10px] text-zinc-400">${Math.floor(state.missions.watch30sSec || 0)}/30s • +25 Bonus Coins</p>
             </div>
-            <button onclick="claimWatch30sMission()" ${state.missions.watch30sClaimed || !watchReady ? 'disabled' : ''} class="px-2.5 py-1 rounded-lg text-[10px] font-extrabold ${
-              state.missions.watch30sClaimed
-                ? 'bg-zinc-800 text-zinc-500'
-                : watchReady
-                  ? 'bg-emerald-500 text-black'
-                  : 'bg-zinc-800 text-zinc-400'
-            }">
-              ${state.missions.watch30sClaimed ? 'Claimed' : watchReady ? 'Claim +25' : 'In Progress'}
+            <button disabled aria-disabled="true" onclick="claimWatch30sMission()" class="px-2.5 py-1 rounded-lg text-[10px] font-extrabold bg-zinc-800 text-zinc-500 opacity-60 cursor-not-allowed">
+              Paused
             </button>
           </div>
         `;
