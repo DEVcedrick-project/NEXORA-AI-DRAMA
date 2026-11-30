@@ -33,7 +33,7 @@ assert(html.includes("getAdMobErrorText(nativeError)") && html.includes("nativeE
 assert(html.includes("prepareInterstitial") && html.includes("showInterstitial"),
   "Interstitial ad prepare/show flow must remain connected.");
 
-assert(html.includes("function scheduleAdMobInitializationRetry()") && html.includes("admobInitRetryAttempt"),
+assert(html.includes("function scheduleAdMobInitializationRetry()") && html.includes("admobRetryAttempt"),
   "AdMob startup must retry initialization failures without requiring a network or foreground event.");
 assert(html.includes("scheduleAdMobInitializationRetry();") && html.includes("void initCapacitorAdMobBridge();"),
   "AdMob startup retry must re-enter the full consent and initialization flow.");
