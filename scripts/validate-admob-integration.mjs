@@ -16,8 +16,8 @@ assert(workflow.includes('name: Configure AdMob application ID') &&
   workflow.includes('ca-app-pub-4497851143738030~6143841058') &&
   workflow.includes('grep -F "$NEXORA_ADMOB_APP_ID" /tmp/nexora-manifest-tree.txt'),
   "Android CI must inject the NEXORA publisher App ID into the native manifest and verify it in the compiled APK.");
-assert(workflow.includes('ca-app-pub-' + '" + publisher_id + "~[0-9]{10}') === false,
-  "App ID validation must not be replaced with an ad-unit ID format.");
+assert(workflow.includes('r"~[0-9]{10}"') && workflow.includes('App ID format uses ~, not /'),
+  "Android App ID must be validated using the App ID tilde format, distinct from ad-unit IDs.");
 assert(/export\s*\{\s*AdMob\s*\}\s*from\s*["']@capacitor-community\/admob["']/.test(entry),
   "AdMob must be explicitly included in the bundled native plugin entry.");
 assert(html.includes('import { AdMob } from "/vendor/nexora-native-plugins.js";'),
