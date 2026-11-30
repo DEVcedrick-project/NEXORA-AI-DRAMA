@@ -1415,7 +1415,7 @@ import { initializeApp, getApps, deleteApp } from "/vendor/firebase.js";
       }
     }
 
-    function handleLiveNotifPrimaryAction() {
+    async function handleLiveNotifPrimaryAction() {
       const item = runtime.activeLiveNotif;
       dismissLiveNotifPopup();
       if (!item) return;
@@ -1424,10 +1424,12 @@ import { initializeApp, getApps, deleteApp } from "/vendor/firebase.js";
       saveAppState();
       syncNotificationBadge();
 
-      if (item.type === 'update') {
-        // Never install from notification metadata: it may be an old Firebase notice.
-        // Fetch the official manifest, which supplies the version, URL, and SHA-256.
-        checkForSystemUpdatesNow(false);
+      if (item.type === 'update' || item.type === 'app_update') {
+        // Open the Update Now screen first. Never start an APK transfer until
+        // the viewer explicitly presses Update Now.
+        const hasUpdate = await checkForSystemUpdatesNow(false);
+        if (hasUpdate && state.pendingOtaUpdate) openOtaUpdateModal();
+        else showToast('NEXORA is already up to date, or the update is temporarily unavailable.');
         return;
       } else if (item.seriesId) {
         selectEpisodeFromDrawer(item.seriesId, item.epNum || 1);
@@ -1478,8 +1480,8 @@ import { initializeApp, getApps, deleteApp } from "/vendor/firebase.js";
           showToast('NEXORA is already up to date, or the update is temporarily unavailable.');
           return;
         }
+        // Let the viewer review the release and press Update Now themselves.
         openOtaUpdateModal();
-        await applySafeOtaSystemUpdate();
         return;
       } else if (item.seriesId) {
         selectEpisodeFromDrawer(item.seriesId, item.epNum || 1);
@@ -2378,8 +2380,15 @@ import { initializeApp, getApps, deleteApp } from "/vendor/firebase.js";
           window.dispatchEvent(new CustomEvent("nexora:push-opened", {
             detail: { notification: { data } }
           }));
-          if (data.type === "app_update") {
-            checkForSystemUpdatesNow(true);
+          if (data.type === "app_update" || data.type === "update") {
+            // Tapping the Android push notification brings the installed app
+            // forward and displays the Update Now screen. Download starts only
+            // after the user confirms with the Update Now button.
+            switchMainTab("foryou");
+            checkForSystemUpdatesNow(false).then((hasUpdate) => {
+              if (hasUpdate && state.pendingOtaUpdate) openOtaUpdateModal();
+              else showToast('NEXORA is already up to date, or the update is temporarily unavailable.');
+            });
             return;
           }
           if (["new_episode", "new_content", "continue_watching"].includes(data.type)) {
