@@ -39,9 +39,30 @@ Deno.serve(async (req: Request) => {
     const client = db();
     const action = String(body.action || "");
     if (action === "wallet") {
-      const { data, error } = await client.rpc("nexora_get_wallet", { p_user_id: uid });
+      const [{ data, error }, { data: progress, error: progressError }] = await Promise.all([
+        client.rpc("nexora_get_wallet", { p_user_id: uid }),
+        client.rpc("nexora_get_ad_reward_progress", { p_user_id: uid })
+      ]);
       if (error) throw error;
-      return reply(200, { ok: true, wallet: data });
+      if (progressError) throw progressError;
+      return reply(200, { ok: true, wallet: { ...(data || {}), ...(progress || {}) } });
+    }
+    if (action === "claim_pass") {
+      const passId = String(body.passId || "");
+      if (!["binge_3d", "vip_7d"].includes(passId)) return reply(400, { error: "Invalid pass." });
+      const { data, error } = await client.rpc("nexora_claim_ad_pass", { p_user_id: uid, p_pass_id: passId });
+      if (error) throw error;
+      if (data?.reason === "INSUFFICIENT_ADS") return reply(409, { error: "INSUFFICIENT_ADS", ...data });
+      if (data?.reason === "ALREADY_PERMANENT_VIP") return reply(409, { error: "ALREADY_PERMANENT_VIP", ...data });
+      return reply(200, data || { ok: false });
+    }
+    if (action === "claim_coin_pack") {
+      const packId = String(body.packId || "");
+      if (!["starter", "coins_300", "coins_650", "coins_1600"].includes(packId)) return reply(400, { error: "Invalid ad reward pack." });
+      const { data, error } = await client.rpc("nexora_claim_ad_coin_pack", { p_user_id: uid, p_pack_id: packId });
+      if (error) throw error;
+      if (data?.reason === "INSUFFICIENT_ADS") return reply(409, { error: "INSUFFICIENT_ADS", ...data });
+      return reply(200, data || { ok: false });
     }
     if (action === "unlock") {
       const seriesId = String(body.seriesId || "").trim();
