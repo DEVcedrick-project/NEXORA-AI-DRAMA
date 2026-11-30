@@ -66,10 +66,10 @@ h1{animation:copyReveal 1s .22s both}
 
 
 /* CINEMATIC VIDEO FEATURE */
-.cinematic-video{position:relative;margin:22px 0 4px;aspect-ratio:16/9;min-height:190px;max-height:340px;overflow:hidden;border-radius:19px;border:1px solid #e9d5ff55;background:radial-gradient(ellipse at 50% 42%,#a855f755,transparent 34%),linear-gradient(125deg,#10091b,#3b1450 48%,#10091b);box-shadow:0 18px 52px #000a,0 0 42px #c026d344;isolation:isolate}
+.cinematic-video{position:relative;margin:0 0 24px;aspect-ratio:16/9;min-height:220px;max-height:390px;overflow:hidden;border-radius:19px;border:1px solid #e9d5ff55;background:radial-gradient(ellipse at 50% 42%,#a855f755,transparent 34%),linear-gradient(125deg,#10091b,#3b1450 48%,#10091b);box-shadow:0 18px 52px #000a,0 0 42px #c026d344;isolation:isolate}
 .cinematic-video:before{content:"";position:absolute;inset:-30%;z-index:-1;background:radial-gradient(ellipse at 28% 40%,#ec489955,transparent 32%),radial-gradient(ellipse at 72% 58%,#8b5cf655,transparent 35%);filter:blur(24px);animation:cinemaGlow 9s ease-in-out infinite alternate}
-.cinematic-video video{position:absolute;inset:0;display:block;width:100%;height:100%;object-fit:cover;filter:saturate(1.22) contrast(1.1);opacity:.82}
-.cinema-fallback{position:absolute;inset:0;display:grid;place-items:center;background:linear-gradient(180deg,#10091b22,#10091b99),repeating-linear-gradient(90deg,transparent 0 12%,#f5d0fe0c 12.2% 12.5%)}
+.cinematic-video video{position:absolute;inset:0;display:block;width:100%;height:100%;object-fit:cover;filter:saturate(1.18) contrast(1.08);opacity:1;z-index:0}
+.cinema-fallback{position:absolute;inset:0;display:grid;place-items:center;z-index:-1;background:linear-gradient(180deg,#10091b22,#10091b99),repeating-linear-gradient(90deg,transparent 0 12%,#f5d0fe0c 12.2% 12.5%)}
 .cinema-fallback:before{content:"";position:absolute;width:38%;height:150%;top:-25%;left:31%;background:linear-gradient(90deg,transparent,#f5d0fe22,transparent);transform:rotate(22deg);filter:blur(14px);animation:cinemaBeam 7s ease-in-out infinite alternate}
 .cinema-fallback span{position:relative;font-size:clamp(28px,8vw,54px);font-weight:950;letter-spacing:.22em;color:#fff;text-shadow:0 0 30px #e879f9aa}
 @keyframes cinemaGlow{from{transform:translate(-3%,2%) scale(.94)}to{transform:translate(4%,-2%) scale(1.08)}}
@@ -79,23 +79,23 @@ h1{animation:copyReveal 1s .22s both}
 .video-caption strong{display:block;font-size:clamp(14px,3.5vw,19px);letter-spacing:.02em;text-shadow:0 2px 14px #000}
 .video-caption span{font-size:9px;letter-spacing:.2em;font-weight:900;color:#f5d0fe;text-transform:uppercase}
 .video-live{flex:none;border:1px solid #ffffff55;border-radius:30px;padding:7px 10px;background:#10091b99;backdrop-filter:blur(8px);font-size:9px!important}
-@media(max-width:600px){.cinematic-video{margin-top:19px;min-height:0}.video-caption{left:12px;right:12px;bottom:11px}}
+@media(max-width:600px){.cinematic-video{margin-top:0;min-height:0}.video-caption{left:12px;right:12px;bottom:11px}}
 
 </style>
 </head>
 <body>
 <div class="scene" aria-hidden="true"><div class="beam"></div><div class="cinema-sky"><div class="halo"></div><div class="spotlight"></div><div class="spotlight two"></div><i class="spark"></i><i class="spark"></i><i class="spark"></i><i class="spark"></i><i class="spark"></i><i class="spark"></i></div><div class="grain"></div></div>
 <main>
+<section class="cinematic-video" aria-label="NEXORA cinematic hero video">
+<div class="cinema-fallback" aria-hidden="true"><span>NEXORA</span></div>
+<video autoplay muted loop playsinline webkit-playsinline preload="auto" poster="https://images.pexels.com/videos/6844691/free-video-6844691.jpg"><source src="https://videos.pexels.com/video-files/36244245/15370527_3840_2160_30fps.mp4" type="video/mp4"></video>
+<div class="video-caption"><div><span>Enter the story</span><strong>NEXORA · Beyond the screen</strong></div><span class="video-live">CINEMATIC</span></div>
+</section>
 <div class="brand"><span class="brand-mark">N</span><span>NEXORA AI DRAMA</span></div>
 <div class="eyebrow">Stories that stay with you</div>
 <h1 id="hero-title">Your next <span>favorite drama</span> starts here.</h1>
 <p id="subtitle">Discover short dramas, unforgettable moments, and new episodes in NEXORA AI DRAMA.</p>
 <div class="meta"><strong id="episode">Discover NEXORA AI DRAMA</strong><span id="creator" class="small">Stream stories on Android</span></div>
-<section class="cinematic-video" aria-label="NEXORA cinematic hero video">
-<div class="cinema-fallback" aria-hidden="true"><span>NEXORA</span></div>
-<video autoplay muted loop playsinline webkit-playsinline preload="auto" poster="https://images.pexels.com/videos/40369463/free-video-40369463.jpg"><source src="https://videos.pexels.com/video-files/40369463/17249517_3840_2160_30fps.mp4" type="video/mp4"></video>
-<div class="video-caption"><div><span>Enter the story</span><strong>NEXORA · Beyond the screen</strong></div><span class="video-live">CINEMATIC</span></div>
-</section>
 <div class="actions">
 <a id="install" class="primary" href="https://github.com/DEVcedrick-project/NEXORA-AI-DRAMA/releases/download/v2.6.72/NEXORA-AI-DRAMA-release.apk">Get Android app · Download APK</a>
 <a id="open" class="secondary" href="https://play.google.com/store/apps/details?id=com.devcedrick.nexoraaidrama">Open app listing</a>
@@ -105,6 +105,6 @@ h1{animation:copyReveal 1s .22s both}
 </main>
 <script>
 (()=>{const q=new URLSearchParams(location.search);const title=q.get('title');const ep=q.get('episodeTitle')||('Episode '+(q.get('episode')||'1'));const creator=q.get('creator')||'NEXORA AI DRAMA';const app=q.get('appLink');const intent=q.get('androidIntentLink');const shared=!!(title||q.get('episode')||q.get('episodeTitle'));if(shared){document.title=(title||ep)+' — NEXORA AI DRAMA';document.getElementById('hero-title').textContent=title||'A drama episode was shared with you';document.getElementById('subtitle').textContent='Open this episode in NEXORA AI DRAMA and continue watching.';document.getElementById('episode').textContent=ep;document.getElementById('creator').textContent='By '+creator;}const open=document.getElementById('open');open.href=intent||app||'https://play.google.com/store/apps/details?id=com.devcedrick.nexoraaidrama';if(intent||app){open.textContent='Open in NEXORA AI DRAMA';}document.getElementById('install').href='https://github.com/DEVcedrick-project/NEXORA-AI-DRAMA/releases/download/v2.6.72/NEXORA-AI-DRAMA-release.apk';})();
-const cinematic=document.querySelector('.cinematic-video video');if(cinematic){cinematic.addEventListener('error',()=>cinematic.style.display='none');const attempt=cinematic.play();if(attempt&&attempt.catch)attempt.catch(()=>{});}</script>
+const cinematic=document.querySelector('.cinematic-video video');if(cinematic){cinematic.addEventListener('error',()=>{cinematic.style.display='none';});cinematic.addEventListener('playing',()=>{const fallback=cinematic.parentElement.querySelector('.cinema-fallback');if(fallback)fallback.style.display='none';},{once:true});const attempt=cinematic.play();if(attempt&&attempt.catch)attempt.catch(()=>{});}</script>
 </body>
 </html>
