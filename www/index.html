@@ -4513,14 +4513,38 @@ import { initializeApp, getApps, deleteApp } from "/vendor/firebase.js";
       return true;
     }
 
+    async function handleNexoraUpdateDeepLink(rawUrl) {
+      let parsed;
+      try { parsed = new URL(rawUrl); } catch (_error) { return false; }
+      if (parsed.protocol !== 'nexora:' || parsed.hostname !== 'update') return false;
+      if (!window.Capacitor?.isNativePlatform?.()) return false;
+      showToast('Checking the latest NEXORA update…');
+      const available = await checkForSystemUpdatesNow(false);
+      if (!available || !state.pendingOtaUpdate) {
+        showToast('NEXORA is already up to date.');
+        return true;
+      }
+      openOtaUpdateModal();
+      // The website's UPDATE NOW action is an explicit user request. Continue
+      // into the same verified native download/progress/installer flow.
+      await applySafeOtaSystemUpdate();
+      return true;
+    }
+
     async function initNexoraEpisodeDeepLinks() {
       if (!window.Capacitor?.isNativePlatform?.()) return;
       const { App } = await import('./vendor/nexora-native-plugins.js');
-      await App.addListener('appUrlOpen', event => {
-        void handleNexoraEpisodeDeepLink(event?.url);
+      await App.addListener('appUrlOpen', async event => {
+        const rawUrl = event?.url;
+        if (await handleNexoraUpdateDeepLink(rawUrl)) return;
+        void handleNexoraEpisodeDeepLink(rawUrl);
       });
       const launch = await App.getLaunchUrl();
-      if (launch?.url) await handleNexoraEpisodeDeepLink(launch.url);
+      if (launch?.url) {
+        if (!(await handleNexoraUpdateDeepLink(launch.url))) {
+          await handleNexoraEpisodeDeepLink(launch.url);
+        }
+      }
     }
 
     function buildEpisodeSharePayload(seriesId) {
