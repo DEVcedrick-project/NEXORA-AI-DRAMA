@@ -3116,6 +3116,11 @@ import { initializeApp, getApps, deleteApp } from "/vendor/firebase.js";
       try { await admob.showInterstitial(); }
       catch (error) { console.warn('[NEXORA ads] Interstitial presentation failed:', reason, error); finishInterstitialAd(false); }
       const shown = await result;
+      if (runtime.pendingFeedActivationId) {
+        const pendingId = state.activeSeriesId || runtime.pendingFeedActivationId;
+        runtime.pendingFeedActivationId = '';
+        if (pendingId && state.activeMainTab === 'foryou') mountActiveEpisodeMedia(pendingId);
+      }
       if (options.pausePlayback) {
         runtime.isPaused = false;
         const activeVideo = document.getElementById('video-' + state.activeSeriesId);
@@ -4326,7 +4331,8 @@ import { initializeApp, getApps, deleteApp } from "/vendor/firebase.js";
           const outgoingVideo = previousId ? document.getElementById(`video-${previousId}`) : null;
           if (outgoingVideo && !outgoingVideo.paused) outgoingVideo.pause();
           runtime.pendingFeedActivationId = newId;
-          void showInterstitialIfReady('feed-swipe').finally(() => {
+          void showInterstitialIfReady('feed-swipe').then(() => {
+            if (!runtime.pendingFeedActivationId) return;
             const latestId = state.activeSeriesId || runtime.pendingFeedActivationId;
             runtime.pendingFeedActivationId = '';
             if (latestId && state.activeMainTab === 'foryou') mountActiveEpisodeMedia(latestId);
