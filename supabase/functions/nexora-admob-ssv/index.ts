@@ -79,14 +79,45 @@ async function verifyCallback(url: URL) {
   return params;
 }
 async function issueSession(userId: string) {
+  const client = db();
+  const { data: progress, error: progressError } = await client.rpc("nexora_get_ad_reward_progress", { p_user_id: userId });
+  if (progressError) throw progressError;
+  const dailyAdCount = Math.max(0, Number(progress?.dailyAdCount) || 0);
+  if (dailyAdCount >= 5) {
+    return reply(429, { error: "DAILY_AD_LIMIT_REACHED", dailyAdCount, maxAdsPerDay: 5 });
+  }
   const nonceBytes = crypto.getRandomValues(new Uint8Array(32));
   const nonce = Array.from(nonceBytes, b => b.toString(16).padStart(2, "0")).join("");
-  const client = db();
   const { error } = await client.from("nexora_ad_reward_sessions").insert({
     nonce, user_id: userId, expires_at: new Date(Date.now() + 60 * 60 * 1000).toISOString(),
   });
   if (error) throw error;
-  return reply(200, { ok: true, userId, customData: nonce, rewardAmount: REWARD_AMOUNT, rewardItem: REWARD_ITEM });
+  return reply(200, {
+    ok: true, userId, customData: nonce, rewardAmount: REWARD_AMOUNT, rewardItem: REWARD_ITEM,
+    verifiedAdCount: Math.max(0, Number(progress?.verifiedAdCount) || 0), dailyAdCount,
+  });
+}
+async function getRewardStatus(userId: string, nonce: string) {
+  if (!nonce || nonce.length < 20 || nonce.length > 128) return reply(400, { error: "Invalid reward session." });
+  const client = db();
+  const { data: session, error } = await client.from("nexora_ad_reward_sessions")
+    .select("expires_at, consumed_at, transaction_id")
+    .eq("nonce", nonce).eq("user_id", userId).maybeSingle();
+  if (error) throw error;
+  if (!session) return reply(404, { error: "Reward session not found." });
+  if (!session.consumed_at) {
+    const expired = new Date(session.expires_at).getTime() < Date.now();
+    return reply(200, { ok: true, status: expired ? "expired" : "pending" });
+  }
+  if (!session.transaction_id) return reply(200, { ok: true, status: "not_credited" });
+  const { data: ledger, error: ledgerError } = await client.from("nexora_wallet_ledger")
+    .select("bonus_delta")
+    .eq("user_id", userId)
+    .eq("transaction_key", "admob:" + session.transaction_id)
+    .maybeSingle();
+  if (ledgerError) throw ledgerError;
+  if (!ledger) return reply(200, { ok: true, status: "daily_limit_reached" });
+  return reply(200, { ok: true, status: "credited", creditedCoins: Number(ledger.bonus_delta) || 5 });
 }
 async function handleSsv(url: URL) {
   if (!ALLOWED_AD_UNIT_IDS.length) return reply(503, { error: "AdMob rewarded ad unit allowlist is not configured." });
@@ -112,7 +143,7 @@ async function handleSsv(url: URL) {
     console.error("[nexora-admob-ssv] credit failed", error?.message || data);
     return reply(500, { error: "Reward credit failed; callback retry is safe." });
   }
-  return reply(200, { received: true, credited: Boolean(data.credited), duplicate: Boolean(data.duplicate) });
+  return reply(200, { received: true, credited: Boolean(data.credited), duplicate: Boolean(data.duplicate), dailyLimitReached: Boolean(data.dailyLimitReached) });
 }
 Deno.serve(async req => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: cors });
@@ -126,8 +157,9 @@ Deno.serve(async req => {
     const userId = await authenticate(req);
     if (!ALLOWED_AD_UNIT_IDS.length) return reply(503, { error: "AdMob rewarded ad unit allowlist is not configured. Rewards remain disabled." });
     const body = await req.json().catch(() => ({}));
-    if (body.action !== "prepare") return reply(400, { error: "Unsupported action." });
-    return await issueSession(userId);
+    if (body.action === "prepare") return await issueSession(userId);
+    if (body.action === "status") return await getRewardStatus(userId, String(body.customData || ""));
+    return reply(400, { error: "Unsupported action." });
   } catch (error) {
     const message = error instanceof Error ? error.message : "";
     if (message === "AUTH_REQUIRED") return reply(401, { error: "Sign in required." });
