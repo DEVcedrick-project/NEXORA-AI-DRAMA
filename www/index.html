@@ -1139,6 +1139,7 @@
       interstitialInFlight: false,
       interstitialResolve: null,
       interstitialTimeout: null,
+      interstitialRetryTimer: null,
       feedSwipeCount: 0,
       lastSettledFeedSeriesId: '',
       rafId: null,
@@ -2947,6 +2948,10 @@
       if (state.admob.nativeAvailable) {
         await setupInterstitialAdListeners(admob);
         void prepareInterstitialAd();
+        window.addEventListener('online', () => { void prepareInterstitialAd(); });
+        document.addEventListener('visibilitychange', () => {
+          if (!document.hidden && !runtime.interstitialReady) void prepareInterstitialAd();
+        });
       }
       updateAdMobStatusBadges();
     }
@@ -2963,6 +2968,7 @@
       await add('interstitialAdFailedToLoad', (error) => {
         runtime.interstitialReady = false; runtime.interstitialPreparing = false;
         console.warn('[NEXORA ads] Interstitial failed to load:', error);
+        scheduleInterstitialRetry();
       });
       await add('interstitialAdDismissed', () => finishInterstitialAd(true));
       await add('interstitialAdFailedToShow', (error) => {
@@ -2978,6 +2984,14 @@
       return platform === 'ios' ? state.admob.iosInterstitialId : state.admob.androidInterstitialId;
     }
 
+    function scheduleInterstitialRetry(delayMs = 30000) {
+      if (runtime.interstitialRetryTimer) return;
+      runtime.interstitialRetryTimer = window.setTimeout(() => {
+        runtime.interstitialRetryTimer = null;
+        if (!document.hidden && navigator.onLine !== false) void prepareInterstitialAd();
+      }, delayMs);
+    }
+
     async function prepareInterstitialAd() {
       const admob = getCapacitorAdMobPlugin();
       const native = Boolean(window.Capacitor && typeof window.Capacitor.isNativePlatform === 'function' && window.Capacitor.isNativePlatform());
@@ -2988,10 +3002,14 @@
       runtime.interstitialPreparing = true;
       try {
         await admob.prepareInterstitial({ adId, isTesting: Boolean(state.admob.isTesting) });
-        runtime.interstitialReady = true; runtime.interstitialPreparing = false; return true;
+        runtime.interstitialReady = true; runtime.interstitialPreparing = false;
+        if (runtime.interstitialRetryTimer) { clearTimeout(runtime.interstitialRetryTimer); runtime.interstitialRetryTimer = null; }
+        return true;
       } catch (error) {
         runtime.interstitialReady = false; runtime.interstitialPreparing = false;
-        console.warn('[NEXORA ads] Interstitial preload failed:', error); return false;
+        console.warn('[NEXORA ads] Interstitial preload failed:', error);
+        scheduleInterstitialRetry();
+        return false;
       }
     }
 
