@@ -42,17 +42,17 @@
         const data=await response.json();
         if(!/^v?\d+\.\d+\.\d+$/.test(String(data.version||''))||!/^https:\/\//i.test(String(data.downloadUrl||''))||!/^[a-f0-9]{64}$/i.test(String(data.sha256||'')))throw new Error('The release information is incomplete or invalid.');
         version.textContent=String(data.version).startsWith('v')?data.version:'v'+data.version;
-        notes.textContent='Performance improvements and fixes.';
+        notes.textContent=String(data.notes||'Performance improvements and fixes.');
         const fallback=document.getElementById('browserFallback');
         fallback.href=data.downloadUrl;
         fallback.style.display='none';
-        button.href='nexora://update';
+        button.href='intent://update#Intent;scheme=nexora;package=com.devcedrick.nexoraaidrama;end';
         button.setAttribute('aria-disabled','false');
-        status.textContent='Official release verified. Tap UPDATE NOW to open NEXORA’s in-app updater.';
+        status.textContent='Official release verified. Tap UPDATE NOW to open NEXORA’s secure in-app updater.';
         button.addEventListener('click',function(event){
           event.preventDefault();
           status.textContent='Trying to open NEXORA…';
-          window.location.href='nexora://update';
+          window.location.href='intent://update#Intent;scheme=nexora;package=com.devcedrick.nexoraaidrama;end';
           window.setTimeout(function(){
             if(document.visibilityState==='visible'){
               status.textContent='NEXORA did not open. Your installed version may need the compatibility update first. Download and install the APK over your existing app — do not uninstall.';
