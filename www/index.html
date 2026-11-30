@@ -473,6 +473,43 @@
           </div>
         </div>
 
+        <div id="store-rewards-section" class="p-4 rounded-3xl bg-[#101018] border border-amber-500/30 space-y-4 scroll-mt-4">
+          <div>
+            <p class="text-[10px] font-black uppercase tracking-[.2em] text-amber-300">NEXORA VIP PASSES</p>
+            <h3 class="mt-1 text-base font-black text-white">Earn every pass with rewarded ads</h3>
+            <p class="mt-1 text-[10px] leading-relaxed text-zinc-400">Watch real Google rewarded videos. Progress is counted only after AdMob server-side verification and follows your signed-in account.</p>
+          </div>
+          <div class="rounded-2xl border border-violet-400/30 bg-gradient-to-br from-violet-950/60 to-black/70 p-3 space-y-2">
+            <div class="flex items-start justify-between gap-2">
+              <div><span class="text-[9px] font-black uppercase tracking-wider text-violet-300">3-DAY BINGE PASS</span><h4 class="text-sm font-black text-white mt-0.5">All Episodes • Ad-Free</h4></div>
+              <span class="rounded-lg bg-violet-400/15 px-2 py-1 text-[9px] font-black text-violet-200">7 ADS</span>
+            </div>
+            <p class="text-[10px] text-zinc-300">Unlock all episodes and enjoy ad-free viewing for 3 days.</p>
+            <div class="h-1.5 rounded-full bg-zinc-800 overflow-hidden"><div id="binge-pass-progress-bar" class="h-full rounded-full bg-violet-400" style="width:0%"></div></div>
+            <div class="flex items-center justify-between gap-2"><span id="binge-pass-progress" class="text-[10px] text-zinc-400">0 / 7 verified ads</span><button id="binge-pass-action" onclick="claimAdPass('binge_3d')" class="rounded-xl bg-violet-500 px-3 py-2 text-[10px] font-black text-white">Watch Ads</button></div>
+          </div>
+          <div class="rounded-2xl border border-amber-400/40 bg-gradient-to-br from-amber-950/50 to-black/70 p-3 space-y-2">
+            <div class="flex items-start justify-between gap-2">
+              <div><span class="text-[9px] font-black uppercase tracking-wider text-amber-300">7-DAY VIP PASS</span><h4 class="text-sm font-black text-white mt-0.5">All VIP • Ad-Free</h4></div>
+              <span class="rounded-lg bg-amber-400/15 px-2 py-1 text-[9px] font-black text-amber-200">15 ADS</span>
+            </div>
+            <p class="text-[10px] text-zinc-300">7 days of all VIP access plus <strong class="text-amber-200">150 bonus coins</strong>.</p>
+            <div class="h-1.5 rounded-full bg-zinc-800 overflow-hidden"><div id="vip-pass-progress-bar" class="h-full rounded-full bg-amber-400" style="width:0%"></div></div>
+            <div class="flex items-center justify-between gap-2"><span id="vip-pass-progress" class="text-[10px] text-zinc-400">0 / 15 verified ads</span><button id="vip-pass-action" onclick="claimAdPass('vip_7d')" class="rounded-xl bg-amber-400 px-3 py-2 text-[10px] font-black text-black">Watch Ads</button></div>
+            <p class="text-right text-[9px] font-black uppercase tracking-wider text-amber-300">★ Best Value</p>
+          </div>
+          <div class="pt-1">
+            <p class="text-[10px] font-black uppercase tracking-wider text-emerald-300">COIN REWARDS — ADS ONLY</p>
+            <div class="mt-2 grid grid-cols-2 gap-2">
+              <div class="rounded-xl border border-zinc-800 bg-black/40 p-2"><p class="text-[11px] font-black text-white">Starter Bundle</p><p class="text-[10px] text-amber-300">100 + 60 bonus coins</p><p id="pack-starter-progress" class="mt-1 text-[9px] text-zinc-400">2 verified ads required</p><button id="pack-starter-action" onclick="claimAdCoinPack('starter')" class="mt-2 w-full rounded-lg bg-emerald-600 py-1.5 text-[9px] font-black text-white">Watch Ads</button></div>
+              <div class="rounded-xl border border-zinc-800 bg-black/40 p-2"><p class="text-[11px] font-black text-white">300 Coin Pack</p><p class="text-[10px] text-amber-300">+30 bonus coins</p><p id="pack-300-progress" class="mt-1 text-[9px] text-zinc-400">4 verified ads required</p><button id="pack-300-action" onclick="claimAdCoinPack('coins_300')" class="mt-2 w-full rounded-lg bg-emerald-600 py-1.5 text-[9px] font-black text-white">Watch Ads</button></div>
+              <div class="rounded-xl border border-zinc-800 bg-black/40 p-2"><p class="text-[11px] font-black text-white">650 Coin Pack</p><p class="text-[10px] text-amber-300">+100 bonus coins</p><p id="pack-650-progress" class="mt-1 text-[9px] text-zinc-400">8 verified ads required</p><button id="pack-650-action" onclick="claimAdCoinPack('coins_650')" class="mt-2 w-full rounded-lg bg-emerald-600 py-1.5 text-[9px] font-black text-white">Watch Ads</button></div>
+              <div class="rounded-xl border border-zinc-800 bg-black/40 p-2"><p class="text-[11px] font-black text-white">1,600 Coin Pack</p><p class="text-[10px] text-amber-300">+350 bonus coins</p><p id="pack-1600-progress" class="mt-1 text-[9px] text-zinc-400">15 verified ads required</p><button id="pack-1600-action" onclick="claimAdCoinPack('coins_1600')" class="mt-2 w-full rounded-lg bg-emerald-600 py-1.5 text-[9px] font-black text-white">Watch Ads</button></div>
+            </div>
+          </div>
+          <p class="text-[9px] text-zinc-500">Maximum 5 rewarded ads per day. Passes and coin rewards are account-bound and cannot be claimed twice.</p>
+        </div>
+
         <div id="store-coins-section" class="p-4 rounded-3xl bg-[#13131c] border border-zinc-800 space-y-3.5">
           <div class="flex items-center justify-between">
             <h3 class="text-xs font-black uppercase tracking-wider text-emerald-400">🎁 Earn Free Bonus Coins</h3>
@@ -712,54 +749,6 @@
 
     <!-- Internal cloud configuration UI removed from the public app. -->
 
-    <!-- SHEET 8: APK APP ICON & NATIVE SPLASH SCREEN ASSETS -->
-    <div id="apk-assets-sheet" class="translate-y-full transition-transform duration-300 absolute bottom-0 inset-x-0 z-50 bg-[#12121a] border-t border-zinc-800 rounded-t-3xl p-5 max-h-[90%] overflow-y-auto no-scrollbar space-y-4">
-      <div class="w-10 h-1 bg-zinc-700 rounded-full mx-auto"></div>
-      <div class="flex items-start justify-between gap-2">
-        <div>
-          <span class="text-[10px] font-extrabold uppercase tracking-wider text-amber-400">Capacitor Android &amp; Play Store</span>
-          <h3 class="text-base font-black text-white mt-0.5">APK Logo &amp; Splash Assets</h3>
-        </div>
-        <button onclick="closeAllSheets()" class="p-1.5 rounded-full bg-zinc-800 text-zinc-300">
-          <i data-lucide="x" class="w-4 h-4"></i>
-        </button>
-      </div>
-
-      <p class="text-[11px] text-zinc-300 leading-relaxed">
-        Export high-resolution PNG assets ready for your Android home screen launcher icon and native Capacitor splash screen outside the WebView:
-      </p>
-
-      <div class="grid grid-cols-2 gap-3">
-        <div class="p-3 rounded-2xl bg-black/60 border border-amber-400/30 flex flex-col items-center text-center space-y-2">
-          <span class="text-[10px] font-mono font-bold text-amber-300">512×512 Launcher Icon</span>
-          <canvas id="apk-icon-preview-canvas" width="256" height="256" class="w-24 h-24 rounded-2xl border border-white/15 shadow-lg"></canvas>
-          <button onclick="downloadApkPngAsset('icon')" class="w-full py-2 px-2 rounded-xl bg-gradient-to-r from-amber-500 to-yellow-400 text-black font-black text-[11px] shadow active:scale-95 transition">
-            ⬇ Download Icon PNG
-          </button>
-        </div>
-
-        <div class="p-3 rounded-2xl bg-black/60 border border-violet-400/30 flex flex-col items-center text-center space-y-2">
-          <span class="text-[10px] font-mono font-bold text-violet-300">1080×1920 Native Splash</span>
-          <canvas id="apk-splash-preview-canvas" width="180" height="320" class="w-16 h-24 rounded-xl border border-white/15 shadow-lg"></canvas>
-          <button onclick="downloadApkPngAsset('splash')" class="w-full py-2 px-2 rounded-xl bg-gradient-to-r from-[#ff2e63] to-violet-600 text-white font-black text-[11px] shadow active:scale-95 transition">
-            ⬇ Download Splash PNG
-          </button>
-        </div>
-      </div>
-
-      <button onclick="downloadApkPngAsset('adaptive')" class="w-full py-2.5 px-3 rounded-xl bg-zinc-900 hover:bg-zinc-800 border border-zinc-700 text-xs font-extrabold text-zinc-200 transition">
-        ⬇ Download 1024×1024 Android Adaptive Foreground PNG
-      </button>
-
-      <div class="p-3 rounded-2xl bg-black border border-zinc-800 space-y-2">
-        <div class="flex items-center justify-between">
-          <span class="text-[10px] font-bold text-emerald-300">Capacitor Native Splash Config (capacitor.config.json)</span>
-          <button onclick="copyCapacitorSplashConfig()" class="text-[10px] font-extrabold text-amber-300 hover:underline">Copy JSON</button>
-        </div>
-        <pre id="capacitor-splash-snippet" class="text-[9.5px] font-mono text-zinc-300 overflow-x-auto leading-relaxed"></pre>
-      </div>
-    </div>
-
     <!-- ===================================================================== -->
     <!-- SHEET 9: NOTIFICATION CENTER (UPLOADS, SAFE OTA UPDATES & CONTINUE)   -->
     <!-- ===================================================================== -->
@@ -980,6 +969,7 @@ import { initializeApp, getApps, deleteApp } from "/vendor/firebase.js";
       },
       adsWatchedToday: 0,
       maxAdsPerDay: 5,
+      adRewardProgress: { verifiedAdCount: 0, claimedBingePass: false, claimedVipPass: false, claimedCoinPacks: {} },
       missions: {
         watch30sClaimed: false,
         watch30sSec: 0,
@@ -2825,6 +2815,12 @@ import { initializeApp, getApps, deleteApp } from "/vendor/firebase.js";
         state.isVip = Boolean(wallet.isVip);
         state.vipExpiresAt = Math.max(0, Number(wallet.vipExpiresAt) || 0);
         state.vipPlanLabel = state.isVip ? String(wallet.vipPlanLabel || 'VIP Pass') : '';
+        state.adRewardProgress = {
+          verifiedAdCount: Math.max(0, Number(wallet.verifiedAdCount) || 0),
+          claimedBingePass: Boolean(wallet.claimedBingePass),
+          claimedVipPass: Boolean(wallet.claimedVipPass),
+          claimedCoinPacks: wallet.claimedCoinPacks && typeof wallet.claimedCoinPacks === 'object' ? wallet.claimedCoinPacks : {}
+        };
         state.unlockedEpisodes = wallet.unlockedEpisodes && typeof wallet.unlockedEpisodes === 'object' ? { ...wallet.unlockedEpisodes } : {};
         state.supabase.connected = true;
         saveAppState();
@@ -3349,13 +3345,79 @@ import { initializeApp, getApps, deleteApp } from "/vendor/firebase.js";
       }
     }
 
-        function syncWalletUI() {
+        function renderAdRewardsUI() {
+      const p = state.adRewardProgress || {};
+      const count = Math.max(0, Number(p.verifiedAdCount) || 0);
+      const passes = [
+        { key: 'binge', required: 7, claimed: Boolean(p.claimedBingePass), progress: 'binge-pass-progress', bar: 'binge-pass-progress-bar', action: 'binge-pass-action' },
+        { key: 'vip', required: 15, claimed: Boolean(p.claimedVipPass), progress: 'vip-pass-progress', bar: 'vip-pass-progress-bar', action: 'vip-pass-action' }
+      ];
+      passes.forEach(item => {
+        const progress = document.getElementById(item.progress);
+        const bar = document.getElementById(item.bar);
+        const button = document.getElementById(item.action);
+        if (progress) progress.textContent = item.claimed ? 'Already claimed on this account' : `${Math.min(count,item.required)} / ${item.required} verified ads`;
+        if (bar) bar.style.width = `${Math.min(100, count / item.required * 100)}%`;
+        if (button) {
+          button.disabled = item.claimed || count < item.required;
+          button.textContent = item.claimed ? 'Claimed' : count >= item.required ? 'Claim Pass' : 'Watch Ads';
+          button.classList.toggle('opacity-40', button.disabled);
+        }
+      });
+      const packs = [
+        { id:'starter', required:2, label:'pack-starter', button:'pack-starter-action' },
+        { id:'coins_300', required:4, label:'pack-300-progress', button:'pack-300-action' },
+        { id:'coins_650', required:8, label:'pack-650-progress', button:'pack-650-action' },
+        { id:'coins_1600', required:15, label:'pack-1600-progress', button:'pack-1600-action' }
+      ];
+      packs.forEach(item => {
+        const claimed = Boolean(p.claimedCoinPacks?.[item.id]);
+        const label = document.getElementById(item.label);
+        const button = document.getElementById(item.button);
+        if (label) label.textContent = claimed ? 'Already claimed' : `${Math.min(count,item.required)} / ${item.required} verified ads`;
+        if (button) {
+          button.disabled = claimed || count < item.required;
+          button.textContent = claimed ? 'Claimed' : count >= item.required ? 'Claim Coins' : 'Watch Ads';
+          button.classList.toggle('opacity-40', button.disabled);
+        }
+      });
+    }
+
+    async function claimAdPass(passId) {
+      if (runtime.adInFlight) return showToast('Please wait for the current ad to finish.');
+      try {
+        const result = await callNexoraWalletApi('claim_pass', { passId });
+        await pullWalletAndUnlocksFromSupabase();
+        renderAdRewardsUI();
+        showToast(result.alreadyClaimed ? 'This pass was already claimed.' : (passId === 'binge_3d' ? '✓ 3-Day Binge Pass activated!' : '✓ 7-Day VIP Pass activated with 150 bonus coins!'));
+      } catch (error) {
+        console.warn('[NEXORA Pass] Claim failed:', error);
+        showToast(error?.message === 'INSUFFICIENT_ADS' ? 'Watch more verified rewarded ads to unlock this pass.' : 'Could not claim this pass. Your account balance was not changed.');
+      }
+    }
+
+    async function claimAdCoinPack(packId) {
+      if (runtime.adInFlight) return showToast('Please wait for the current ad to finish.');
+      try {
+        const result = await callNexoraWalletApi('claim_coin_pack', { packId });
+        await pullWalletAndUnlocksFromSupabase();
+        renderAdRewardsUI();
+        showToast(result.alreadyClaimed ? 'This coin reward was already claimed.' : '✓ Ad-earned coin reward added to your account!');
+      } catch (error) {
+        console.warn('[NEXORA Coin Pack] Claim failed:', error);
+        showToast(error?.message === 'INSUFFICIENT_ADS' ? 'Watch more verified rewarded ads to unlock this coin reward.' : 'Could not claim this coin reward. Your wallet was not changed.');
+      }
+    }
+
+    function syncWalletUI() {
       const total = getTotalCoins();
       const setElText = (id, val) => { const el = document.getElementById(id); if (el) el.textContent = val; };
       setElText('header-total-coins', total);
       setElText('wallet-total-display', total);
       setElText('wallet-purchased-display', state.purchasedCoins);
       setElText('wallet-bonus-display', state.bonusCoins);
+
+      renderAdRewardsUI();
 
       const starterCard = document.getElementById('starter-bundle-card');
       if (starterCard) starterCard.classList.toggle('hidden', state.starterPackClaimed);
@@ -3410,7 +3472,7 @@ import { initializeApp, getApps, deleteApp } from "/vendor/firebase.js";
       }
       switchMainTab('profile');
       requestAnimationFrame(() => {
-        const target = document.getElementById(section === 'coins' ? 'store-coins-section' : 'store-coins-section');
+        const target = document.getElementById(section === 'coins' ? 'store-rewards-section' : 'store-coins-section');
         target?.scrollIntoView({ behavior: 'smooth', block: 'start' });
       });
     }
@@ -3423,7 +3485,6 @@ import { initializeApp, getApps, deleteApp } from "/vendor/firebase.js";
         'comment-sheet',
         'wte-sheet',
         'auth-sheet',
-        'apk-assets-sheet',
         'notification-sheet'
       ].forEach(id => {
         const sheet = document.getElementById(id);
@@ -5800,9 +5861,6 @@ import { initializeApp, getApps, deleteApp } from "/vendor/firebase.js";
     Object.assign(window, {
       dismissSplashScreen,
       replaySplashScreen,
-      openApkAssetsModal,
-      downloadApkPngAsset,
-      copyCapacitorSplashConfig,
       openNotificationDrawer,
       setNotificationFilter,
       markAllNotificationsRead,
@@ -5818,6 +5876,8 @@ import { initializeApp, getApps, deleteApp } from "/vendor/firebase.js";
       jumpToStoreSection,
       closeAllSheets,
       unlockEpisodeWithCoins,
+      claimAdPass,
+      claimAdCoinPack,
       openWteSheet,
       claimWteReward,
       toggleWteAutoClaim,
