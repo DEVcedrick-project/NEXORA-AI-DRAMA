@@ -1004,7 +1004,7 @@
       },
       admob: {
         androidRewardedId: "ca-app-pub-4497851143738030/9184937369",
-        iosRewardedId: "ca-app-pub-3940256099942544/1712485313",
+        iosRewardedId: "",
         androidInterstitialId: "ca-app-pub-4497851143738030/8898282310",
         iosInterstitialId: "",
         isTesting: false
@@ -1100,6 +1100,8 @@
       admob: {
         nativeAvailable: false,
         initialized: false,
+        canRequestAds: false,
+        lastInitError: '',
         androidRewardedId: NEXORA_DEFAULT_CONFIG.admob.androidRewardedId,
         iosRewardedId: NEXORA_DEFAULT_CONFIG.admob.iosRewardedId,
         androidInterstitialId: NEXORA_DEFAULT_CONFIG.admob.androidInterstitialId,
@@ -1136,6 +1138,8 @@
       interstitialListeners: [],
       interstitialReady: false,
       interstitialPreparing: false,
+      admobInitInFlight: null,
+      admobLifecycleListenersAttached: false,
       interstitialInFlight: false,
       interstitialResolve: null,
       interstitialTimeout: null,
@@ -5690,7 +5694,7 @@
 
         const platform = typeof window.Capacitor.getPlatform === 'function' ? window.Capacitor.getPlatform() : 'android';
         const adId = platform === 'ios'
-          ? (state.admob.iosRewardedId || NEXORA_DEFAULT_CONFIG.admob.iosRewardedId)
+          ? state.admob.iosRewardedId
           : (state.admob.androidRewardedId || NEXORA_DEFAULT_CONFIG.admob.androidRewardedId);
         if (!adId || adId.includes('3940256099942544')) throw new Error('A production rewarded video ad unit ID is not configured.');
 
