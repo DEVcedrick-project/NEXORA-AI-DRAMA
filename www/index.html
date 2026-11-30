@@ -1034,7 +1034,6 @@ import { initializeApp, getApps, deleteApp } from "/vendor/firebase.js";
       isSheetOpen: false,
       activeCheckout: null,
       checkoutMethod: 'GCash',
-      pendingAdTarget: null,
       adAttemptId: 0,
       adRewardClaimed: false,
       adInFlight: false,
@@ -5728,7 +5727,6 @@ import { initializeApp, getApps, deleteApp } from "/vendor/firebase.js";
       runtime.adAttemptId = adAttemptId;
       runtime.adInFlight = true;
       runtime.adRewardClaimed = false;
-      runtime.pendingAdTarget = unlockTarget;
       runtime.isSheetOpen = true;
 
       try {
@@ -5809,7 +5807,6 @@ import { initializeApp, getApps, deleteApp } from "/vendor/firebase.js";
         runtime.adAttemptId += 1;
         runtime.adInFlight = false;
         runtime.adRewardClaimed = false;
-        runtime.pendingAdTarget = null;
         runtime.isSheetOpen = false;
         if (credited) {
           state.adsWatchedToday = Math.min(state.maxAdsPerDay, state.adsWatchedToday + 1);
@@ -5824,7 +5821,6 @@ import { initializeApp, getApps, deleteApp } from "/vendor/firebase.js";
           runtime.adAttemptId += 1;
           runtime.adInFlight = false;
           runtime.adRewardClaimed = false;
-          runtime.pendingAdTarget = null;
           runtime.isSheetOpen = false;
         }
         cleanupAdMobListeners();
@@ -5849,7 +5845,6 @@ import { initializeApp, getApps, deleteApp } from "/vendor/firebase.js";
       runtime.adRewardClaimed = false;
       runtime.adInFlight = false;
       cleanupAdMobListeners();
-      runtime.pendingAdTarget = null;
       runtime.isSheetOpen = false;
     }
 
@@ -5858,7 +5853,6 @@ import { initializeApp, getApps, deleteApp } from "/vendor/firebase.js";
       runtime.adAttemptId += 1;
       runtime.adInFlight = false;
       cleanupAdMobListeners();
-      runtime.pendingAdTarget = null;
       runtime.isSheetOpen = false;
       showToast('Reward verification is not active yet. No coins or episode access were granted.');
     }
