@@ -67,6 +67,8 @@ jobs:
 
       - name: Verify playback, memory and ad continuity safeguards
         run: npm run test:playback-performance
+      - name: Verify native AdMob plugin registration and placements
+        run: npm run test:admob-integration
 
       - name: Set up Java 21
         uses: actions/setup-java@v6
