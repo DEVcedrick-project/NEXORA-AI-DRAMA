@@ -327,7 +327,7 @@ jobs:
           if text.count("com.google.android.gms.ads.APPLICATION_ID") != 1 or app_id not in text:
               raise SystemExit("Expected exactly one correct AdMob APPLICATION_ID metadata entry in the merged Android manifest.")
           with open(os.environ["GITHUB_ENV"], "a") as env:
-              env.write(f"NEXORA_ADMOB_APP_ID={app_id}\\n")
+              env.write(f"NEXORA_ADMOB_APP_ID={app_id}\n")
           print(f"Configured AdMob App ID for publisher {publisher_id}.")
           PY
 
