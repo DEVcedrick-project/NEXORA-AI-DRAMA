@@ -4323,6 +4323,8 @@ import { initializeApp, getApps, deleteApp } from "/vendor/firebase.js";
           return;
         }
         if (shouldShowFeedAd && runtime.interstitialReady && !runtime.adInFlight) {
+          const outgoingVideo = previousId ? document.getElementById(`video-${previousId}`) : null;
+          if (outgoingVideo && !outgoingVideo.paused) outgoingVideo.pause();
           runtime.pendingFeedActivationId = newId;
           void showInterstitialIfReady('feed-swipe').finally(() => {
             const latestId = state.activeSeriesId || runtime.pendingFeedActivationId;
@@ -5722,6 +5724,7 @@ import { initializeApp, getApps, deleteApp } from "/vendor/firebase.js";
       runtime.adInFlight = true;
       runtime.adRewardClaimed = false;
       runtime.isSheetOpen = true;
+      syncWalletUI();
 
       try {
         const platform = typeof window.Capacitor.getPlatform === 'function' ? window.Capacitor.getPlatform() : 'android';
@@ -5766,7 +5769,6 @@ import { initializeApp, getApps, deleteApp } from "/vendor/firebase.js";
         if (!readyAdmob || !state.admob.canRequestAds) throw new Error('Google ads are not ready yet. Please try again shortly.');
         if (String(session.userId) !== String(user.uid)) throw new Error('Secure reward session account mismatch.');
 
-        const previousVerifiedAdCount = Math.max(0, Number(session.verifiedAdCount) || 0);
         await setupRewardedAdListeners(admob);
         if (runtime.adAttemptId !== adAttemptId) return;
         showToast('Loading your Google rewarded video…');
@@ -5816,6 +5818,7 @@ import { initializeApp, getApps, deleteApp } from "/vendor/firebase.js";
         runtime.adInFlight = false;
         runtime.adRewardClaimed = false;
         runtime.isSheetOpen = false;
+        syncWalletUI();
         if (credited) {
           saveAppState();
           syncWalletUI();
@@ -5832,6 +5835,7 @@ import { initializeApp, getApps, deleteApp } from "/vendor/firebase.js";
           runtime.adInFlight = false;
           runtime.adRewardClaimed = false;
           runtime.isSheetOpen = false;
+          syncWalletUI();
         }
         cleanupAdMobListeners();
         const nativeError = runtime.lastRewardedAdError || error;
