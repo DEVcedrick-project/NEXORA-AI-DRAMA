@@ -1,0 +1,28 @@
+import fs from "node:fs";
+
+const entry = fs.readFileSync("scripts/native-plugins-entry.js", "utf8");
+const html = fs.readFileSync("www/index.html", "utf8");
+const pkg = JSON.parse(fs.readFileSync("package.json", "utf8"));
+function assert(condition, message) {
+  if (!condition) throw new Error(message);
+}
+
+assert(pkg.dependencies?.["@capacitor-community/admob"], "Capacitor AdMob dependency must be installed.");
+assert(/export\s*\{\s*AdMob\s*\}\s*from\s*["']@capacitor-community\/admob["']/.test(entry),
+  "AdMob must be explicitly included in the bundled native plugin entry.");
+assert(html.includes('import { AdMob } from "/vendor/nexora-native-plugins.js";'),
+  "Viewer must import the bundled AdMob plugin so Capacitor registers it.");
+assert(/function getCapacitorAdMobPlugin\s*\(\)[\s\S]{0,700}AdMob\.initialize/.test(html),
+  "AdMob bridge must prefer the explicitly imported plugin, not rely only on global plugin discovery.");
+assert(html.includes("await admob.requestConsentInfo()") && html.includes("await admob.initialize("),
+  "Ad requests must wait for the consent flow and SDK initialization.");
+assert(html.includes("androidRewardedId: \"ca-app-pub-4497851143738030/9184937369\""),
+  "Production Android rewarded ad unit must be configured.");
+assert(html.includes("androidInterstitialId: \"ca-app-pub-4497851143738030/8898282310\""),
+  "Production Android interstitial ad unit must be configured.");
+assert(html.includes("prepareRewardVideoAd") && html.includes("showRewardVideoAd"),
+  "Rewarded ad prepare/show flow must remain connected.");
+assert(html.includes("prepareInterstitial") && html.includes("showInterstitial"),
+  "Interstitial ad prepare/show flow must remain connected.");
+
+console.log("PASS: AdMob dependency, explicit Capacitor plugin registration, consent gate, and production ad placements.");
