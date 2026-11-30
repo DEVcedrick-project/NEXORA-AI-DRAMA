@@ -7,8 +7,11 @@ const SUPABASE_URL = Deno.env.get("SUPABASE_URL") || "";
 const SERVICE_ROLE_KEY = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") || "";
 // Ad unit IDs are public identifiers, not secrets. Keep the app's production rewarded unit
 // allowlisted by default so missing optional project secrets cannot disable all rewards.
-const ALLOWED_AD_UNIT_IDS = (Deno.env.get("ADMOB_REWARDED_AD_UNIT_IDS") || "ca-app-pub-4497851143738030/9184937369").split(",").map(v => v.trim()).filter(Boolean);
-const REWARD_AMOUNT = 10;
+const DEFAULT_REWARDED_AD_UNIT_ID = "ca-app-pub-4497851143738030/9184937369";
+const configuredAdUnitIds = (Deno.env.get("ADMOB_REWARDED_AD_UNIT_IDS") || "").split(",").map(v => v.trim()).filter(Boolean);
+// Blank/whitespace-only optional configuration must not disable the known production unit.
+const ALLOWED_AD_UNIT_IDS = configuredAdUnitIds.length ? configuredAdUnitIds : [DEFAULT_REWARDED_AD_UNIT_ID];
+const REWARD_AMOUNT = 5;
 const REWARD_ITEM = "coins";
 const KEY_URL = "https://www.gstatic.com/admob/reward/verifier-keys.json";
 
