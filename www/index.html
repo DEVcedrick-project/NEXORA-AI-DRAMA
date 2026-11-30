@@ -2925,7 +2925,43 @@ import { initializeApp, getApps, deleteApp } from "/vendor/firebase.js";
 
     const NEXORA_ADMOB_PUBLISHER_ID = '4497851143738030';
     function isNexoraAdUnitId(value) {
-      return typeof value === 'string' && new RegExp('^ca-app-pub-' + NEXORA_ADMOB_PUBLISHER_ID + '/[0-9]{10}
+      return typeof value === 'string' && new RegExp('^ca-app-pub-' + NEXORA_ADMOB_PUBLISHER_ID + '/[0-9]{10}$').test(value.trim());
+    }
+    function isNexoraAdAppId(value) {
+      return typeof value === 'string' && new RegExp('^ca-app-pub-' + NEXORA_ADMOB_PUBLISHER_ID + '~[0-9]{10}$').test(value.trim());
+    }
+    function getAdMobErrorText(error) {
+      const parts = [error?.message, error?.code !== undefined ? 'code ' + error.code : '', error?.domain ? 'domain ' + error.domain : '', error?.cause?.message].filter(Boolean);
+      return parts.join(' | ').replace(/[\\r\\n]+/g, ' ').slice(0, 220) || 'Unknown Google Mobile Ads error';
+    }
+    function isAdMobPublisherConfigurationError(error) {
+      const message = getAdMobErrorText(error).toLowerCase();
+      return message.includes('no ad formats configured') || message.includes('no formats configured')
+        || message.includes('publisher account configuration') || message.includes('ad unit doesn’t match format')
+        || message.includes("ad unit doesn't match format") || message.includes('invalid ad unit');
+    }
+    function isRetryableAdMobLoadError(error) {
+      if (isAdMobPublisherConfigurationError(error)) return false;
+      const code = String(error?.code ?? '');
+      const message = getAdMobErrorText(error).toLowerCase();
+      return code === '3' || code === '2' || code === '0'
+        || message.includes('no fill') || message.includes('network') || message.includes('timeout')
+        || message.includes('temporarily unavailable') || message.includes('internal error');
+    }
+    function scheduleAdMobInitializationRetry() {
+      if (runtime.admobRetryTimer || runtime.admobRetryAttempt >= 5) return;
+      const delays = [1500, 3500, 8000, 16000, 30000];
+      const delay = delays[Math.min(runtime.admobRetryAttempt, delays.length - 1)];
+      runtime.admobRetryAttempt += 1;
+      runtime.admobRetryTimer = window.setTimeout(() => {
+        runtime.admobRetryTimer = null;
+        if (!document.hidden && navigator.onLine !== false) {
+          void initCapacitorAdMobBridge().catch(error => recordRuntimeError('admob-retry', error));
+        }
+      }, delay);
+    }
+
+    function getCapacitorAdMobPlugin() {
       // The plugin is explicitly imported into the generated native bundle.
       // Capacitor v8 does not guarantee an unimported plugin appears in
       // window.Capacitor.Plugins, which previously left the app on web fallback.
