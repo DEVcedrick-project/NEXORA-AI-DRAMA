@@ -1,0 +1,29 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#090512">
+<title>NEXORA AI DRAMA — Shared Episode</title>
+<style>
+:root{color-scheme:dark;font-family:Inter,system-ui,sans-serif;background:#090512;color:#fff}
+*{box-sizing:border-box}body{margin:0;min-height:100vh;display:grid;place-items:center;padding:24px;background:radial-gradient(ellipse at 50% 15%,#35134f 0,transparent 55%),#090512}
+main{width:min(100%,480px);padding:30px;border:1px solid #ffffff20;border-radius:26px;background:#120d1d;box-shadow:0 24px 80px #0008}
+.brand{font-size:12px;letter-spacing:.24em;color:#d6a7ff;font-weight:800}h1{font-size:30px;line-height:1.1;margin:16px 0 8px}p{color:#c7bfd1;line-height:1.6}.meta{margin:22px 0;padding:16px;border-radius:16px;background:#ffffff0b}.meta strong{display:block;margin-bottom:6px}.actions{display:grid;gap:12px;margin-top:24px}a{display:block;text-align:center;text-decoration:none;padding:15px 18px;border-radius:14px;font-weight:800}.primary{background:linear-gradient(100deg,#a855f7,#ec4899);color:white}.secondary{border:1px solid #ffffff30;color:#eee}.small{font-size:12px;color:#93899f}
+</style>
+</head>
+<body><main>
+<div class="brand">NEXORA AI DRAMA</div>
+<h1 id="title">A drama episode was shared with you</h1>
+<p id="subtitle">Open this episode in NEXORA AI DRAMA.</p>
+<div class="meta"><strong id="episode">Shared episode</strong><span id="creator" class="small">NEXORA AI DRAMA</span></div>
+<div class="actions">
+<a id="open" class="primary" href="#">Open in NEXORA AI DRAMA</a>
+<a id="install" class="secondary" href="https://play.google.com/store/apps/details?id=com.devcedrick.nexoraaidrama">Get the Android app</a>
+</div>
+<p class="small">If the app is already installed, choose “Open in NEXORA AI DRAMA”. If it does not open, use the app link again from your Android device.</p>
+</main>
+<script>
+(()=>{const q=new URLSearchParams(location.search);const title=q.get('title')||'A drama episode was shared with you';const ep=q.get('episodeTitle')||('Episode '+(q.get('episode')||'1'));const creator=q.get('creator')||'NEXORA AI DRAMA';const app=q.get('appLink');const intent=q.get('androidIntentLink');document.title=title+' — NEXORA AI DRAMA';document.getElementById('title').textContent=title;document.getElementById('subtitle').textContent='Watch this episode in NEXORA AI DRAMA.';document.getElementById('episode').textContent=ep;document.getElementById('creator').textContent='By '+creator;const open=document.getElementById('open');open.href=intent||app||'https://play.google.com/store/apps/details?id=com.devcedrick.nexoraaidrama';if(!intent&&!app)open.textContent='Get the Android app';})();
+</script>
+</body></html>
