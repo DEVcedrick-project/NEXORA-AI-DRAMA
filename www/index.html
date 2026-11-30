@@ -1140,6 +1140,8 @@
       interstitialResolve: null,
       interstitialTimeout: null,
       interstitialRetryTimer: null,
+      discoverPreviewObserver: null,
+      discoverPreviewHls: null,
       feedSwipeCount: 0,
       lastSettledFeedSeriesId: '',
       rafId: null,
@@ -4784,6 +4786,77 @@
       renderDiscoverView();
     }
 
+    function stopDiscoverFeaturedPreview() {
+      if (runtime.discoverPreviewObserver) {
+        try { runtime.discoverPreviewObserver.disconnect(); } catch (_e) {}
+        runtime.discoverPreviewObserver = null;
+      }
+      const video = document.getElementById('discover-featured-preview');
+      if (video) {
+        try { video.pause(); } catch (_e) {}
+        video.removeAttribute('src');
+        video.load();
+      }
+      if (runtime.discoverPreviewHls) {
+        try { runtime.discoverPreviewHls.destroy(); } catch (_e) {}
+        runtime.discoverPreviewHls = null;
+      }
+    }
+
+    function setupDiscoverFeaturedPreview() {
+      stopDiscoverFeaturedPreview();
+      const video = document.getElementById('discover-featured-preview');
+      if (!video) return;
+      const connection = navigator.connection || navigator.mozConnection || navigator.webkitConnection;
+      const effectiveType = String(connection?.effectiveType || '').toLowerCase();
+      if (connection?.saveData || effectiveType === 'slow-2g' || effectiveType === '2g' ||
+          window.matchMedia?.('(prefers-reduced-motion: reduce)').matches || !('IntersectionObserver' in window)) return;
+
+      const source = video.dataset.previewSrc;
+      if (!source) return;
+      const startPreview = () => {
+        if (document.hidden || !video.isConnected) return;
+        const play = () => video.play().catch(() => {});
+        if (isHlsStreamUrl(source)) {
+          if (window.Hls && window.Hls.isSupported()) {
+            const hls = new window.Hls({
+              enableWorker: true,
+              lowLatencyMode: false,
+              maxBufferLength: 3,
+              maxMaxBufferLength: 4,
+              maxBufferSize: 4 * 1024 * 1024,
+              backBufferLength: 0
+            });
+            runtime.discoverPreviewHls = hls;
+            hls.loadSource(source);
+            hls.attachMedia(video);
+            hls.on(window.Hls.Events.MANIFEST_PARSED, play);
+          } else if (video.canPlayType('application/vnd.apple.mpegurl')) {
+            video.src = source;
+            video.addEventListener('loadedmetadata', play, { once: true });
+          }
+        } else {
+          video.src = source;
+          video.addEventListener('loadedmetadata', play, { once: true });
+          video.load();
+        }
+      };
+      runtime.discoverPreviewObserver = new IntersectionObserver(entries => {
+        for (const entry of entries) {
+          if (entry.isIntersecting && entry.intersectionRatio >= 0.6) {
+            startPreview();
+            runtime.discoverPreviewObserver?.unobserve(video);
+          } else {
+            video.pause();
+          }
+        }
+      }, { threshold: [0, 0.6] });
+      runtime.discoverPreviewObserver.observe(video);
+      document.addEventListener('visibilitychange', () => {
+        if (document.hidden) video.pause();
+      }, { once: true });
+    }
+
     function renderDiscoverView() {
       const genres = ['All', ...new Set(state.seriesCatalog.map(s => s.genre).filter(Boolean))];
       if (!genres.includes(state.activeDiscoverGenre)) state.activeDiscoverGenre = 'All';
@@ -4804,22 +4877,35 @@
       const spotlightEl = document.getElementById('discover-spotlight-card');
       const topSeries = state.seriesCatalog[0];
       if (spotlightEl && topSeries) {
+        const featuredEpisode = topSeries.episodes[0] || {};
+        const featuredPoster = featuredEpisode.posterUrl || topSeries.coverUrl || '';
+        const featuredVideo = featuredEpisode.videoUrl || '';
+        spotlightEl.className = 'relative isolate min-h-[245px] overflow-hidden rounded-[26px] border border-amber-300/25 bg-[#100d18] shadow-[0_18px_55px_rgba(0,0,0,.38)]';
         spotlightEl.innerHTML = `
-          <div class="w-16 h-24 rounded-2xl bg-gradient-to-br from-[#ff2e63] to-violet-700 relative overflow-hidden shrink-0 shadow-lg">
-            ${topSeries.episodes[0].posterUrl || topSeries.coverUrl ? `<img src="${escapeHtml(topSeries.episodes[0].posterUrl || topSeries.coverUrl)}" alt="${escapeHtml(topSeries.title)} thumbnail" loading="lazy" class="absolute inset-0 w-full h-full object-cover">` : '<div class="absolute inset-0 flex items-center justify-center text-2xl">🎬</div>'}
-            <span class="absolute top-1 left-1 px-1.5 py-0.5 rounded-full bg-black/65 text-[9px] uppercase tracking-wider text-white font-black">#1 Hot</span>
-          </div>
-          <div class="min-w-0 flex-1">
-            <span class="text-[10px] font-extrabold uppercase tracking-wider text-amber-300">Trending Now • ${escapeHtml(topSeries.views)}</span>
-            <h3 class="text-sm font-black text-white truncate mt-0.5">${escapeHtml(topSeries.title)}</h3>
-            <p class="text-[11px] text-zinc-300 line-clamp-2 mt-0.5">${escapeHtml(topSeries.tagline)}</p>
-            <button onclick="selectEpisodeFromDrawer('${topSeries.id}', ${topSeries.episodes[0].num})" class="mt-2 px-3 py-1 rounded-xl bg-white text-black font-black text-[11px]">
-              ▶ Watch Ep 1 Free
-            </button>
+          <div class="absolute inset-0 bg-gradient-to-br from-violet-950 via-[#17101f] to-[#09090d]"></div>
+          ${featuredPoster ? `<img src="${escapeHtml(featuredPoster)}" alt="${escapeHtml(topSeries.title)} cinematic poster" loading="lazy" decoding="async" class="absolute inset-0 h-full w-full object-cover opacity-75">` : ''}
+          ${featuredVideo ? `<video id="discover-featured-preview" class="absolute inset-0 h-full w-full object-cover opacity-70" muted playsinline preload="none" poster="${escapeHtml(featuredPoster)}" data-preview-src="${escapeHtml(featuredVideo)}" aria-label="${escapeHtml(topSeries.title)} muted preview"></video>` : ''}
+          <div class="absolute inset-0 bg-gradient-to-t from-[#08070c] via-black/35 to-black/10"></div>
+          <div class="absolute inset-0 bg-gradient-to-r from-black/65 via-black/15 to-transparent"></div>
+          <div class="relative z-10 flex min-h-[245px] flex-col justify-end p-4">
+            <div class="mb-auto flex items-start justify-between gap-2">
+              <span class="inline-flex items-center gap-1.5 rounded-full border border-amber-200/35 bg-black/45 px-2.5 py-1 text-[9px] font-black uppercase tracking-[.2em] text-amber-200 backdrop-blur-md">✦ NEXORA PREMIERE</span>
+              ${featuredVideo ? '<span class="rounded-full border border-white/20 bg-black/45 px-2 py-1 text-[9px] font-bold tracking-wider text-white/90 backdrop-blur-md">PREVIEW</span>' : ''}
+            </div>
+            <div class="max-w-[90%]">
+              <span class="text-[9px] font-extrabold uppercase tracking-[.22em] text-amber-300">Featured • ${escapeHtml(topSeries.genre)} • ${escapeHtml(topSeries.views)} views</span>
+              <h3 class="mt-1 text-[22px] font-black leading-tight text-white drop-shadow-lg">${escapeHtml(topSeries.title)}</h3>
+              <p class="mt-1 line-clamp-2 text-[11px] leading-relaxed text-zinc-200/90">${escapeHtml(topSeries.tagline)}</p>
+              <button onclick="selectEpisodeFromDrawer('${topSeries.id}', ${featuredEpisode.num})" class="mt-3 inline-flex items-center gap-2 rounded-xl border border-amber-200/40 bg-gradient-to-r from-amber-200 to-yellow-500 px-4 py-2 text-[11px] font-black text-[#171018] shadow-lg shadow-amber-950/30 transition active:scale-95">
+                <span>▶</span> WATCH EPISODE
+              </button>
+            </div>
           </div>
         `;
+        setupDiscoverFeaturedPreview();
       } else if (spotlightEl) {
-        spotlightEl.innerHTML = '<p class="text-xs text-zinc-500 text-center py-6">No published dramas yet. Check back soon.</p>';
+        spotlightEl.className = 'rounded-3xl border border-zinc-800 bg-[#13131c] p-4';
+        spotlightEl.innerHTML = '<p class="py-8 text-center text-xs text-zinc-500">No published dramas yet. Check back soon.</p>';
       }
 
       const query = (document.getElementById('discover-search-input')?.value || '').trim().toLowerCase();
