@@ -7,7 +7,7 @@ function assert(condition, message) {
   if (!condition) throw new Error(message);
 }
 
-assert(pkg.dependencies?.["@capacitor-community/admob"], "Capacitor AdMob dependency must be installed.");
+assert(pkg.dependencies?.["@capacitor-community/admob"] === "8.2.0", "Capacitor AdMob must use the maintained v8.2.0 release.");
 assert(/export\s*\{\s*AdMob\s*\}\s*from\s*["']@capacitor-community\/admob["']/.test(entry),
   "AdMob must be explicitly included in the bundled native plugin entry.");
 assert(html.includes('import { AdMob } from "/vendor/nexora-native-plugins.js";'),
@@ -28,8 +28,9 @@ assert(html.includes("Math.min(5000, 2000 + attempt * 500)") && html.includes("a
   "Reward verification must tolerate delayed Google SSV callbacks with bounded backoff.");
 assert(html.includes("getAdMobErrorText(nativeError)") && html.includes("nativeError.code"),
   "Rewarded ad failures must surface actionable native SDK diagnostics.");
-assert(html.includes("function isNexoraAdUnitId") && html.includes("isNexoraAdUnitId(adId)"),
-  "Android rewarded ad requests must use a unit belonging to the configured NEXORA publisher.");
+assert(html.includes("function isNexoraAdUnitId") && html.includes("isNexoraAdUnitId(adId)")
+  && html.includes("function isNexoraAdAppId"),
+  "Android rewarded ad requests and the AdMob app identity must be validated against the NEXORA publisher.");
 assert(html.includes("async function prepareRewardedAdWithRetry") && html.includes("attempt < 3"),
   "Transient rewarded-ad load failures must use bounded retry handling.");
 assert(html.includes("no ad formats configured") && html.includes("enable at least one allowed ad type"),
