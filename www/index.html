@@ -1011,7 +1011,7 @@
       }
     };
 
-    const APP_CURRENT_VERSION = 'v2.6.45';
+    const APP_CURRENT_VERSION = 'v2.6.59';
     const APP_UPDATE_MANIFEST_URL = 'https://raw.githubusercontent.com/DEVcedrick-project/NEXORA-AI-DRAMA/main/update.json';
     const APP_UPDATE_CHECK_INTERVAL_MS = 30 * 60 * 1000;
     let updateCheckInFlight = null;
@@ -4118,7 +4118,7 @@
       safeCreateIcons();
       setupFeedIntersectionObserver();
       mountActiveEpisodeMedia(state.activeSeriesId);
-      state.seriesCatalog.forEach(series => loadNexoraSocial(series.id));
+      if (state.activeSeriesId) void loadNexoraSocial(state.activeSeriesId);
     }
 
     async function callNexoraSocial(action, seriesId, extra = {}) {
@@ -4203,8 +4203,12 @@
             poster.loading = 'eager';
             if (typeof poster.decode === 'function') poster.decode().catch(() => {});
           }
+          // Load social metadata only for slides near the viewport. Avoid
+          // starting one backend request for every drama during feed startup.
+          const visibleSeriesId = entry.target.getAttribute('data-series-id');
+          if (visibleSeriesId) void loadNexoraSocial(visibleSeriesId);
         });
-      }, { root: feed, threshold: 0 });
+      }, { root: feed, rootMargin: '100% 0px', threshold: 0 });
 
       feed.querySelectorAll('.snap-slide').forEach(slide => runtime.observer.observe(slide));
 
