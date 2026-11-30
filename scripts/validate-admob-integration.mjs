@@ -61,6 +61,12 @@ assert(html.includes("function isAdMobConsentConfigurationError") && html.includ
 assert(html.includes("const [walletReady, readyAdmob, session] = await Promise.all([") && html.includes("allowing the ad to run while secure reward confirmation retries") && !html.includes("if (!walletReady) throw new Error"), "Wallet sync must not block rewarded-ad loading; server-side reward verification remains authoritative.");
 assert(html.includes("runtime.adInFlight = true;") && html.includes("if (runtime.adInFlight)"), "Rewarded-ad requests must lock before network work to prevent duplicate taps.");
 assert(html.includes("String(session.userId) !== String(user.uid)") && html.includes("ssv: { userId: session.userId, customData: session.customData }"), "SSV reward sessions must remain bound to the authenticated user.");
+assert(html.includes("const previousVerifiedAds = Math.max(0, Number(state.adRewardProgress?.verifiedAdCount) || 0);") &&
+  html.includes("verifiedAdsNow > previousVerifiedAds") &&
+  !html.includes("if (walletReady && synced && currentCoins >="),
+  "A temporary initial wallet-sync failure must not suppress a later server-verified AdMob reward.");
+assert(html.includes("REWARDED_AD_CANCELLED") && html.includes("Ad closed before completion. No coins were added."),
+  "Closing a rewarded ad before earning the reward must be handled as cancellation, not as a completed reward.");
 assert(html.includes("+5 Bonus Coins") && html.includes("session.rewardAmount || 5") && html.includes("5 bonus coins were added"), "Rewarded ads must award exactly five coins in the viewer.");
 assert(fs.readFileSync("supabase/functions/nexora-admob-ssv/index.ts", "utf8").includes("const REWARD_AMOUNT = 5;"), "AdMob SSV must issue five-coin rewards.");
 assert(!html.includes("Watch an ad or top up") && !html.includes("openCheckoutModal"), "Ads-only wallet UI must not retain payment/top-up navigation.");
