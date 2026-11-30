@@ -578,7 +578,7 @@ jobs:
       # Pull-request builds may validate the APK and run upgrade tests, but only main
       # can upload the single official APK artifact or publish a public release.
       - name: Upload official APK build
-        if: steps.signing.outputs.enabled == 'true' && steps.release.outputs.available == 'true' && github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
+        if: steps.signing.outputs.enabled == 'true' && github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
         uses: actions/upload-artifact@v7
         with:
           name: NEXORA-AI-DRAMA-Official-APK
@@ -593,12 +593,3 @@ jobs:
           path: resources/play-store/icon-512.png
           if-no-files-found: error
           retention-days: 90
-
-      - name: Upload debug APK (testing only)
-        if: steps.signing.outputs.enabled != 'true'
-        uses: actions/upload-artifact@v7
-        with:
-          name: NEXORA-AI-DRAMA-debug-APK
-          path: android/app/build/outputs/apk/debug/app-debug.apk
-          if-no-files-found: error
-          retention-days: 14
