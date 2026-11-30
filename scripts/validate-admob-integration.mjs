@@ -33,8 +33,16 @@ assert(html.includes("function isNexoraAdUnitId") && html.includes("isNexoraAdUn
   "Android rewarded ad requests and the AdMob app identity must be validated against the NEXORA publisher.");
 assert(html.includes("async function prepareRewardedAdWithRetry") && html.includes("attempt < 3"),
   "Transient rewarded-ad load failures must use bounded retry handling.");
-assert(html.includes("no ad formats configured") && html.includes("enable at least one allowed ad type"),
+assert(html.includes("no ad formats configured") && html.includes("AdMob ad-unit setup error")
+  && html.includes("enable at least one allowed ad type"),
   "Publisher-side rewarded unit configuration errors must show an actionable diagnosis.");
+assert(html.includes("function isAdMobConsentConfigurationError")
+  && html.includes("no form(s) configured") && html.includes("Privacy & Messaging")
+  && html.includes("Consent Setup Needed"),
+  "Missing UMP consent messages must be diagnosed separately with the correct AdMob dashboard instructions.");
+assert(html.includes("if (isAdMobConsentConfigurationError(error))")
+  && html.includes("automatic retries are disabled for this dashboard error"),
+  "Deterministic missing-consent-form errors must not waste time in automatic SDK retries.");
 assert(html.includes("state.admob.lastConsentStatus") && html.includes("await admob.requestConsentInfo()"),
   "UMP consent state must be refreshed and retained for diagnostics.");
 assert(html.includes("setStartupProgress") && html.includes("Promise.allSettled(startupTasks)")
