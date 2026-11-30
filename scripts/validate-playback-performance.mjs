@@ -20,7 +20,7 @@ assert(html.includes("maxBufferLength: 3") && html.includes("maxBufferSize: 5 * 
 assert(html.includes("runtime.preloaderHls?.stopLoad()"),
   "The hidden HLS preloader must stop fetching after its first warm fragment.");
 assert(html.includes("const shouldShowFeedAd = runtime.feedSwipeCount > 0 && runtime.feedSwipeCount % 2 === 0")
-  && html.includes("Show a ready interstitial only at the settled-slide boundary, before the next video starts.")
+  && html.includes("Show a ready interstitial only at the settled-slide boundary, before") && html.includes("the next video starts.")
   && html.includes("setTimeout(activateSettledSlide, 220)")
   && html.includes("showInterstitialIfReady('feed-swipe')")
   && html.includes("const outgoingVideo = previousId ? document.getElementById"),
