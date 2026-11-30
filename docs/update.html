@@ -45,14 +45,20 @@
         notes.textContent='Performance improvements and fixes.';
         const fallback=document.getElementById('browserFallback');
         fallback.href=data.downloadUrl;
-        fallback.style.display='inline-block';
-        button.href='intent://update#Intent;scheme=nexora;package=com.devcedrick.nexoraaidrama;end';
+        fallback.style.display='none';
+        button.href='nexora://update';
         button.setAttribute('aria-disabled','false');
         status.textContent='Official release verified. Tap UPDATE NOW to open NEXORA’s in-app updater.';
         button.addEventListener('click',function(event){
           event.preventDefault();
-          status.textContent='Opening NEXORA… its native updater will show real download progress and install over your current app.';
-          window.location.href=button.href;
+          status.textContent='Trying to open NEXORA…';
+          window.location.href='nexora://update';
+          window.setTimeout(function(){
+            if(document.visibilityState==='visible'){
+              status.textContent='NEXORA did not open. Your installed version may need the compatibility update first. Download and install the APK over your existing app — do not uninstall.';
+              fallback.style.display='inline-block';
+            }
+          },2200);
         });
       }catch(error){
         version.textContent='Unavailable';notes.textContent='Please try again in a moment.';
