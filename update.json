@@ -1,7 +1,7 @@
 {
-  "version": "2.6.73",
-  "title": "NEXORA AI DRAMA v2.6.73",
-  "notes": "Fixes episode Copy Link with native Android clipboard and makes Save to My List persist reliably for guest and signed-in viewers.",
-  "sha256": "fdaca4de7b0383cc445702f4c42927b0408bfffb08e98808ef2d9d4ec3c3ba89",
-  "downloadUrl": "https://github.com/DEVcedrick-project/NEXORA-AI-DRAMA/releases/download/v2.6.73/NEXORA-AI-DRAMA-release.apk"
+  "version": "2.6.74",
+  "title": "NEXORA AI DRAMA v2.6.74",
+  "notes": "Improves AdMob rewarded ads and account-based coin rewards, adds server-verified five-coin credits with a daily limit, and shows interstitials only at safe feed transitions.",
+  "sha256": "f35e969aff01cb6aa392fc6678e0751b13a0f386ce66df5ddf1eba7c3a149510",
+  "downloadUrl": "https://github.com/DEVcedrick-project/NEXORA-AI-DRAMA/releases/download/v2.6.74/NEXORA-AI-DRAMA-release.apk"
 }
