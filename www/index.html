@@ -454,8 +454,8 @@
                 <span class="text-xs font-bold text-amber-400/80">Coins</span>
               </div>
             </div>
-            <button onclick="jumpToStoreSection('coins')" class="px-3.5 py-2 rounded-xl bg-gradient-to-r from-amber-500 to-yellow-400 text-black font-black text-xs shadow-lg shadow-amber-500/20 active:scale-95 transition">
-              + Top Up
+            <button onclick="jumpToStoreSection('coins')" class="px-3.5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-black text-xs shadow-lg active:scale-95 transition">
+              ▶ Earn Coins
             </button>
           </div>
 
@@ -473,50 +473,7 @@
           </div>
         </div>
 
-        <div id="store-coins-section" class="space-y-2.5">
-          <div class="flex items-center justify-between">
-            <h3 class="text-xs font-black uppercase tracking-wider text-white">🪙 Coin Top-Up Store</h3>
-            <span class="text-[10px] text-zinc-400">GCash • Maya • QR Ph</span>
-          </div>
-
-          <div id="starter-bundle-card" class="p-3.5 rounded-2xl bg-gradient-to-r from-[#ff2e63]/20 via-violet-900/25 to-[#13131c] border border-[#ff2e63]/45 flex items-center justify-between gap-3">
-            <div>
-              <div class="flex items-center gap-1.5">
-                <span class="px-2 py-0.5 rounded bg-[#ff2e63] text-white text-[9px] font-black">50% OFF • 1x ONLY</span>
-                <span class="text-xs font-black text-white">Starter Bundle</span>
-              </div>
-              <p class="text-[11px] text-amber-300 font-bold mt-1">100 Coins + 60 Bonus Coins (160 Total)</p>
-            </div>
-            <button onclick="openCheckoutModal('starter', 'First-Time Starter Bundle (160 Coins)', 49, 160, 0)" class="px-3.5 py-2 rounded-xl bg-[#ff2e63] hover:bg-[#ff4777] text-white font-black text-xs shadow-lg shrink-0 transition">
-              ₱49
-            </button>
-          </div>
-
-          <div class="grid grid-cols-3 gap-2">
-            <button onclick="openCheckoutModal('pack1', '300 + 30 Bonus Coins', 149, 330, 0)" class="p-3 rounded-2xl bg-[#13131c] hover:bg-[#191924] border border-zinc-800 text-center space-y-1 transition">
-              <span class="text-base block">🪙</span>
-              <span class="text-xs font-black text-white block">300</span>
-              <span class="text-[9px] font-bold text-amber-400 block">+30 Bonus</span>
-              <span class="mt-1.5 block py-1 rounded-lg bg-zinc-800 text-[11px] font-extrabold text-zinc-200">₱149</span>
-            </button>
-
-            <button onclick="openCheckoutModal('pack2', '650 + 100 Bonus Coins', 299, 750, 0)" class="p-3 rounded-2xl bg-[#13131c] hover:bg-[#191924] border border-violet-500/40 text-center space-y-1 transition">
-              <span class="text-base block">💰</span>
-              <span class="text-xs font-black text-white block">650</span>
-              <span class="text-[9px] font-bold text-amber-400 block">+100 Bonus</span>
-              <span class="mt-1.5 block py-1 rounded-lg bg-violet-600 text-[11px] font-extrabold text-white">₱299</span>
-            </button>
-
-            <button onclick="openCheckoutModal('pack3', '1,600 + 350 Bonus Coins', 699, 1950, 0)" class="p-3 rounded-2xl bg-[#13131c] hover:bg-[#191924] border border-zinc-800 text-center space-y-1 transition">
-              <span class="text-base block">💎</span>
-              <span class="text-xs font-black text-white block">1,600</span>
-              <span class="text-[9px] font-bold text-amber-400 block">+350 Bonus</span>
-              <span class="mt-1.5 block py-1 rounded-lg bg-zinc-800 text-[11px] font-extrabold text-zinc-200">₱699</span>
-            </button>
-          </div>
-        </div>
-
-        <div class="p-4 rounded-3xl bg-[#13131c] border border-zinc-800 space-y-3.5">
+        <div id="store-coins-section" class="p-4 rounded-3xl bg-[#13131c] border border-zinc-800 space-y-3.5">
           <div class="flex items-center justify-between">
             <h3 class="text-xs font-black uppercase tracking-wider text-emerald-400">🎁 Earn Free Bonus Coins</h3>
             <span id="checkin-streak-badge" class="text-[10px] font-mono text-zinc-400">Day 1 Streak</span>
@@ -659,48 +616,7 @@
       </div>
     </div>
 
-    <!-- SHEET 4: CHECKOUT SHEET -->
-    <div id="checkout-sheet" class="translate-y-full transition-transform duration-300 absolute bottom-0 inset-x-0 z-50 bg-[#12121a] border-t border-zinc-800 rounded-t-3xl p-5 space-y-4">
-      <div class="w-10 h-1 bg-zinc-700 rounded-full mx-auto"></div>
-      <div class="flex items-start justify-between">
-        <div>
-          <span class="text-[10px] font-extrabold uppercase tracking-wider text-emerald-400">Instant Digital Checkout</span>
-          <h3 id="checkout-item-title" class="text-base font-black text-white mt-0.5">Coin Top-Up</h3>
-        </div>
-        <button onclick="closeAllSheets()" class="p-1.5 rounded-full bg-zinc-800 text-zinc-300">
-          <i data-lucide="x" class="w-4 h-4"></i>
-        </button>
-      </div>
-
-      <div class="p-3.5 rounded-2xl bg-black/60 border border-zinc-800 flex items-center justify-between">
-        <span class="text-xs text-zinc-400">Total Amount Due</span>
-        <span id="checkout-item-price" class="text-xl font-black font-mono text-amber-300">₱99</span>
-      </div>
-
-      <div class="space-y-2">
-        <p class="text-[11px] font-bold text-zinc-300">Select Payment Method</p>
-        <div class="grid grid-cols-2 gap-2">
-          <button type="button" onclick="selectCheckoutMethod('GCash')" id="pay-method-GCash" class="pay-method-btn p-2.5 rounded-xl bg-sky-500/20 border border-sky-400 text-left text-xs font-extrabold text-sky-300">
-            💙 GCash E-Wallet
-          </button>
-          <button type="button" onclick="selectCheckoutMethod('Maya')" id="pay-method-Maya" class="pay-method-btn p-2.5 rounded-xl bg-black/60 border border-zinc-800 text-left text-xs font-bold text-zinc-300">
-            💚 Maya Wallet
-          </button>
-          <button type="button" onclick="selectCheckoutMethod('QR Ph')" id="pay-method-QR Ph" class="pay-method-btn p-2.5 rounded-xl bg-black/60 border border-zinc-800 text-left text-xs font-bold text-zinc-300">
-            🇵🇭 QR Ph InstaPay
-          </button>
-          <button type="button" onclick="selectCheckoutMethod('Google Play')" id="pay-method-Google Play" class="pay-method-btn p-2.5 rounded-xl bg-black/60 border border-zinc-800 text-left text-xs font-bold text-zinc-300">
-            ▶️ Google Play Billing
-          </button>
-        </div>
-      </div>
-
-      <button onclick="confirmCheckoutPurchase()" class="w-full py-3 rounded-2xl bg-gradient-to-r from-emerald-500 to-teal-500 text-black font-black text-xs shadow-lg shadow-emerald-500/20 active:scale-[0.99] transition">
-        Pay &amp; Activate Immediately
-      </button>
-    </div>
-
-    <!-- SHEET 6: AUTH MODAL -->
+checkout sheet    <!-- SHEET 6: AUTH MODAL -->
     <div id="auth-sheet" class="translate-y-full transition-transform duration-300 absolute bottom-0 inset-x-0 z-50 bg-[#12121a] border-t border-zinc-800 rounded-t-3xl p-5 max-h-[90%] overflow-y-auto no-scrollbar space-y-4">
       <div class="w-10 h-1 bg-zinc-700 rounded-full mx-auto"></div>
 
