@@ -3083,19 +3083,6 @@ import { initializeApp, getApps, deleteApp } from "/vendor/firebase.js";
       }
     }
 
-    function scheduleAdMobInitializationRetry() {
-      if (runtime.admobInitRetryTimer) return;
-      const delays = [1500, 3000, 6000, 12000, 30000];
-      const index = Math.min(runtime.admobRetryAttempt, delays.length - 1);
-      runtime.admobRetryAttempt += 1;
-      runtime.admobInitRetryTimer = window.setTimeout(() => {
-        runtime.admobInitRetryTimer = null;
-        if (!document.hidden && navigator.onLine !== false) {
-          void initCapacitorAdMobBridge();
-        }
-      }, delays[index]);
-    }
-
     async function initCapacitorAdMobBridge() {
       try {
         const saved = window.localStorage.getItem(ADMOB_CONFIG_STORAGE_KEY);
