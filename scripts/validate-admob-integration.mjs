@@ -28,7 +28,20 @@ assert(html.includes("Math.min(5000, 2000 + attempt * 500)") && html.includes("a
   "Reward verification must tolerate delayed Google SSV callbacks with bounded backoff.");
 assert(html.includes("nativeError?.message") && html.includes("nativeError.code"),
   "Rewarded ad failures must surface actionable native SDK diagnostics.");
+assert(html.includes("function isNexoraAdUnitId") && html.includes("isNexoraAdUnitId(adId)"),
+  "Android rewarded ad requests must use a unit belonging to the configured NEXORA publisher.");
+assert(html.includes("async function prepareRewardedAdWithRetry") && html.includes("attempt < 3"),
+  "Transient rewarded-ad load failures must use bounded retry handling.");
+assert(html.includes("no ad formats configured") && html.includes("enable at least one allowed ad type"),
+  "Publisher-side rewarded unit configuration errors must show an actionable diagnosis.");
+assert(html.includes("state.admob.lastConsentStatus") && html.includes("await admob.requestConsentInfo()"),
+  "UMP consent state must be refreshed and retained for diagnostics.");
+assert(html.includes("setStartupProgress") && html.includes("Promise.allSettled(startupTasks)")
+  && html.includes("minimumVisibleMs = 1800") && html.includes("12000"),
+  "Startup overlay must show real task progress, wait for readiness, and enforce a bounded maximum wait.");
+assert(html.includes("Getting your dramas ready") && !html.includes('alt="NEXORA logo" class="relative w-full h-full rounded-full object-contain"'),
+  "Startup overlay must be a progress-first loading screen, not a large logo intro.");
 assert(html.includes("prepareInterstitial") && html.includes("showInterstitial"),
   "Interstitial ad prepare/show flow must remain connected.");
 
-console.log("PASS: AdMob dependency, explicit Capacitor plugin registration, consent gate, and production ad placements.");
+console.log("PASS: AdMob plugin registration, UMP consent, production publisher identity, rewarded retry/diagnostics, and progress-first startup.");
