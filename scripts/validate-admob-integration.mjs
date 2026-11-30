@@ -31,4 +31,13 @@ assert(html.includes("nativeError?.message") && html.includes("nativeError.code"
 assert(html.includes("prepareInterstitial") && html.includes("showInterstitial"),
   "Interstitial ad prepare/show flow must remain connected.");
 
+assert(html.includes("function scheduleAdMobInitializationRetry()") && html.includes("admobInitRetryAttempt"),
+  "AdMob startup must retry initialization failures without requiring a network or foreground event.");
+assert(html.includes("scheduleAdMobInitializationRetry();") && html.includes("void initCapacitorAdMobBridge();"),
+  "AdMob startup retry must re-enter the full consent and initialization flow.");
+assert(html.includes("splashBarLoad 2.8s") && html.includes("dismissSplashScreen(), 2800"),
+  "Splash must display its loading progress for the preserved 2.8-second minimum.");
+assert(!html.includes("splashLogoEntrance"),
+  "Splash should show the static brand mark with a loading-progress animation, not a logo entrance animation.");
+
 console.log("PASS: AdMob dependency, explicit Capacitor plugin registration, consent gate, and production ad placements.");
