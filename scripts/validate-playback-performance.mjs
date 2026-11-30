@@ -22,7 +22,7 @@ assert(!html.includes("showInterstitialIfReady('feed-swipe'"),
   "Interstitial ads must not interrupt feed swipes.");
 assert(html.includes("function scheduleInterstitialRetry") && html.includes("scheduleInterstitialRetry();"),
   "Interstitial preparation must retry after load failures and resume on connectivity/foreground changes.");
-assert(html.includes("dismissSplashScreen(), 2500") && html.includes("splashBarLoad 2.5s"), "The animated 2.5-second splash display must be preserved.");
+assert(html.includes("minimumVisibleMs = 2500") && html.includes("setStartupProgress") && html.includes("Getting your dramas ready") && html.includes("splashLogoBrief"), "The brief logo handoff and animated progress splash must run for about 2.5 seconds.");
 assert(html.includes("NEXORA PREMIERE") && html.includes("discover-featured-preview"),
   "Discover must render a premium featured drama banner with an actual published episode preview.");
 assert(html.includes("new IntersectionObserver") && html.includes("connection?.saveData")
