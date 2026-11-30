@@ -4,11 +4,20 @@ const entry = fs.readFileSync("scripts/native-plugins-entry.js", "utf8");
 const html = fs.readFileSync("www/index.html", "utf8");
 const pkg = JSON.parse(fs.readFileSync("package.json", "utf8"));
 const capacitor = JSON.parse(fs.readFileSync("capacitor.config.json", "utf8"));
+const workflow = fs.readFileSync(".github/workflows/android-apk.yml", "utf8");
 function assert(condition, message) {
   if (!condition) throw new Error(message);
 }
 
 assert(pkg.dependencies?.["@capacitor-community/admob"] === "8.2.0", "Pin the AdMob Capacitor 8 plugin release with Android initialization fixes.");
+assert(workflow.includes('name: Configure AdMob application ID') &&
+  workflow.includes('com.google.android.gms.ads.APPLICATION_ID') &&
+  workflow.includes('ADMOB_APP_ID') &&
+  workflow.includes('ca-app-pub-4497851143738030~6143841058') &&
+  workflow.includes('grep -F "$NEXORA_ADMOB_APP_ID" /tmp/nexora-manifest-tree.txt'),
+  "Android CI must inject the NEXORA publisher App ID into the native manifest and verify it in the compiled APK.");
+assert(workflow.includes('ca-app-pub-' + '" + publisher_id + "~[0-9]{10}') === false,
+  "App ID validation must not be replaced with an ad-unit ID format.");
 assert(/export\s*\{\s*AdMob\s*\}\s*from\s*["']@capacitor-community\/admob["']/.test(entry),
   "AdMob must be explicitly included in the bundled native plugin entry.");
 assert(html.includes('import { AdMob } from "/vendor/nexora-native-plugins.js";'),
