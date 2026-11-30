@@ -277,7 +277,7 @@
           </button>
         </div>
 
-        <video id="next-ep-preloader-video" class="hidden" playsinline muted preload="auto" crossorigin="anonymous"></video>
+        <video id="next-ep-preloader-video" class="hidden" playsinline muted preload="metadata" crossorigin="anonymous"></video>
 
         <div id="foryou-feed-container" class="snap-feed w-full h-full overflow-y-scroll no-scrollbar"></div>
       </section>
@@ -1011,7 +1011,7 @@
       }
     };
 
-    const APP_CURRENT_VERSION = 'v2.6.61';
+    const APP_CURRENT_VERSION = 'v2.6.62';
     const APP_UPDATE_MANIFEST_URL = 'https://raw.githubusercontent.com/DEVcedrick-project/NEXORA-AI-DRAMA/main/update.json';
     const APP_UPDATE_CHECK_INTERVAL_MS = 30 * 60 * 1000;
     let updateCheckInFlight = null;
@@ -3776,7 +3776,7 @@
 
         recordContinueWatchingProgress(series.id, ep.num, pct);
 
-        if (pct >= 45) {
+        if (pct >= 70) {
           preloadNextEpisodeMedia(series, ep.num);
         }
       };
@@ -3818,8 +3818,13 @@
         if (window.Hls && window.Hls.isSupported()) {
           const hls = new window.Hls({
             enableWorker: true,
-            lowLatencyMode: true,
-            maxBufferLength: 15
+            lowLatencyMode: false,
+            capLevelToPlayerSize: true,
+            startLevel: -1,
+            maxBufferLength: 8,
+            maxMaxBufferLength: 12,
+            maxBufferSize: 24 * 1024 * 1024,
+            backBufferLength: 8
           });
           runtime.hlsInstances[series.id] = hls;
           hls.loadSource(streamUrl);
@@ -3857,6 +3862,13 @@
     function preloadNextEpisodeMedia(series, currentEpNum) {
       const nextEp = series.episodes.find(e => e.num === currentEpNum + 1);
       if (!nextEp || !nextEp.videoUrl || !isEpisodeUnlocked(series, nextEp)) return;
+      if (document.hidden || navigator.onLine === false) return;
+
+      // Respect Android Data Saver and constrained mobile networks. Preloading
+      // is an enhancement only; the next episode must always load on demand.
+      const connection = navigator.connection || navigator.mozConnection || navigator.webkitConnection;
+      const effectiveType = String(connection?.effectiveType || '').toLowerCase();
+      if (connection?.saveData || effectiveType === 'slow-2g' || effectiveType === '2g') return;
 
       const targetKey = `${series.id}_ep${nextEp.num}_${nextEp.videoUrl}`;
       if (runtime.preloadedTargetKey === targetKey) return;
@@ -3867,20 +3879,31 @@
 
       destroyPreloaderHls();
       const nextUrl = nextEp.videoUrl.trim();
+      preloaderVid.preload = 'metadata';
 
       const markPreloadedReady = () => {
         runtime.isPreloadedReady = true;
+        // One buffered HLS fragment is enough for a warm start. Stop fetching
+        // immediately so the hidden preloader cannot compete with active playback.
+        try { runtime.preloaderHls?.stopLoad(); } catch (_e) {}
         document.getElementById('preload-status-pill')?.classList.remove('hidden');
       };
 
       if (isHlsStreamUrl(nextUrl) && window.Hls && window.Hls.isSupported()) {
-        const pHls = new window.Hls({ maxBufferLength: 12, backBufferLength: 0 });
+        const pHls = new window.Hls({
+          enableWorker: true,
+          lowLatencyMode: false,
+          maxBufferLength: 3,
+          maxMaxBufferLength: 5,
+          maxBufferSize: 5 * 1024 * 1024,
+          backBufferLength: 0
+        });
         runtime.preloaderHls = pHls;
         pHls.loadSource(nextUrl);
         pHls.attachMedia(preloaderVid);
         pHls.on(window.Hls.Events.FRAG_LOADED, markPreloadedReady);
       } else {
-        preloaderVid.onloadeddata = markPreloadedReady;
+        preloaderVid.onloadedmetadata = markPreloadedReady;
         preloaderVid.src = nextUrl;
         try { preloaderVid.load(); } catch (_e) {}
       }
@@ -4237,20 +4260,11 @@
         const previousId = runtime.lastSettledFeedSeriesId || state.activeSeriesId;
         state.activeSeriesId = newId; runtime.lastSettledFeedSeriesId = newId;
         if (previousId && previousId !== newId) runtime.feedSwipeCount = (runtime.feedSwipeCount || 0) + 1;
-        // VIP viewers never receive interstitials. For everyone else, keep the
-        // two-swipe threshold pending until an ad is actually ready to display.
+        // Ads are prepared in the background but never shown during feed
+        // navigation. A viewer's swipe and active episode must remain uninterrupted.
         if (isVipEntitled()) runtime.feedSwipeCount = 0;
-        const swipeAdDue = !isVipEntitled() && runtime.feedSwipeCount >= 2;
-        const canShowSwipeAd = swipeAdDue && runtime.interstitialReady
-          && !runtime.interstitialInFlight && !runtime.adInFlight;
-        if (canShowSwipeAd) {
-          // Consume the threshold only when the ad can really be presented.
-          // If AdMob has no fill yet, the due ad remains queued for a later swipe.
-          runtime.feedSwipeCount = 0;
-          runtime.isPaused = true;
-          const adTask = showInterstitialIfReady('feed-swipe', { pausePlayback: true });
-          mountActiveEpisodeMedia(newId); void adTask;
-        } else { runtime.isPaused = false; mountActiveEpisodeMedia(newId); }
+        runtime.isPaused = false;
+        mountActiveEpisodeMedia(newId);
       };
 
       feed.onscroll = () => {
