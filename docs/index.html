@@ -97,14 +97,71 @@ h1{animation:copyReveal 1s .22s both}
 <p id="subtitle">Discover short dramas, unforgettable moments, and new episodes in NEXORA AI DRAMA.</p>
 <div class="meta"><strong id="episode">Discover NEXORA AI DRAMA</strong><span id="creator" class="small">Stream stories on Android</span></div>
 <div class="actions">
+<a id="open" class="secondary" href="https://play.google.com/store/apps/details?id=com.devcedrick.nexoraaidrama">Open in NEXORA AI DRAMA</a>
 <a id="install" class="primary" href="https://github.com/DEVcedrick-project/NEXORA-AI-DRAMA/releases/download/v2.6.72/NEXORA-AI-DRAMA-release.apk">Get Android app · Download APK</a>
-
 </div>
 <span class="version">ANDROID APK · VERSION 2.6.72</span>
 <p class="foot">The APK download starts when you tap Get Android app. Android may ask you to confirm installation after the download completes.</p>
 </main>
 <script>
-(()=>{const q=new URLSearchParams(location.search);const title=q.get('title');const ep=q.get('episodeTitle')||('Episode '+(q.get('episode')||'1'));const creator=q.get('creator')||'NEXORA AI DRAMA';const app=q.get('appLink');const intent=q.get('androidIntentLink');const shared=!!(title||q.get('episode')||q.get('episodeTitle'));if(shared){document.title=(title||ep)+' — NEXORA AI DRAMA';document.getElementById('hero-title').textContent=title||'A drama episode was shared with you';document.getElementById('subtitle').textContent='Open this episode in NEXORA AI DRAMA and continue watching.';document.getElementById('episode').textContent=ep;document.getElementById('creator').textContent='By '+creator;}const open=document.getElementById('open');open.href=intent||app||'https://play.google.com/store/apps/details?id=com.devcedrick.nexoraaidrama';if(intent||app){open.textContent='Open in NEXORA AI DRAMA';}document.getElementById('install').href='https://github.com/DEVcedrick-project/NEXORA-AI-DRAMA/releases/download/v2.6.72/NEXORA-AI-DRAMA-release.apk';})();
-const cinematic=document.querySelector('.cinematic-video video');if(cinematic){cinematic.addEventListener('error',()=>{cinematic.style.display='none';});cinematic.addEventListener('playing',()=>{const fallback=cinematic.parentElement.querySelector('.cinema-fallback');if(fallback)fallback.style.display='none';},{once:true});const attempt=cinematic.play();if(attempt&&attempt.catch)attempt.catch(()=>{});}</script>
+(()=> {
+  const q = new URLSearchParams(location.search);
+  const title = q.get('title') || '';
+  const episode = q.get('episode') || '1';
+  const episodeTitle = q.get('episodeTitle') || ('Episode ' + episode);
+  const creator = q.get('creator') || 'NEXORA AI DRAMA';
+  const dramaId = q.get('dramaId') || q.get('drama_id') || '';
+  const episodeId = q.get('episodeId') || q.get('episode_id') || '';
+  const appLink = q.get('appLink') || '';
+  const intentLink = q.get('androidIntentLink') || '';
+  const shared = Boolean(title || q.has('episode') || q.has('episodeTitle') || dramaId || episodeId);
+
+  if (shared) {
+    document.title = (title || 'Shared episode') + ' — NEXORA AI DRAMA';
+    document.getElementById('hero-title').textContent = title || 'A drama episode was shared with you';
+    document.getElementById('subtitle').textContent = 'Your shared destination: ' + episodeTitle + '. Install or open NEXORA AI DRAMA to watch.';
+    document.getElementById('episode').textContent = episodeTitle;
+    document.getElementById('creator').textContent = 'By ' + creator;
+  }
+
+  // Keep the exact incoming share URL intact so the app hand-off retains drama/episode IDs.
+  const fallbackAppUrl = 'https://play.google.com/store/apps/details?id=com.devcedrick.nexoraaidrama';
+  const openUrl = intentLink || appLink || fallbackAppUrl;
+  const openButton = document.getElementById('open');
+  if (openButton) {
+    openButton.href = openUrl;
+    openButton.textContent = (intentLink || appLink) ? 'Open shared episode in NEXORA' : 'Open NEXORA AI DRAMA';
+  }
+
+  const installButton = document.getElementById('install');
+  if (installButton) {
+    installButton.href = 'https://github.com/DEVcedrick-project/NEXORA-AI-DRAMA/releases/download/v2.6.72/NEXORA-AI-DRAMA-release.apk';
+    installButton.addEventListener('click', () => {
+      // The website cannot transfer browser storage into a sideloaded app.
+      // The open button remains available for the deep-link handoff after installation.
+      installButton.textContent = 'APK download starting…';
+    }, { once: true });
+  }
+
+  // Preserve useful share metadata for link previews and browser history.
+  if (shared) {
+    const canonical = new URL(location.href);
+    canonical.searchParams.set('episode', episode);
+    if (dramaId) canonical.searchParams.set('dramaId', dramaId);
+    if (episodeId) canonical.searchParams.set('episodeId', episodeId);
+    history.replaceState(null, '', canonical.toString());
+  }
+})();
+const cinematic=document.querySelector('.cinematic-video video');
+if(cinematic){
+  cinematic.addEventListener('error',()=>{cinematic.style.display='none';});
+  cinematic.addEventListener('playing',()=>{
+    const fallback=cinematic.parentElement.querySelector('.cinema-fallback');
+    if(fallback)fallback.style.display='none';
+  },{once:true});
+  const attempt=cinematic.play();
+  if(attempt&&attempt.catch)attempt.catch(()=>{});
+}
+</script>
 </body>
 </html>
