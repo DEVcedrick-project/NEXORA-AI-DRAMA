@@ -1,11 +1,12 @@
 import fs from "node:fs";
 
 const html = fs.readFileSync("www/index.html", "utf8");
+const pkg = JSON.parse(fs.readFileSync("package.json", "utf8"));
 function assert(condition, message) {
   if (!condition) throw new Error(message);
 }
 
-assert(html.includes("const APP_CURRENT_VERSION = 'v2.6.63';"), "Viewer version must match package version 2.6.63.");
+assert(html.includes("const APP_CURRENT_VERSION = 'v" + pkg.version + "';"), "Viewer version must match package.json.");
 assert(html.includes('id="next-ep-preloader-video" class="hidden" playsinline muted preload="metadata"'),
   "Hidden next-episode video must use metadata-only preload by default.");
 assert(html.includes("if (pct >= 70)"), "Next-episode preloading must wait until most of the current episode has played.");
@@ -22,7 +23,9 @@ assert(!html.includes("showInterstitialIfReady('feed-swipe'"),
   "Interstitial ads must not interrupt feed swipes.");
 assert(html.includes("function scheduleInterstitialRetry") && html.includes("scheduleInterstitialRetry();"),
   "Interstitial preparation must retry after load failures and resume on connectivity/foreground changes.");
-assert(html.includes("}, 2500);"), "The existing 2.5-second splash display must be preserved.");
+assert(html.includes("minimumVisibleMs = 1800") && html.includes("Promise.allSettled(startupTasks)") && html.includes("12000")
+  && html.includes("setStartupProgress") && html.includes("Getting your dramas ready"),
+  "Startup must retain a visible progress-first loading screen until core startup settles, with a bounded maximum wait.");
 assert(html.includes("NEXORA PREMIERE") && html.includes("discover-featured-preview"),
   "Discover must render a premium featured drama banner with an actual published episode preview.");
 assert(html.includes("new IntersectionObserver") && html.includes("connection?.saveData")
@@ -31,4 +34,4 @@ assert(html.includes("new IntersectionObserver") && html.includes("connection?.s
 assert(html.includes("function stopDiscoverFeaturedPreview") && html.includes("runtime.discoverPreviewHls.destroy()"),
   "Featured preview media and HLS resources must be cleaned up.");
 
-console.log("PASS: bounded HLS memory, connection-aware metadata preloading, non-interruptive feed ads, and splash timing.");
+console.log("PASS: bounded HLS memory, connection-aware metadata preloading, non-interruptive feed ads, and progress-first startup readiness.");
