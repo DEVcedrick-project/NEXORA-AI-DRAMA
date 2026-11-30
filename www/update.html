@@ -35,18 +35,46 @@
     (async function(){
       const manifestUrl='https://raw.githubusercontent.com/DEVcedrick-project/NEXORA-AI-DRAMA/main/update.json';
       const version=document.getElementById('version'),notes=document.getElementById('notes'),button=document.getElementById('updateNow'),status=document.getElementById('status');
+      let release=null;
       try{
         const response=await fetch(manifestUrl+'?t='+Date.now(),{cache:'no-store'});
         if(!response.ok)throw new Error('Release information is unavailable ('+response.status+').');
-        const data=await response.json();
-        if(!/^v?\d+\.\d+\.\d+$/.test(String(data.version||''))||!/^https:\/\//i.test(String(data.downloadUrl||''))||!/^[a-f0-9]{64}$/i.test(String(data.sha256||'')))throw new Error('The release information is incomplete or invalid.');
-        version.textContent=String(data.version).startsWith('v')?data.version:'v'+data.version;
-        notes.textContent='Performance improvements and fixes.';
-        button.href=data.downloadUrl;
+        release=await response.json();
+        if(!/^v?\d+\.\d+\.\d+$/.test(String(release.version||''))||!/^https:\/\//i.test(String(release.downloadUrl||''))||!/^[a-f0-9]{64}$/i.test(String(release.sha256||'')))throw new Error('The release information is incomplete or invalid.');
+        version.textContent=String(release.version).startsWith('v')?release.version:'v'+release.version;
+        notes.textContent=String(release.notes||'Performance improvements and fixes.').slice(0,1000);
+        button.href=release.downloadUrl;
         button.setAttribute('aria-disabled','false');
-        button.setAttribute('download','NEXORA-AI-DRAMA.apk');
-        status.textContent='Official release verified. Tap UPDATE NOW to download.';
-        button.addEventListener('click',function(){status.textContent='Opening the official APK download…';});
+        status.textContent='Official release verified. Tap UPDATE NOW to install over your existing app.';
+        button.addEventListener('click',function(event){
+          if(!release)return;
+          event.preventDefault();
+          button.setAttribute('aria-disabled','true');
+          status.textContent='Returning to NEXORA to download and verify the update…';
+          let fallbackStarted=false;
+          const fallback=window.setTimeout(function(){
+            if(fallbackStarted)return;
+            fallbackStarted=true;
+            status.textContent='Opening the official APK download. When it finishes, open it and choose Update — do not uninstall NEXORA.';
+            window.location.href=release.downloadUrl;
+          },1800);
+          try{
+            // In the installed Capacitor WebView, this returns to the bundled app.
+            // The app then runs its native checksum-verified OTA installer.
+            window.location.href='https://localhost/?nexoraUpdate=1';
+            window.setTimeout(function(){
+              if(document.visibilityState==='visible'&&!document.hidden){
+                window.clearTimeout(fallback);
+                fallbackStarted=true;
+                button.setAttribute('aria-disabled','false');
+                status.textContent='NEXORA did not resume. Tap UPDATE NOW again to download the APK directly.';
+              }
+            },900);
+          }catch(_error){
+            window.clearTimeout(fallback);
+            window.location.href=release.downloadUrl;
+          }
+        });
       }catch(error){
         version.textContent='Unavailable';notes.textContent='Please try again in a moment.';
         status.textContent=error&&error.message?error.message:'Could not check for updates.';
