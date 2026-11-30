@@ -4073,11 +4073,11 @@
                 <span id="save-label-${series.id}" class="text-[10px] font-bold text-white drop-shadow">${isSaved ? 'Saved' : 'Save'}</span>
               </button>
 
-              <button onclick="shareSeriesLink('${series.id}')" class="flex flex-col items-center gap-0.5">
+              <button onclick="copySeriesLink('${series.id}')" class="flex flex-col items-center gap-0.5" aria-label="Copy episode link">
                 <div class="w-10 h-10 rounded-full bg-black/50 backdrop-blur-md flex items-center justify-center text-white">
-                  <i data-lucide="share-2" class="w-5 h-5"></i>
+                  <i data-lucide="copy" class="w-5 h-5"></i>
                 </div>
-                <span class="text-[10px] font-bold text-white drop-shadow">Share</span>
+                <span class="text-[10px] font-bold text-white drop-shadow">Copy Link</span>
               </button>
             </div>
 
@@ -4438,18 +4438,12 @@
       if (launch?.url) await handleNexoraEpisodeDeepLink(launch.url);
     }
 
-    async function shareSeriesLink(seriesId) {
+    function buildEpisodeSharePayload(seriesId) {
       const series = getSeriesById(seriesId);
-      if (!series || !Array.isArray(series.episodes)) {
-        showToast('Episode is not available to share.');
-        return;
-      }
+      if (!series || !Array.isArray(series.episodes)) return null;
       const epNum = Number(state.activeEpisodeBySeries[seriesId] || 1);
       const episode = series.episodes.find(item => Number(item.num) === epNum);
-      if (!episode) {
-        showToast('This episode is not available to share.');
-        return;
-      }
+      if (!episode) return null;
 
       const shareUrl = new URL(NEXORA_EPISODE_SHARE_BASE_URL);
       shareUrl.searchParams.set('drama', series.id);
@@ -4457,8 +4451,6 @@
       shareUrl.searchParams.set('title', series.title || 'NEXORA AI DRAMA');
       shareUrl.searchParams.set('episodeTitle', episode.title || `Episode ${epNum}`);
       shareUrl.searchParams.set('creator', series.creator || 'NEXORA AI DRAMA');
-      // Pass both Android launch formats to the promotional page. The page remains
-      // the public URL; these parameters let its "Open in app" CTA launch this exact episode.
       const appDeepLink = new URL('nexora://episode');
       appDeepLink.searchParams.set('drama', series.id);
       appDeepLink.searchParams.set('episode', String(epNum));
@@ -4467,29 +4459,29 @@
       shareUrl.searchParams.set('androidIntentLink', androidIntentLink);
       if (series.coverUrl) shareUrl.searchParams.set('poster', series.coverUrl);
       const shareTitle = `${series.title} — ${episode.title || `Episode ${epNum}`} | NEXORA AI DRAMA`;
-      const shareText = `Watch ${shareTitle} on NEXORA AI DRAMA:`;
+      return {
+        url: shareUrl.toString(),
+        title: shareTitle,
+        text: `Watch ${shareTitle} on NEXORA AI DRAMA:`
+      };
+    }
 
-      if (typeof navigator.share === 'function') {
-        try {
-          await navigator.share({ title: shareTitle, text: shareText, url: shareUrl.toString() });
-          showToast('Episode page ready to share!');
-          return;
-        } catch (error) {
-          if (error?.name === 'AbortError') return;
-        }
+    async function copySeriesLink(seriesId) {
+      const payload = buildEpisodeSharePayload(seriesId);
+      if (!payload) {
+        showToast('Episode is not available to copy.');
+        return;
       }
-
       try {
         if (navigator.clipboard?.writeText) {
-          await navigator.clipboard.writeText(shareUrl.toString());
-          showToast('Promotional episode link copied!');
+          await navigator.clipboard.writeText(payload.url);
+          showToast('Episode link copied! Share it anywhere.');
           return;
         }
       } catch (_error) {}
-
       try {
         const field = document.createElement('textarea');
-        field.value = shareUrl.toString();
+        field.value = payload.url;
         field.setAttribute('readonly', '');
         field.style.position = 'fixed';
         field.style.opacity = '0';
@@ -4498,11 +4490,29 @@
         const copied = document.execCommand('copy');
         field.remove();
         if (copied) {
-          showToast('Promotional episode link copied!');
+          showToast('Episode link copied! Share it anywhere.');
           return;
         }
       } catch (_error) {}
       showToast('Could not copy the episode link. Please try again.');
+    }
+
+    async function shareSeriesLink(seriesId) {
+      const payload = buildEpisodeSharePayload(seriesId);
+      if (!payload) {
+        showToast('Episode is not available to share.');
+        return;
+      }
+      if (typeof navigator.share === 'function') {
+        try {
+          await navigator.share({ title: payload.title, text: payload.text, url: payload.url });
+          showToast('Episode page ready to share!');
+          return;
+        } catch (error) {
+          if (error?.name === 'AbortError') return;
+        }
+      }
+      await copySeriesLink(seriesId);
     }
 
     // =========================================================================
