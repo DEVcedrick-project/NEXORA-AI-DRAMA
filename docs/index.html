@@ -64,6 +64,17 @@ h1{animation:copyReveal 1s .22s both}
 @media(max-width:600px){.halo{top:28%;width:95vw}.spotlight{width:55vw}.cinema-sky:before{height:36%;bottom:2%}main{backdrop-filter:blur(14px)}}
 @media(prefers-reduced-motion:reduce){.scene:before,.beam,.halo,.spotlight,.spark,.cinema-sky:before,main,.eyebrow,h1,#subtitle,.meta,.actions,.version,.foot,.brand-mark:after{animation:none!important;transition:none!important}}
 
+
+/* CINEMATIC VIDEO FEATURE */
+.cinematic-video{position:relative;margin:22px 0 4px;aspect-ratio:16/9;min-height:160px;max-height:300px;overflow:hidden;border-radius:19px;border:1px solid #e9d5ff35;background:#10091b;box-shadow:0 14px 42px #0008,0 0 32px #c026d333}
+.cinematic-video video{display:block;width:100%;height:100%;object-fit:cover;filter:saturate(1.12) contrast(1.06);opacity:.88}
+.cinematic-video:after{content:"";position:absolute;inset:0;background:linear-gradient(180deg,#09051008 22%,#090510b8 100%),linear-gradient(90deg,#09051055,transparent 70%);pointer-events:none}
+.video-caption{position:absolute;z-index:1;left:17px;right:17px;bottom:15px;display:flex;align-items:end;justify-content:space-between;gap:12px}
+.video-caption strong{display:block;font-size:clamp(14px,3.5vw,19px);letter-spacing:.02em;text-shadow:0 2px 14px #000}
+.video-caption span{font-size:9px;letter-spacing:.2em;font-weight:900;color:#f5d0fe;text-transform:uppercase}
+.video-live{flex:none;border:1px solid #ffffff55;border-radius:30px;padding:7px 10px;background:#10091b99;backdrop-filter:blur(8px);font-size:9px!important}
+@media(max-width:600px){.cinematic-video{margin-top:19px;min-height:0}.video-caption{left:12px;right:12px;bottom:11px}}
+
 </style>
 </head>
 <body>
@@ -74,6 +85,12 @@ h1{animation:copyReveal 1s .22s both}
 <h1 id="hero-title">Your next <span>favorite drama</span> starts here.</h1>
 <p id="subtitle">Discover short dramas, unforgettable moments, and new episodes in NEXORA AI DRAMA.</p>
 <div class="meta"><strong id="episode">Discover NEXORA AI DRAMA</strong><span id="creator" class="small">Stream stories on Android</span></div>
+<section class="cinematic-video" aria-label="NEXORA cinematic city video">
+<video autoplay muted loop playsinline preload="metadata" poster="https://images.pexels.com/videos/40369463/free-video-40369463.jpg">
+<source src="https://videos.pexels.com/video-files/40369463/17249517_3840_2160_30fps.mp4" type="video/mp4">
+</video>
+<div class="video-caption"><div><span>Enter the story</span><strong>NEXORA · Beyond the screen</strong></div><span class="video-live">CINEMATIC</span></div>
+</section>
 <div class="actions">
 <a id="install" class="primary" href="https://github.com/DEVcedrick-project/NEXORA-AI-DRAMA/releases/download/v2.6.72/NEXORA-AI-DRAMA-release.apk">Get Android app · Download APK</a>
 <a id="open" class="secondary" href="https://play.google.com/store/apps/details?id=com.devcedrick.nexoraaidrama">Open app listing</a>
