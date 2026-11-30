@@ -961,7 +961,8 @@
   <!-- APPLICATION LOGIC, OTA SYSTEM & FIREBASE + SUPABASE + ADMOB ENGINE      -->
   <!-- ======================================================================= -->
   <script type="module">
-    import { initializeApp, getApps, deleteApp } from "/vendor/firebase.js";
+    import { AdMob } from "/vendor/nexora-native-plugins.js";
+import { initializeApp, getApps, deleteApp } from "/vendor/firebase.js";
     import {
       getAuth,
       browserLocalPersistence,
@@ -2923,11 +2924,14 @@
     }
 
         function getCapacitorAdMobPlugin() {
+      // The plugin is explicitly imported into the generated native bundle.
+      // Capacitor v8 does not guarantee an unimported plugin appears in
+      // window.Capacitor.Plugins, which previously left the app on web fallback.
       try {
+        if (AdMob && typeof AdMob.initialize === 'function') return AdMob;
         const cap = window.Capacitor;
-        if (!cap) return null;
-        if (cap.Plugins && cap.Plugins.AdMob) return cap.Plugins.AdMob;
-        if (typeof cap.getPlugin === 'function') return cap.getPlugin('AdMob');
+        if (cap?.Plugins?.AdMob) return cap.Plugins.AdMob;
+        if (typeof cap?.getPlugin === 'function') return cap.getPlugin('AdMob');
       } catch (_e) {}
       return null;
     }
