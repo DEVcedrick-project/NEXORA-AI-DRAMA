@@ -1,13 +1,14 @@
 {
   "name": "nexora-ai-drama",
-  "version": "2.6.61",
+  "version": "2.6.62",
   "private": true,
   "description": "NEXORA AI DRAMA — Vertical Micro-Drama Streaming App with Firebase, Supabase & Capacitor AdMob",
   "scripts": {
     "cap:sync": "npm run build-native-plugins && npx cap sync android",
     "cap:open": "npx cap open android",
     "build-native-plugins": "node scripts/build-native-plugins.mjs",
-    "test:app-check": "node --experimental-strip-types --test scripts/test-app-check-enforcement.mjs"
+    "test:app-check": "node --experimental-strip-types --test scripts/test-app-check-enforcement.mjs",
+    "test:playback-performance": "node scripts/validate-playback-performance.mjs"
   },
   "dependencies": {
     "@capacitor-community/admob": "^8.0.0",

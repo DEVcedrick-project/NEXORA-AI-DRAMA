@@ -5,6 +5,8 @@ NEXORA AI DRAMA is the public-facing vertical micro-drama Android application. I
 ## Main application structure
 
 - `www/index.html` — NEXORA AI DRAMA viewer application.
+- The viewer is public: anyone can browse and watch published dramas; administrative publishing tools remain restricted to authorized administrators.
+- Playback uses bounded HLS buffers and connection-aware next-episode preloading. Interstitial ads are prepared in the background and are not shown during feed swipes or active episodes.
 - `package.json` — Capacitor 8, Android platform, AdMob and splash-screen dependencies.
 - `capacitor.config.json` — Android application identity and splash-screen configuration.
 - `supabase/schema.sql` — default-deny schema baseline for wallet and unlocked-episode data.
