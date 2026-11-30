@@ -50,6 +50,17 @@ assert(html.includes("setStartupProgress") && html.includes("Promise.allSettled(
   "Startup overlay must show real task progress, wait for readiness, and enforce a bounded maximum wait.");
 assert(html.includes("Getting your dramas ready") && !html.includes('alt="NEXORA logo" class="relative w-full h-full rounded-full object-contain"'),
   "Startup overlay must be a progress-first loading screen, not a large logo intro.");
+assert(html.includes("const [walletReady, readyAdmob, session] = await Promise.all([")
+  && html.includes("ensureAdMobReady()")
+  && html.includes("Could not prepare a secure reward session."),
+  "Wallet sync, consent/SDK readiness, and authenticated SSV session preparation must run concurrently.");
+assert(html.includes("// Acquire the lock before any network request")
+  && html.includes("runtime.adInFlight = true;")
+  && html.includes("if (runtime.adInFlight)"),
+  "Rewarded-ad requests must be locked before asynchronous work to prevent duplicate taps and duplicate reward sessions.");
+assert(html.includes("String(session.userId) !== String(user.uid)")
+  && html.includes("ssv: { userId: session.userId, customData: session.customData }"),
+  "The pre-show reward session must remain bound to the authenticated user and Google SSV custom data.");
 assert(html.includes("prepareInterstitial") && html.includes("showInterstitial"),
   "Interstitial ad prepare/show flow must remain connected.");
 
