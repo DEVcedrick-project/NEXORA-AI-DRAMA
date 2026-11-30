@@ -576,13 +576,12 @@ jobs:
           if-no-files-found: error
           retention-days: 30
 
-      # Keep a signed APK available as a private workflow artifact even when
-      # the app version is unchanged and no public release/OTA should be published.
-      - name: Upload signed private APK build
+      # Keep the signed production APK available as a clearly named workflow artifact.
+      - name: Upload official APK build
         if: steps.signing.outputs.enabled == 'true'
         uses: actions/upload-artifact@v7
         with:
-          name: NEXORA-AI-DRAMA-Private-APK
+          name: NEXORA-AI-DRAMA-Official-APK
           path: android/app/build/outputs/apk/release/NEXORA-AI-DRAMA-release.apk
           if-no-files-found: error
           retention-days: 30
