@@ -74,8 +74,8 @@ const accountScopeMigration = fs.readFileSync("supabase/migrations/2026113016014
 const payments = fs.readFileSync("supabase/functions/nexora-payments/index.ts", "utf8");
 assert(ssv.includes("const REWARD_AMOUNT = 5;") && ssv.includes("async function getRewardStatus") && ssv.includes("dailyAdCount >= 5") && ssv.includes('body.action === "status"'), "AdMob SSV must verify the exact reward session and enforce five rewards per day.");
 assert(ssv.includes("new Set([DEFAULT_REWARDED_AD_UNIT_ID, ...configuredAdUnitIds])"), "The live rewarded unit must remain allowlisted even if an optional environment list is stale.");
-assert(wallet.includes("nexora_get_ad_reward_progress") && wallet.includes("dailyAdCount"), "Account wallet responses must include server-authoritative ad progress.");
-assert(dailyLimitMigration.includes("Asia/Manila") && dailyLimitMigration.includes("v_daily_count >= 5"), "Daily reward caps must reset on Philippines local midnight and be enforced in SQL.");
+assert(wallet.includes('client.rpc("nexora_get_ad_reward_progress"') && wallet.includes("...(progress || {})"), "Account wallet responses must include server-authoritative ad progress.");
+assert(dailyLimitMigration.includes("Asia/Manila") && dailyLimitMigration.includes("coalesce(v_daily_count, 0) >= 5"), "Daily reward caps must reset on Philippines local midnight and be enforced in SQL.");
 assert(idempotencyMigration.includes("v_session.transaction_id = p_transaction_id"), "Repeated callbacks rejected by the daily cap must remain idempotent.");
 assert(accountScopeMigration.includes("where user_id = p_user_id and transaction_key"), "AdMob duplicate transaction checks must be scoped to the owning account.");
 assert(payments.includes("PAYMENTS_DISABLED"), "Legacy payment endpoint must remain disabled for the ads-only wallet.");
