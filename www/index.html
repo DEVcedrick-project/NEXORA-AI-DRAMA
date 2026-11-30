@@ -108,9 +108,8 @@
       }
       #nexora-splash-screen { transition-duration: 180ms; }
     }
-    .animate-splash-bar {
-      animation: splashBarLoad 0.6s cubic-bezier(0.4, 0, 0.2, 1) forwards;
-    }
+    #splash-progress-fill { transition: width 360ms cubic-bezier(0.2, 0.8, 0.2, 1); }
+    .splash-spinner { animation: spin 0.9s linear infinite; }
     .animate-splash-sheen {
       animation: splashSheenSweep 1.6s ease-in-out 0.25s infinite;
     }
@@ -129,32 +128,26 @@
   <div id="app-shell" class="relative w-full h-[100dvh] sm:h-[820px] sm:max-h-[94dvh] sm:w-[412px] bg-[#0a0a0f] sm:rounded-[2.5rem] sm:border-[6px] sm:border-zinc-800/90 shadow-2xl shadow-violet-950/40 overflow-hidden flex flex-col">
 
     <!-- ===================================================================== -->
-    <!-- LUXURY STARTUP SPLASH SCREEN OVERLAY                                  -->
-    <!-- ===================================================================== -->
-    <div id="nexora-splash-screen" class="absolute inset-0 z-[90] overflow-hidden bg-[#090512] flex items-center justify-center select-none transition-opacity duration-500">
-      <div class="pointer-events-none absolute inset-0 overflow-hidden">
-            <div class="absolute -top-16 -left-20 w-[125%] h-44 border-b border-violet-500/25 rounded-[50%] rotate-[-18deg]"></div>
-        <div class="absolute -bottom-20 -right-24 w-[125%] h-48 border-t border-amber-400/30 rounded-[50%] rotate-[-18deg]"></div>
-        <div class="absolute inset-0 bg-[radial-gradient(circle_at_center,transparent_20%,#05030b_88%)]"></div>
-      </div>
-
-      <div class="relative z-10 flex flex-col items-center text-center animate-splash-logo">
-        <div class="relative w-44 h-44 rounded-full p-[2px] bg-gradient-to-br from-amber-200 via-violet-500 to-purple-950 shadow-[0_0_70px_rgba(139,53,255,0.35)]">
-          <img src="/assets/nexora-mark.svg" alt="NEXORA logo" class="relative w-full h-full rounded-full object-contain" />
+    <!-- REAL STARTUP LOADING SCREEN: progress first, no logo-intro screen. -->
+    <div id="nexora-splash-screen" class="absolute inset-0 z-[90] overflow-hidden bg-[#090512] flex items-center justify-center select-none" aria-label="Loading NEXORA AI DRAMA">
+      <div class="pointer-events-none absolute inset-0 bg-[radial-gradient(ellipse_at_50%_38%,rgba(124,58,237,0.20),transparent_55%),radial-gradient(ellipse_at_50%_85%,rgba(255,46,99,0.10),transparent_48%)]"></div>
+      <div class="relative z-10 w-[min(82%,320px)] flex flex-col items-center text-center">
+        <div class="text-[11px] font-black tracking-[0.34em] text-zinc-100">NEXORA <span class="text-amber-300">AI DRAMA</span></div>
+        <div class="mt-10 relative w-12 h-12" aria-hidden="true">
+          <div class="absolute inset-0 rounded-full border-[3px] border-white/10"></div>
+          <div class="absolute inset-0 rounded-full border-[3px] border-transparent border-t-amber-300 border-r-fuchsia-500 animate-spin"></div>
         </div>
-        <h1 class="mt-9 text-[2.65rem] font-black tracking-[0.2em] bg-gradient-to-b from-white via-violet-100 to-violet-300 bg-clip-text text-transparent drop-shadow-[0_5px_24px_rgba(139,53,255,0.3)]">NEXORA</h1>
-        <div class="mt-3 flex items-center gap-4">
-          <span class="h-px w-9 bg-gradient-to-r from-transparent to-amber-300"></span>
-          <span class="text-sm font-extrabold tracking-[0.38em] text-amber-300">AI DRAMA</span>
-          <span class="h-px w-9 bg-gradient-to-l from-transparent to-amber-300"></span>
-        </div>
-        <p class="mt-5 text-[10px] font-semibold tracking-[0.22em] uppercase text-violet-200/75">Stories beyond imagination</p>
-        <div class="mt-9 w-52 max-w-[68vw]">
-          <div class="h-1 overflow-hidden rounded-full bg-white/10 ring-1 ring-white/10">
-            <div id="splash-progress-fill" class="h-full w-0 rounded-full bg-gradient-to-r from-amber-300 via-[#ff2e63] to-violet-400 shadow-[0_0_14px_rgba(255,46,99,0.65)] animate-splash-bar"></div>
+        <h1 class="mt-7 text-lg font-extrabold text-white">Getting your dramas ready</h1>
+        <p id="splash-status" role="status" aria-live="polite" class="mt-2 min-h-5 text-xs font-medium text-zinc-400">Preparing your experience…</p>
+        <div class="mt-7 w-full">
+          <div class="flex items-center justify-between mb-2 text-[10px] font-bold tracking-wider text-zinc-400">
+            <span>LOADING</span><span id="splash-progress-percent" class="tabular-nums text-amber-300">0%</span>
           </div>
-          <p id="splash-status" role="status" aria-live="polite" class="mt-3 text-[9px] font-bold tracking-[0.2em] uppercase text-zinc-400">Preparing your experience…</p>
+          <div class="h-1.5 overflow-hidden rounded-full bg-white/10 ring-1 ring-white/10">
+            <div id="splash-progress-fill" class="h-full w-0 rounded-full bg-gradient-to-r from-amber-300 via-[#ff2e63] to-violet-400 shadow-[0_0_14px_rgba(255,46,99,0.65)]"></div>
+          </div>
         </div>
+        <p class="mt-5 text-[9px] font-semibold tracking-[0.18em] uppercase text-zinc-600">Connecting your library · Syncing your feed</p>
       </div>
     </div>
 
@@ -1103,6 +1096,10 @@ import { initializeApp, getApps, deleteApp } from "/vendor/firebase.js";
         initialized: false,
         canRequestAds: false,
         lastInitError: '',
+        lastConsentStatus: '',
+        lastAdError: '',
+        lastAdErrorCode: '',
+        lastAdErrorDomain: '',
         androidRewardedId: NEXORA_DEFAULT_CONFIG.admob.androidRewardedId,
         iosRewardedId: NEXORA_DEFAULT_CONFIG.admob.iosRewardedId,
         androidInterstitialId: NEXORA_DEFAULT_CONFIG.admob.androidInterstitialId,
@@ -1141,6 +1138,11 @@ import { initializeApp, getApps, deleteApp } from "/vendor/firebase.js";
       interstitialPreparing: false,
       admobInitInFlight: null,
       admobLifecycleListenersAttached: false,
+      admobRetryTimer: null,
+      admobRetryAttempt: 0,
+      lastRewardedAdError: null,
+      splashProgress: 0,
+      splashReady: false,
       interstitialInFlight: false,
       interstitialResolve: null,
       interstitialTimeout: null,
@@ -1206,47 +1208,45 @@ import { initializeApp, getApps, deleteApp } from "/vendor/firebase.js";
     // =========================================================================
     // 2B. STARTUP SPLASH SCREEN & APK ICON / SPLASH ASSETS
     // =========================================================================
+    function setStartupProgress(percent, message) {
+      const value = Math.max(runtime.splashProgress || 0, Math.min(100, Math.round(Number(percent) || 0)));
+      runtime.splashProgress = value;
+      const fill = document.getElementById('splash-progress-fill');
+      const label = document.getElementById('splash-progress-percent');
+      const status = document.getElementById('splash-status');
+      if (fill) fill.style.width = value + '%';
+      if (label) label.textContent = value + '%';
+      if (status && message && !runtime.splashDismissed) status.textContent = message;
+    }
+
     function dismissSplashScreen() {
       if (runtime.splashDismissed) return;
       runtime.splashDismissed = true;
-      if (runtime.splashTimer) {
-        clearTimeout(runtime.splashTimer);
-        runtime.splashTimer = null;
-      }
+      runtime.splashReady = true;
+      if (runtime.splashTimer) { clearTimeout(runtime.splashTimer); runtime.splashTimer = null; }
       const splash = document.getElementById('nexora-splash-screen');
       if (!splash) return;
-      splash.classList.add('is-exiting');
+      splash.style.transition = 'opacity 220ms ease-out';
+      splash.style.opacity = '0';
       splash.style.pointerEvents = 'none';
-      setTimeout(() => {
-        splash.classList.add('hidden');
-        splash.classList.remove('is-exiting');
-        splash.style.opacity = '';
-        splash.style.transform = '';
-      }, 260);
+      window.setTimeout(() => { splash.classList.add('hidden'); splash.style.opacity = ''; }, 240);
     }
 
     function replaySplashScreen() {
       const splash = document.getElementById('nexora-splash-screen');
       if (!splash) return;
       runtime.splashDismissed = false;
+      runtime.splashReady = false;
+      runtime.splashProgress = 0;
       splash.classList.remove('hidden');
-      splash.classList.remove('is-exiting');
-      splash.style.pointerEvents = 'auto';
       splash.style.opacity = '1';
-      splash.style.filter = '';
-      splash.style.transform = '';
-
-      const bar = document.getElementById('splash-progress-fill');
-      if (bar) {
-        bar.classList.remove('animate-splash-bar');
-        void bar.offsetWidth;
-        bar.classList.add('animate-splash-bar');
-      }
-
+      splash.style.pointerEvents = 'auto';
+      setStartupProgress(12, 'Refreshing your NEXORA experience…');
       if (runtime.splashTimer) clearTimeout(runtime.splashTimer);
-      runtime.splashTimer = setTimeout(() => {
-        dismissSplashScreen();
-      }, 2500);
+      runtime.splashTimer = window.setTimeout(() => {
+        setStartupProgress(100, 'Ready. Enjoy the story.');
+        window.setTimeout(dismissSplashScreen, 220);
+      }, 1800);
     }
 
     function drawNexoraBrandArtwork(ctx, w, h, mode = 'icon') {
@@ -5934,12 +5934,10 @@ import { initializeApp, getApps, deleteApp } from "/vendor/firebase.js";
     });
 
     async function bootstrapNexoraApp() {
-      const splashStatus = document.getElementById('splash-status');
-      const setStartupStatus = (message) => {
-        if (splashStatus && !runtime.splashDismissed) splashStatus.textContent = message;
-      };
+      const splashStartedAt = runtime.splashStartedAt || Date.now();
+      setStartupProgress(8, 'Preparing your experience…');
 
-      // Render local UI first. Remote services must never hold the first screen.
+      // Render local UI immediately; the progress screen remains until core startup settles.
       hydrateAppState();
       syncWalletUI();
       updateAuthStatusUI();
@@ -5949,40 +5947,54 @@ import { initializeApp, getApps, deleteApp } from "/vendor/firebase.js";
       renderVerticalFeed();
       safeCreateIcons();
       startMainAnimationLoop();
+      setStartupProgress(22, 'Loading your drama library…');
 
-      void initCapacitorAdMobBridge().catch(error => recordRuntimeError('admob-initialization', error));
+      // Ads initialize independently so a Google/UMP outage never blocks viewing.
+      window.setTimeout(() => {
+        void initCapacitorAdMobBridge().catch(error => recordRuntimeError('admob-initialization', error));
+      }, 650);
       void initNexoraEpisodeDeepLinks().catch(error => recordRuntimeError('episode-deep-link-initialization', error));
-      setStartupStatus('Preparing your experience…');
 
-      // Start cloud services in parallel and let them finish in the background.
-      const startupTasks = [
-        Promise.resolve().then(() => initFirebaseRealtimeSync(null)),
-        Promise.resolve().then(() => initSupabaseClient(null, true)),
-        Promise.resolve().then(() => initPublishedDramaCatalog())
+      const startupSteps = [
+        ['account sync', () => initFirebaseRealtimeSync(null)],
+        ['secure wallet', () => initSupabaseClient(null, true)],
+        ['published drama catalog', () => initPublishedDramaCatalog()]
       ];
-      void Promise.allSettled(startupTasks).then(() => {
-        if (!runtime.splashDismissed) setStartupStatus('Ready. Enjoy the story.');
-      });
+      let completed = 0;
+      const startupTasks = startupSteps.map(([name, task]) => Promise.resolve().then(task).then(value => {
+        completed += 1;
+        const progress = 22 + Math.round((completed / startupSteps.length) * 68);
+        const messages = ['Syncing your account…', 'Preparing your secure wallet…', 'Finishing your drama feed…'];
+        setStartupProgress(progress, messages[Math.min(completed - 1, messages.length - 1)]);
+        return value;
+      }).catch(error => {
+        completed += 1;
+        recordRuntimeError('startup-' + name.replace(/\\s+/g, '-'), error);
+        setStartupProgress(22 + Math.round((completed / startupSteps.length) * 68), 'Opening available content…');
+        throw error;
+      }));
 
-      // Refresh expiring VIP access while the app remains open. The expiry
-      // timestamp is also checked by isEpisodeUnlocked on every access attempt.
-      if (!runtime.vipExpiryTimer) {
-        runtime.vipExpiryTimer = setInterval(refreshVipEntitlementState, 15000);
-      }
+      // Keep a real progress state while waiting, but cap startup wait so a remote outage
+      // cannot trap users behind the loading screen indefinitely.
+      await Promise.race([
+        Promise.allSettled(startupTasks),
+        new Promise(resolve => window.setTimeout(resolve, 12000))
+      ]);
+      const minimumVisibleMs = 1800;
+      const remainingMinimum = Math.max(0, minimumVisibleMs - (Date.now() - splashStartedAt));
+      if (remainingMinimum) await new Promise(resolve => window.setTimeout(resolve, remainingMinimum));
+      setStartupProgress(100, completed === startupSteps.length ? 'Ready. Enjoy the story.' : 'Opening NEXORA. Some services will finish connecting in the background…');
+      await new Promise(resolve => window.setTimeout(resolve, 180));
+      dismissSplashScreen();
+
+      // Refresh expiring VIP access while the app remains open.
+      if (!runtime.vipExpiryTimer) runtime.vipExpiryTimer = setInterval(refreshVipEntitlementState, 15000);
       document.addEventListener('visibilitychange', () => {
         if (!document.hidden) refreshVipEntitlementState();
       });
 
-      // Keep the branded intro visible long enough for the logo and loading animation.
-      runtime.splashTimer = setTimeout(() => dismissSplashScreen(), 2500);
-
-      // Ask for notification permission only after the first screen is visible,
-      // so the Android permission dialog never interrupts the branded splash.
-      window.setTimeout(() => {
-        void initNativePushNotifications();
-      }, 2400);
-
-      // Non-critical checks run after the first screen is interactive.
+      // Ask for notification permission only after the loading screen has gone away.
+      window.setTimeout(() => { void initNativePushNotifications(); }, 1200);
       window.setTimeout(() => {
         checkForSystemUpdatesNow(true);
         window.setInterval(() => {
@@ -6000,10 +6012,11 @@ import { initializeApp, getApps, deleteApp } from "/vendor/firebase.js";
       void bootstrapNexoraApp().catch(error => {
         recordRuntimeError('bootstrap', error);
         // Preserve the branded splash's minimum visible time even if startup fails.
+        setStartupProgress(100, 'Opening available content…');
         const elapsed = Date.now() - (runtime.splashStartedAt || Date.now());
         window.setTimeout(() => {
           try { dismissSplashScreen(); } catch (_splashError) {}
-        }, Math.max(0, 2500 - elapsed));
+        }, Math.max(0, 1800 - elapsed));
         try { showToast('NEXORA encountered a startup issue. Please reopen the app if this continues.'); } catch (_toastError) {}
       });
     }
