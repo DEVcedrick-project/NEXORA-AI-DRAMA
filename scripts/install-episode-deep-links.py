@@ -7,7 +7,7 @@ if not manifest.is_file():
     raise SystemExit("Android manifest not found; Capacitor project generation must run first.")
 
 xml = manifest.read_text(encoding="utf-8")
-activity = re.search(r'<activity\\b[^>]*android:name="[^"]*MainActivity"[^>]*>', xml)
+activity = re.search(r'<activity\b[^>]*android:name="[^"]*MainActivity"[^>]*>', xml)
 if not activity:
     raise SystemExit("Could not locate the Capacitor MainActivity declaration.")
 closing = xml.find("</activity>", activity.end())
