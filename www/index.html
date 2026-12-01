@@ -6229,7 +6229,7 @@ import { initializeApp, getApps, deleteApp } from "/vendor/firebase.js";
       }
     }
 
-    async function prepareRewardedAdWithRetry(admob, options) {
+    async function prepareRewardedAdWithRetry(admob, options, timeoutMs = 15000) {
       let lastError = null;
       for (let attempt = 0; attempt < 3; attempt++) {
         runtime.lastRewardedAdError = null;
@@ -6246,7 +6246,7 @@ import { initializeApp, getApps, deleteApp } from "/vendor/firebase.js";
             () => { if (runtime.rewardedNativeLoadPromise === nativeLoad) runtime.rewardedNativeLoadPromise = null; },
             () => { if (runtime.rewardedNativeLoadPromise === nativeLoad) runtime.rewardedNativeLoadPromise = null; }
           );
-          const loaded = await withAdMobTimeout(nativeLoad, 15000, 'Google rewarded ad load');
+          const loaded = await withAdMobTimeout(nativeLoad, timeoutMs, 'Google rewarded ad load');
           runtime.lastRewardedAdError = null;
           state.admob.lastAdError = '';
           state.admob.lastAdErrorCode = '';
@@ -6467,6 +6467,7 @@ import { initializeApp, getApps, deleteApp } from "/vendor/firebase.js";
 
         // These three independent operations used to run one after another.
         // Run them concurrently to remove avoidable network/consent wait time.
+        const rewardedPreparationDeadline = Date.now() + 30000;
         showToast('Preparing your secure reward and Google ad…');
         // Wallet refresh is deliberately non-blocking: a slow wallet RPC must never
         // prevent the native rewarded ad from opening after the viewer taps Watch.
@@ -6541,10 +6542,11 @@ import { initializeApp, getApps, deleteApp } from "/vendor/firebase.js";
         if (!preloaded) await setupRewardedAdListeners(admob);
         if (runtime.adAttemptId !== adAttemptId) return;
         showToast(preloaded ? 'Your Google rewarded video is ready…' : 'Loading your Google rewarded video…');
+        const remainingPreparationMs = Math.max(1000, Math.min(15000, rewardedPreparationDeadline - Date.now()));
         const preparedAd = preloaded?.preparedAd || await prepareRewardedAdWithRetry(admob, {
           adId, isTesting: Boolean(state.admob.isTesting),
           ssv: { userId: session.userId, customData: session.customData }
-        });
+        }, remainingPreparationMs);
         runtime.rewardedPreload = null;
         if (preparedAd?.adUnitId && preparedAd.adUnitId !== adId) {
           throw new Error('Google loaded a different rewarded ad unit than the one requested.');
