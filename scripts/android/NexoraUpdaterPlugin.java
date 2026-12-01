@@ -299,6 +299,33 @@ public class NexoraUpdaterPlugin extends Plugin {
         }
     }
 
+
+    @PluginMethod
+    public void minimizeApp(PluginCall call) {
+        android.app.Activity activity = getActivity();
+        if (activity == null) {
+            call.reject("NEXORA could not minimize right now.");
+            return;
+        }
+        activity.runOnUiThread(() -> {
+            activity.moveTaskToBack(true);
+            call.resolve();
+        });
+    }
+
+    @PluginMethod
+    public void exitApp(PluginCall call) {
+        android.app.Activity activity = getActivity();
+        if (activity == null) {
+            call.reject("NEXORA could not close right now.");
+            return;
+        }
+        activity.runOnUiThread(() -> {
+            activity.finishAndRemoveTask();
+            call.resolve();
+        });
+    }
+
     @PluginMethod
     public void getDownloadStatus(PluginCall call) {
         // Only one native update slot exists. Do not trust a JavaScript numeric
