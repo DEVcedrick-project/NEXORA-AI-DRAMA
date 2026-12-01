@@ -52,3 +52,14 @@ assert(html.includes("if (canGoBack)") && html.includes("window.history.back()")
 assert(html.includes("void initNativeBackButton().catch(error => recordRuntimeError('native-back-button', error))"), "Native back listener initialization must be non-blocking and report failures without trapping app startup.");
 
 console.log("PASS: bounded HLS memory, connection-aware metadata preloading, non-interruptive feed ads, and splash timing.");
+
+
+const lockedEpisodeStart = html.indexOf("if (!unlocked) {", html.indexOf("function mountActiveEpisodeMedia"));
+const lockedEpisodeEnd = html.indexOf("if (!streamUrl) {", lockedEpisodeStart);
+const lockedEpisodeBlock = html.slice(lockedEpisodeStart, lockedEpisodeEnd);
+assert(lockedEpisodeStart >= 0 && lockedEpisodeEnd > lockedEpisodeStart
+  && lockedEpisodeBlock.includes("mode: 'EPISODE LOCKED'")
+  && lockedEpisodeBlock.includes("updateStreamHudBadges('EPISODE LOCKED')")
+  && !lockedEpisodeBlock.includes("fallbackToCanvasStage")
+  && lockedEpisodeBlock.includes("void preloadRewardedAdForUser"),
+  "Locked episodes must not display STREAM ERROR and must prepare rewarded ads for signed-in viewers.");
