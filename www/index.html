@@ -3645,7 +3645,8 @@ import { initializeApp, getApps, deleteApp } from "/vendor/firebase.js";
       const user = runtime.fbAuth?.currentUser;
       if (!user || user.isAnonymous) throw new Error('Sign in to a permanent NEXORA account to earn episode coins.');
       const cfg = NEXORA_DEFAULT_CONFIG.aiDramaBackend;
-      const endpoint = String(cfg?.url || '').replace(/\\/$/, '') + '/functions/v1/nexora-admob-ssv';
+      const baseUrl = String(cfg?.url || '');
+      const endpoint = (baseUrl.endsWith('/') ? baseUrl.slice(0, -1) : baseUrl) + '/functions/v1/nexora-admob-ssv';
       if (!cfg?.publishableKey || !endpoint.startsWith('https://')) throw new Error('Secure Watch-to-Earn service is not configured.');
       const idToken = await user.getIdToken();
       const response = await fetch(endpoint, {
