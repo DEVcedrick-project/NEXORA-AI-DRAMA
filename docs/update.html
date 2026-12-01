@@ -29,25 +29,51 @@
     <div class="notes" id="notes">Loading release information…</div>
     <a class="btn" id="updateNow" href="#" aria-disabled="true">UPDATE NOW</a>
     <p class="status" id="status" role="status" aria-live="polite"><span class="spin"></span>Checking the official release…</p>
-    <p class="foot">Tap UPDATE NOW to download the official signed APK. Android will ask you to confirm installation. Install it over your existing NEXORA app; do not uninstall, so your app data stays in place.</p>
+    <p class="foot">UPDATE NOW opens your installed NEXORA AI DRAMA app and starts its secure in-app updater. Keep the app installed; no manual APK download is required.</p>
   </main>
   <script>
     (async function(){
       const manifestUrl='https://raw.githubusercontent.com/DEVcedrick-project/NEXORA-AI-DRAMA/main/update.json';
       const version=document.getElementById('version'),notes=document.getElementById('notes'),button=document.getElementById('updateNow'),status=document.getElementById('status');
+      let release=null;
       try{
         const response=await fetch(manifestUrl+'?t='+Date.now(),{cache:'no-store'});
         if(!response.ok)throw new Error('Release information is unavailable ('+response.status+').');
-        const data=await response.json();
-        if(!/^v?\d+\.\d+\.\d+$/.test(String(data.version||''))||!/^https:\/\//i.test(String(data.downloadUrl||''))||!/^[a-f0-9]{64}$/i.test(String(data.sha256||'')))throw new Error('The release information is incomplete or invalid.');
-        version.textContent=String(data.version).startsWith('v')?data.version:'v'+data.version;
-        notes.textContent=String(data.notes||'Performance improvements and fixes.');
-        button.href=data.downloadUrl;
-        button.setAttribute('download','NEXORA-AI-DRAMA.apk');
+        release=await response.json();
+        if(!/^v?\d+\.\d+\.\d+$/.test(String(release.version||''))||!/^https:\/\//i.test(String(release.downloadUrl||''))||!/^[a-f0-9]{64}$/i.test(String(release.sha256||'')))throw new Error('The release information is incomplete or invalid.');
+        version.textContent=String(release.version).startsWith('v')?release.version:'v'+release.version;
+        notes.textContent=String(release.notes||'Performance improvements and fixes.').slice(0,1000);
+        button.href=release.downloadUrl;
         button.setAttribute('aria-disabled','false');
-        status.textContent='Official APK verified. Tap UPDATE NOW to download and install the update.';
-        button.addEventListener('click',function(){
-          status.textContent='Downloading the official NEXORA APK… When Android finishes, tap the download to install the update.';
+        status.textContent='Official release verified. Tap UPDATE NOW to return to NEXORA and install securely.';
+        button.addEventListener('click',function(event){
+          if(!release)return;
+          event.preventDefault();
+          button.setAttribute('aria-disabled','true');
+          status.textContent='Opening the NEXORA app to install this update…';
+          // The installed app receives nexora://update and runs its native,
+          // checksum-verified updater. Never send existing users to an APK download.
+          let appOpened=false;
+          const markAppOpened=function(){
+            appOpened=true;
+            window.clearTimeout(fallbackTimer);
+          };
+          document.addEventListener('visibilitychange',function(){
+            if(document.hidden)markAppOpened();
+          },{once:true});
+          window.addEventListener('pagehide',markAppOpened,{once:true});
+          const fallbackTimer=window.setTimeout(function(){
+            if(appOpened)return;
+            button.setAttribute('aria-disabled','false');
+            status.textContent='If NEXORA did not open, tap UPDATE NOW again or open the installed NEXORA app. No APK download is needed.';
+          },1800);
+          try{
+            window.location.href='intent://update#Intent;scheme=nexora;package=com.devcedrick.nexoraaidrama;end';
+          }catch(_error){
+            window.clearTimeout(fallbackTimer);
+            button.setAttribute('aria-disabled','false');
+            status.textContent='Could not open NEXORA. Please open the installed app and try the update again.';
+          }
         });
       }catch(error){
         version.textContent='Unavailable';notes.textContent='Please try again in a moment.';
