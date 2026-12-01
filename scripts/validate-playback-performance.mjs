@@ -39,7 +39,7 @@ assert(html.includes("function stopDiscoverFeaturedPreview") && html.includes("r
 assert(entryIncludesAppPlugin(), "Native back handling must use the registered Capacitor App plugin.");
 function entryIncludesAppPlugin() {
   const entry = fs.readFileSync("scripts/native-plugins-entry.js", "utf8");
-  return /export\\s*\\{\\s*App\\s*\\}\\s*from\\s*["']@capacitor\\/app["']/.test(entry);
+  return entry.includes('export { App } from "@capacitor/app";');
 }
 assert(html.includes("async function initNativeBackButton()") && html.includes("App.addListener('backButton'"), "Android hardware back must have an explicit Capacitor listener.");
 assert(html.includes("if (runtime.isSheetOpen) {") && html.includes("closeAllSheets();") && html.includes("runtime.isSheetOpen)"), "Android back must close active sheets and safely cancel modal/rewarded-ad UI before navigation.");
