@@ -14,7 +14,7 @@ const configuredAdUnitIds = (Deno.env.get("ADMOB_REWARDED_AD_UNIT_IDS") || "").s
 const ALLOWED_AD_UNIT_IDS = [...new Set([DEFAULT_REWARDED_AD_UNIT_ID, ...configuredAdUnitIds])];
 const REWARD_AMOUNT = 5;
 const REWARD_ITEM = "coins";
-const KEY_URLS = ["https://www.gstatic.com/admob/reward/verifier-keys.json", "https://www.gstatic.com/admob/reward/verifier-keys-test.json"];
+// Production callbacks must be verified only with production keys. The AdMob\n// Console synthetic verification probe is handled separately as a no-credit no-op.\nconst KEY_URLS = ["https://www.gstatic.com/admob/reward/verifier-keys.json"];
 
 const cors = {
   "Access-Control-Allow-Origin": "*",
@@ -43,53 +43,109 @@ function decodeBase64(value: string) {
 }
 async function verifyCallback(rawQuery: string) {
   const query = rawQuery.startsWith("?") ? rawQuery.slice(1) : rawQuery;
+  // Google signs the exact raw query bytes preceding the final signature and key_id
+  // parameters. Do not rebuild this string from URLSearchParams: doing so can
+  // change escaping or parameter ordering and invalidate a genuine signature.
   const sigIndex = query.lastIndexOf("&signature=");
   const keyIndex = query.lastIndexOf("&key_id=");
-  if (sigIndex < 0 || keyIndex <= sigIndex) throw new Error("Missing signature fields");
+  if (sigIndex < 0 || keyIndex <= sigIndex || keyIndex <= 0) {
+    throw new Error("Missing or incorrectly ordered AdMob signature fields");
+  }
   const signedContent = query.slice(0, sigIndex);
   const params = new URLSearchParams(query);
   const signatureText = params.get("signature") || "";
-  const keyId = Number(params.get("key_id"));
-  if (!/^\d+$/.test(String(keyId)) || !signatureText || params.getAll("signature").length !== 1 || params.getAll("key_id").length !== 1) throw new Error("Malformed signature");
-  // Console URL verification uses Google's test signing keys; live callbacks use production keys.
-  // Match the callback key_id against both official Google key sets.
-  const signature = decodeBase64(signatureText);
-  const matchingKeys: any[] = [];
-  for (const keyUrl of KEY_URLS) {
-    const keyResponse = await fetch(keyUrl, { headers: { "Cache-Control": "no-cache" } });
-    if (!keyResponse.ok) {
-      console.warn("[nexora-admob-ssv] key endpoint unavailable", { keyUrl, status: keyResponse.status });
-      continue;
-    }
-    const keySet = await keyResponse.json();
-    const matches = Array.isArray(keySet.keys)
-      ? keySet.keys.filter((entry: any) => Number(entry.keyId) === keyId)
-      : [];
-    matchingKeys.push(...matches);
+  const keyIdText = params.get("key_id") || "";
+  const keyId = Number(keyIdText);
+  if (!/^\\d+$/.test(keyIdText) || !Number.isSafeInteger(keyId) || !signatureText
+      || params.getAll("signature").length !== 1 || params.getAll("key_id").length !== 1) {
+    throw new Error("Malformed AdMob signature fields");
   }
-  if (!matchingKeys.length) throw new Error("Unknown AdMob signing key");
-  // Test and production key sets are both consulted. Do not stop at the first
-  // matching key ID: verify against every candidate in case IDs overlap.
+  const signature = decodeBase64(signatureText);
+  if (signature.length < 64 || signature.length > 80) {
+    throw new Error("Malformed ECDSA signature length");
+  }
+
+  let matchingKeys: any[] = [];
+  for (const keyUrl of KEY_URLS) {
+    const controller = new AbortController();
+    const timeout = setTimeout(() => controller.abort(), 8000);
+    try {
+      const keyResponse = await fetch(keyUrl, {
+        signal: controller.signal,
+        headers: { "Cache-Control": "no-cache" },
+      });
+      if (!keyResponse.ok) {
+        console.error("[nexora-admob-ssv] Google production key endpoint unavailable", {
+          status: keyResponse.status,
+        });
+        continue;
+      }
+      const keySet = await keyResponse.json();
+      if (Array.isArray(keySet.keys)) {
+        matchingKeys = keySet.keys.filter((entry: any) => Number(entry.keyId) === keyId);
+      }
+    } finally {
+      clearTimeout(timeout);
+    }
+  }
+  if (!matchingKeys.length) throw new Error("Unknown production AdMob signing key");
+
   let valid = false;
   for (const key of matchingKeys) {
+    let publicKey: ReturnType<typeof createPublicKey> | null = null;
+    // Google's documented base64 field is the DER SubjectPublicKeyInfo form.
+    // Prefer it; some edge-runtime OpenSSL/WebCrypto bridges reject PEM parsing
+    // even though the same key's SPKI bytes are valid.
+    if (typeof key.base64 === "string" && key.base64.length > 20) {
+      try {
+        publicKey = createPublicKey({
+          key: decodeBase64(key.base64),
+          format: "der",
+          type: "spki",
+        });
+      } catch (base64Error) {
+        console.warn("[nexora-admob-ssv] SPKI key import failed; trying Google's PEM field", {
+          keyId,
+          message: base64Error instanceof Error ? base64Error.message : String(base64Error),
+        });
+      }
+    }
+    if (!publicKey && typeof key.pem === "string" && key.pem.includes("BEGIN PUBLIC KEY")) {
+      try {
+        publicKey = createPublicKey(key.pem.replace(/\\\\n/g, "\\n"));
+      } catch (pemError) {
+        console.warn("[nexora-admob-ssv] PEM key import failed", {
+          keyId,
+          message: pemError instanceof Error ? pemError.message : String(pemError),
+        });
+      }
+    }
+    if (!publicKey) continue;
     try {
-      const publicKey = key.pem
-        ? createPublicKey(key.pem)
-        : createPublicKey({ key: decodeBase64(key.base64), format: "der", type: "spki" });
       const verifier = createVerify("SHA256");
       verifier.update(signedContent, "utf8");
       verifier.end();
+      // AdMob's ECDSA SSV signatures use ASN.1 DER encoding.
       if (verifier.verify(publicKey, signature)) {
         valid = true;
         break;
       }
-    } catch (error) {
-      console.warn("[nexora-admob-ssv] candidate signing key could not verify", {
-        keyId, message: error instanceof Error ? error.message : String(error),
+    } catch (verifyError) {
+      console.warn("[nexora-admob-ssv] ECDSA verification candidate failed", {
+        keyId,
+        message: verifyError instanceof Error ? verifyError.message : String(verifyError),
       });
     }
   }
-  if (!valid) throw new Error("Invalid AdMob signature");
+  if (!valid) {
+    console.warn("[nexora-admob-ssv] signature did not match Google's production key", {
+      keyId,
+      signedBytes: new TextEncoder().encode(signedContent).length,
+      signatureBytes: signature.length,
+      candidateCount: matchingKeys.length,
+    });
+    throw new Error("Invalid AdMob signature");
+  }
   return params;
 }
 async function issueSession(userId: string) {
