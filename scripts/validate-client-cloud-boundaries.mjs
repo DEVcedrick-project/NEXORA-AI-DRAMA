@@ -206,3 +206,21 @@ assert(source.includes('id="header-notif-btn"') && source.includes('aria-label="
   "Primary icon-only navigation and playback controls must have accessible names and 44px touch targets.");
 assert((source.match(/aria-label="Close dialog"/g) || []).length >= 3,
   "Sheet close controls must expose a screen-reader label and minimum touch target.");
+
+
+// Clipboard actions must use native/browser/compatibility fallbacks and must not
+// report success before the copy operation actually succeeds.
+const clipboard = block("async function copyTextToClipboard(", "function claimDailyCheckIn(");
+assert(clipboard.includes("Clipboard.write({ string: text })")
+  && clipboard.includes("navigator.clipboard.writeText(text)")
+  && clipboard.includes("document.execCommand('copy')")
+  && clipboard.includes("if (!copied) throw"),
+  "UID and config copy actions must provide native/browser fallbacks and fail visibly when copying is unavailable.");
+const uidCopy = block("async function copyUserUid()", "function claimDailyCheckIn(");
+assert(uidCopy.includes("await copyTextToClipboard(state.user.uid)")
+  && !uidCopy.includes("Copied UID:"),
+  "Copy UID must show success only after the clipboard write completes.");
+const configCopy = block("async function copyCapacitorSplashConfig()", "function syncNotificationBadge()");
+assert(configCopy.includes("await copyTextToClipboard(text)")
+  && !configCopy.includes("Copied capacitor.config.json!"),
+  "Copy splash configuration must not show false success when clipboard access fails.");
