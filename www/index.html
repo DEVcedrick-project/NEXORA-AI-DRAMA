@@ -4477,15 +4477,52 @@ import { initializeApp, getApps, deleteApp } from "/vendor/firebase.js";
     async function callNexoraSocial(action, seriesId, extra = {}) {
       const user = runtime.fbAuth?.currentUser;
       if (!user || (user.isAnonymous && action !== 'read')) throw new Error('Sign in to like, comment or save posts.');
+      const requestUid = user.uid;
       const cfg = NEXORA_DEFAULT_CONFIG.aiDramaBackend;
+      if (!cfg?.url || !cfg?.publishableKey) throw new Error('Social service is not configured.');
       const token = await user.getIdToken();
-      const response = await fetch(`${cfg.url}/functions/v1/nexora-social`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json', 'apikey': cfg.publishableKey, 'Authorization': `Bearer ${token}` },
-        body: JSON.stringify({ action, seriesId, displayName: user.displayName || state.user.name, ...extra })
-      });
-      const result = await response.json().catch(() => ({}));
-      if (!response.ok) throw new Error(result.error || 'Social action failed.');
+      if (runtime.fbAuth?.currentUser?.uid !== requestUid) throw new Error('Your account changed. Please retry this action.');
+
+      // App Check is optional only when the backend's enforcement switch is off.
+      // Send a native attestation whenever the Android plugin can provide one.
+      let appCheckToken = '';
+      if (window.Capacitor?.isNativePlatform?.()) {
+        try {
+          const { FirebaseAppCheck } = await import('./vendor/nexora-native-plugins.js');
+          const appCheckResult = await FirebaseAppCheck.getToken({ forceRefresh: false });
+          appCheckToken = String(appCheckResult?.token || '').trim();
+        } catch (appCheckError) {
+          console.warn('[NEXORA social] App Check token unavailable; the server will apply its configured policy.', appCheckError);
+        }
+      }
+
+      const controller = new AbortController();
+      const timeoutId = window.setTimeout(() => controller.abort(), 12000);
+      let response;
+      try {
+        response = await fetch(`${String(cfg.url).replace(/\\/$/, '')}/functions/v1/nexora-social`, {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            'apikey': cfg.publishableKey,
+            'Authorization': `Bearer ${token}`,
+            ...(appCheckToken ? { 'x-firebase-appcheck': appCheckToken } : {})
+          },
+          body: JSON.stringify({ action, seriesId, displayName: user.displayName || state.user.name, ...extra }),
+          signal: controller.signal
+        });
+      } catch (error) {
+        if (error?.name === 'AbortError') throw new Error('Social request timed out. Please try again.');
+        throw error;
+      } finally {
+        window.clearTimeout(timeoutId);
+      }
+      const result = await response.json().catch(() => null);
+      if (!response.ok) throw new Error(result?.error || 'Social action failed.');
+      if (!result || typeof result !== 'object' || Array.isArray(result)) {
+        throw new Error('The social service returned an invalid response.');
+      }
+      if (runtime.fbAuth?.currentUser?.uid !== requestUid) throw new Error('Your account changed before this action finished.');
       return result;
     }
 
