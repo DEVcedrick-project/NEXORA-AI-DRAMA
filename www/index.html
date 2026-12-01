@@ -1096,6 +1096,7 @@ import { initializeApp, getApps, deleteApp } from "/vendor/firebase.js";
       isClaimingWte: false,
       wteSession: null,
       wteStartInFlight: false,
+      wteNextStartRetryAt: 0,
       fbApp: null,
       fbAuth: null,
       fbDb: null,
@@ -3658,17 +3659,19 @@ import { initializeApp, getApps, deleteApp } from "/vendor/firebase.js";
     }
 
     async function startWatchEarnSession() {
-      if (runtime.wteSession || runtime.wteStartInFlight) return;
+      if (runtime.wteSession || runtime.wteStartInFlight || Date.now() < runtime.wteNextStartRetryAt) return;
       runtime.wteStartInFlight = true;
       try {
         const result = await requestWatchEarn('watch_start');
         if (result.code === 'DAILY_LIMIT_REACHED') {
+          runtime.wteNextStartRetryAt = Date.now() + 60000;
           state.wte.cycle = state.wte.maxCycles + 1;
           state.wte.readyToClaim = false;
           syncWteHud();
           return;
         }
         if (!result.ok || !result.sessionId) throw new Error('Could not start a secure episode reward session.');
+        runtime.wteNextStartRetryAt = 0;
         runtime.wteSession = { id: result.sessionId, cycle: Number(result.cycle) || 1, reward: Number(result.reward) || 10 };
         state.wte.cycle = runtime.wteSession.cycle;
         state.wte.elapsedSec = 0;
@@ -3676,6 +3679,7 @@ import { initializeApp, getApps, deleteApp } from "/vendor/firebase.js";
         renderWteCyclesGrid();
         syncWteHud();
       } catch (error) {
+        runtime.wteNextStartRetryAt = Date.now() + 15000;
         console.warn('[NEXORA Watch-to-Earn] Session start failed:', error);
         showToast(error.message || 'Episode rewards could not start. Please try again.');
       } finally {
