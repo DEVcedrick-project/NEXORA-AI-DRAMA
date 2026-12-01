@@ -940,7 +940,7 @@ import { initializeApp, getApps, deleteApp } from "/vendor/firebase.js";
       }
     };
 
-    const APP_CURRENT_VERSION = 'v2.6.93';
+    const APP_CURRENT_VERSION = 'v2.6.94';
     const APP_UPDATE_MANIFEST_URL = 'https://raw.githubusercontent.com/DEVcedrick-project/NEXORA-AI-DRAMA/main/update.json';
     const APP_UPDATE_CHECK_INTERVAL_MS = 30 * 60 * 1000;
     let updateCheckInFlight = null;
@@ -1079,6 +1079,7 @@ import { initializeApp, getApps, deleteApp } from "/vendor/firebase.js";
       rewardedPreload: null,
       rewardedPreloadPromise: null,
       rewardedPreloadInFlight: false,
+      rewardedTriggerElement: null,
       splashProgress: 0,
       splashReady: false,
       interstitialInFlight: false,
@@ -4393,7 +4394,7 @@ import { initializeApp, getApps, deleteApp } from "/vendor/firebase.js";
                   <button onclick="unlockEpisodeWithCoins('${series.id}', ${ep.num})" class="w-full py-2.5 px-4 rounded-2xl bg-gradient-to-r from-[#ff2e63] to-violet-600 text-white font-black text-xs shadow-lg">
                     🪙 Unlock with 30 Coins (Bal: ${getTotalCoins()})
                   </button>
-                  <button onclick="triggerRewardedAd()" data-idle-label="▶ Watch Ad to Earn 5 Coins" data-busy-label="Preparing Google Ad…" class="rewarded-ad-trigger w-full py-2.5 px-4 rounded-2xl bg-zinc-900 hover:bg-zinc-800 border border-amber-500/40 text-amber-300 font-extrabold text-xs">
+                  <button onclick="triggerRewardedAd(event)" data-idle-label="▶ Watch Ad to Earn 5 Coins" data-busy-label="Preparing Google Ad…" class="rewarded-ad-trigger w-full py-2.5 px-4 rounded-2xl bg-zinc-900 hover:bg-zinc-800 border border-amber-500/40 text-amber-300 font-extrabold text-xs">
                     ▶ Watch Ad to Earn 5 Coins
                   </button>
                 </div>
@@ -6279,18 +6280,27 @@ import { initializeApp, getApps, deleteApp } from "/vendor/firebase.js";
 
     function setRewardedAdButtonsBusy(busy, busyLabel = '') {
       const buttons = Array.from(document.querySelectorAll('.rewarded-ad-trigger'));
+      const activeButton = runtime.rewardedTriggerElement;
       buttons.forEach(element => {
         const idle = element.dataset.idleLabel || '▶ Watch';
-        const loading = busyLabel || element.dataset.busyLabel || 'Preparing…';
+        const isActiveButton = Boolean(busy) && element === activeButton;
+        // Keep every entry point locked during one account-bound reward attempt,
+        // but only show a loading label on the button the viewer actually tapped.
+        // This prevents Profile from appearing to load when the attempt began on
+        // a locked episode (and vice versa).
         element.disabled = Boolean(busy);
-        element.setAttribute('aria-busy', String(Boolean(busy)));
-        element.classList.toggle('opacity-60', Boolean(busy));
-        element.classList.toggle('cursor-wait', Boolean(busy));
-        element.textContent = busy ? loading : idle;
+        element.setAttribute('aria-busy', String(isActiveButton));
+        element.classList.toggle('opacity-60', isActiveButton);
+        element.classList.toggle('cursor-wait', isActiveButton);
+        if (!busy || isActiveButton) {
+          const loading = busyLabel || element.dataset.busyLabel || 'Preparing…';
+          element.textContent = busy ? loading : idle;
+        }
       });
+      if (!busy) runtime.rewardedTriggerElement = null;
     }
 
-    async function triggerRewardedAd() {
+    async function triggerRewardedAd(event) {
       if (state.adsWatchedToday >= state.maxAdsPerDay) {
         showToast('Daily rewarded ad limit reached (5/5). Come back tomorrow!');
         return;
@@ -6318,6 +6328,9 @@ import { initializeApp, getApps, deleteApp } from "/vendor/firebase.js";
       closeAllSheets();
       const adAttemptId = (runtime.adAttemptId || 0) + 1;
       runtime.adAttemptId = adAttemptId;
+      runtime.rewardedTriggerElement = event?.currentTarget?.closest?.('.rewarded-ad-trigger')
+        || event?.target?.closest?.('.rewarded-ad-trigger')
+        || (document.activeElement?.matches?.('.rewarded-ad-trigger') ? document.activeElement : null);
       runtime.adInFlight = true;
       runtime.adRewardClaimed = false;
       runtime.admobRewardAdLoaded = false;
@@ -6708,7 +6721,7 @@ import { initializeApp, getApps, deleteApp } from "/vendor/firebase.js";
       event.preventDefault();
       event.stopImmediatePropagation();
       if (button.disabled) return;
-      void triggerRewardedAd().catch(error => {
+      void triggerRewardedAd(event).catch(error => {
         console.error('[NEXORA ads] Watch button handler failed:', error);
         showToast('Could not start the rewarded ad: ' + getAdMobErrorText(error));
       });
