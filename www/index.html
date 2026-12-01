@@ -3648,11 +3648,22 @@ import { initializeApp, getApps, deleteApp } from "/vendor/firebase.js";
       const endpoint = (baseUrl.endsWith('/') ? baseUrl.slice(0, -1) : baseUrl) + '/functions/v1/nexora-admob-ssv';
       if (!cfg?.publishableKey || !endpoint.startsWith('https://')) throw new Error('Secure Watch-to-Earn service is not configured.');
       const idToken = await user.getIdToken();
-      const response = await fetch(endpoint, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json', 'apikey': cfg.publishableKey, 'Authorization': 'Bearer ' + idToken },
-        body: JSON.stringify(action === 'watch_start' ? { action: action } : { action: action, sessionId: sessionId })
-      });
+      const controller = new AbortController();
+      const requestTimer = window.setTimeout(() => controller.abort(), 12000);
+      let response;
+      try {
+        response = await fetch(endpoint, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', 'apikey': cfg.publishableKey, 'Authorization': 'Bearer ' + idToken },
+          body: JSON.stringify(action === 'watch_start' ? { action: action } : { action: action, sessionId: sessionId }),
+          signal: controller.signal
+        });
+      } catch (error) {
+        if (controller.signal.aborted) throw new Error('Watch-to-Earn service timed out. Please try again.');
+        throw error;
+      } finally {
+        window.clearTimeout(requestTimer);
+      }
       const payload = await response.json().catch(() => ({}));
       if (!response.ok) throw new Error(payload.error || 'Watch-to-Earn service is unavailable.');
       return payload;
@@ -3660,9 +3671,14 @@ import { initializeApp, getApps, deleteApp } from "/vendor/firebase.js";
 
     async function startWatchEarnSession() {
       if (runtime.wteSession || runtime.wteStartInFlight || Date.now() < runtime.wteNextStartRetryAt) return;
+      const startingUid = runtime.fbAuth?.currentUser?.uid || '';
+      if (!startingUid) return;
       runtime.wteStartInFlight = true;
       try {
         const result = await requestWatchEarn('watch_start');
+        // A session created for an account that signed out while the request
+        // was pending must never be attached to the newly signed-in account.
+        if (runtime.fbAuth?.currentUser?.uid !== startingUid) return;
         if (Number.isFinite(Number(result.earnedToday))) state.wte.earnedToday = Math.max(0, Number(result.earnedToday));
         if (result.code === 'DAILY_LIMIT_REACHED') {
           runtime.wteNextStartRetryAt = Date.now() + 60000;
@@ -3673,7 +3689,7 @@ import { initializeApp, getApps, deleteApp } from "/vendor/firebase.js";
         }
         if (!result.ok || !result.sessionId) throw new Error('Could not start a secure episode reward session.');
         runtime.wteNextStartRetryAt = 0;
-        runtime.wteSession = { id: result.sessionId, uid: runtime.fbAuth?.currentUser?.uid || '', cycle: Number(result.cycle) || 1, reward: Number(result.reward) || 10 };
+        runtime.wteSession = { id: result.sessionId, uid: startingUid, cycle: Number(result.cycle) || 1, reward: Number(result.reward) || 10 };
         state.wte.cycle = runtime.wteSession.cycle;
         state.wte.elapsedSec = 0;
         state.wte.readyToClaim = false;
@@ -3682,7 +3698,9 @@ import { initializeApp, getApps, deleteApp } from "/vendor/firebase.js";
       } catch (error) {
         runtime.wteNextStartRetryAt = Date.now() + 15000;
         console.warn('[NEXORA Watch-to-Earn] Session start failed:', error);
-        showToast(error.message || 'Episode rewards could not start. Please try again.');
+        if (runtime.fbAuth?.currentUser?.uid === startingUid) {
+          showToast(error.message || 'Episode rewards could not start. Please try again.');
+        }
       } finally {
         runtime.wteStartInFlight = false;
       }
@@ -3712,8 +3730,9 @@ import { initializeApp, getApps, deleteApp } from "/vendor/firebase.js";
 
     async function claimWteReward() {
       const currentUid = runtime.fbAuth?.currentUser?.uid || '';
-      if (!runtime.wteSession || !state.wte.readyToClaim || runtime.isClaimingWte) return;
-      if (!currentUid || runtime.wteSession.uid !== currentUid) {
+      const session = runtime.wteSession;
+      if (!session || !state.wte.readyToClaim || runtime.isClaimingWte) return;
+      if (!currentUid || session.uid !== currentUid) {
         runtime.wteSession = null;
         state.wte.elapsedSec = 0;
         state.wte.readyToClaim = false;
@@ -3724,7 +3743,10 @@ import { initializeApp, getApps, deleteApp } from "/vendor/firebase.js";
       runtime.isClaimingWte = true;
       syncWteHud();
       try {
-        const result = await requestWatchEarn('watch_claim', runtime.wteSession.id);
+        const result = await requestWatchEarn('watch_claim', session.id);
+        // Do not let a late response for account A overwrite account B's
+        // wallet UI or clear a new session started after an account switch.
+        if (runtime.fbAuth?.currentUser?.uid !== currentUid || runtime.wteSession?.id !== session.id) return;
         if (result.code === 'TOO_EARLY') {
           showToast('Keep watching the episode until the reward timer completes.');
           return;
@@ -3750,7 +3772,9 @@ import { initializeApp, getApps, deleteApp } from "/vendor/firebase.js";
         showToast('✓ ' + credited + ' permanent bonus coins added for watching an episode.');
       } catch (error) {
         console.warn('[NEXORA Watch-to-Earn] Claim failed:', error);
-        showToast(error.message || 'Episode reward could not be confirmed. Your balance was not changed.');
+        if (runtime.fbAuth?.currentUser?.uid === currentUid && runtime.wteSession?.id === session.id) {
+          showToast(error.message || 'Episode reward could not be confirmed. Your balance was not changed.');
+        }
       } finally {
         runtime.isClaimingWte = false;
         syncWteHud();
