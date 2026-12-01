@@ -846,6 +846,11 @@
             <div id="ota-progress-fill" class="h-full rounded-full bg-gradient-to-r from-violet-400 via-fuchsia-400 to-rose-400 transition-all duration-300" style="width: 0%"></div>
           </div>
           <div id="ota-progress-pct" class="text-[10px] font-mono font-bold text-zinc-400">Please wait</div>
+          <div class="grid grid-cols-2 gap-2 pt-1">
+            <button id="ota-minimize-button" type="button" onclick="minimizeOtaUpdate()" class="py-2.5 px-3 rounded-xl bg-white/[0.06] border border-white/10 text-zinc-200 font-bold text-xs active:scale-95 transition">Minimize</button>
+            <button id="ota-exit-button" type="button" onclick="exitOtaUpdate()" class="py-2.5 px-3 rounded-xl bg-rose-500/10 border border-rose-400/25 text-rose-200 font-bold text-xs active:scale-95 transition">Exit app</button>
+          </div>
+          <p class="text-[9px] leading-relaxed text-zinc-500">Minimize keeps the update running in the background. Exiting closes NEXORA; Android may stop background work if it reclaims the app.</p>
         </div>
 
         <div id="ota-action-buttons" class="relative grid grid-cols-2 gap-2 pt-1">
@@ -1789,6 +1794,28 @@ import { initializeApp, getApps, deleteApp } from "/vendor/firebase.js";
         }
       };
       await poll();
+    }
+
+    async function minimizeOtaUpdate() {
+      try {
+        const { NexoraUpdater } = await import('./vendor/nexora-native-plugins.js');
+        await NexoraUpdater.minimizeApp();
+      } catch (error) {
+        console.warn('[NEXORA Updater] Minimize failed', error);
+        showToast('Could not minimize NEXORA. Use your phone Home button instead.');
+      }
+    }
+
+    async function exitOtaUpdate() {
+      const confirmed = window.confirm('Exit NEXORA AI DRAMA now? The update may stop if Android closes the app in the background.');
+      if (!confirmed) return;
+      try {
+        const { NexoraUpdater } = await import('./vendor/nexora-native-plugins.js');
+        await NexoraUpdater.exitApp();
+      } catch (error) {
+        console.warn('[NEXORA Updater] Exit failed', error);
+        showToast('Could not close NEXORA. Please use your phone Back button.');
+      }
     }
 
     async function applySafeOtaSystemUpdate() {
