@@ -6319,6 +6319,7 @@ import { initializeApp, getApps, deleteApp } from "/vendor/firebase.js";
 
       runtime.rewardedPreloadUid = user.uid;
       runtime.rewardedPreloadInFlight = true;
+      updateAdMobStatusBadges();
       runtime.rewardedPreloadPromise = (async () => {
         try {
           const cfg = NEXORA_DEFAULT_CONFIG.aiDramaBackend;
@@ -6377,6 +6378,7 @@ import { initializeApp, getApps, deleteApp } from "/vendor/firebase.js";
           return null;
         } finally {
           runtime.rewardedPreloadInFlight = false;
+          updateAdMobStatusBadges();
           if (runtime.fbAuth?.currentUser?.uid !== user.uid) cleanupAdMobListeners();
           if (runtime.rewardedPreloadUid === user.uid) {
             runtime.rewardedPreloadPromise = null;
