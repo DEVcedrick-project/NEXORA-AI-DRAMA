@@ -507,6 +507,21 @@
           </div>
           <div id="wallet-history-list" class="divide-y divide-zinc-800/80 max-h-44 overflow-y-auto no-scrollbar"></div>
         </div>
+
+        <section class="p-4 rounded-3xl bg-gradient-to-br from-[#191624] to-[#101018] border border-violet-500/30 space-y-3">
+          <div class="flex items-center gap-2">
+            <span class="text-lg">✉️</span>
+            <div>
+              <h3 class="text-xs font-black uppercase tracking-wider text-white">Report & Contact Owner</h3>
+              <p class="text-[10px] text-zinc-400 mt-0.5">Send feedback, report a problem, or message the NEXORA owner</p>
+            </div>
+          </div>
+          <form onsubmit="sendOwnerReport(event)" class="space-y-2">
+            <textarea id="owner-report-message" required minlength="5" maxlength="3000" rows="4" placeholder="Write your message or describe the problem…" class="w-full resize-y rounded-xl bg-black/40 border border-zinc-700 focus:border-violet-400 px-3 py-2.5 text-xs text-white placeholder:text-zinc-500 outline-none"></textarea>
+            <button type="submit" class="w-full py-2.5 rounded-xl bg-gradient-to-r from-violet-600 to-fuchsia-600 text-white text-xs font-black active:scale-[.99] transition">Send Message to Owner</button>
+          </form>
+          <p class="text-[9px] text-zinc-500">Your email app will open with the message addressed to the NEXORA owner. Review and tap Send to deliver it.</p>
+        </section>
       </section>
 
     </div>
@@ -1692,8 +1707,9 @@ import { initializeApp, getApps, deleteApp } from "/vendor/firebase.js";
         recordContinueWatchingProgress(active.seriesId, active.epNum, (currentTime / video.duration) * 100);
       }
       try { video.pause(); } catch (_error) {}
-      document.querySelectorAll('video[id^="video-"]').forEach(item => {
-        if (item !== video) { try { item.pause(); } catch (_error) {} }
+      // Stop every media element (feed, previews, and any auxiliary player) during OTA.
+      document.querySelectorAll('video').forEach(item => {
+        try { item.pause(); } catch (_error) {}
       });
       saveAppState();
     }
@@ -5913,6 +5929,32 @@ import { initializeApp, getApps, deleteApp } from "/vendor/firebase.js";
       runtime.isSheetOpen = false;
       syncWalletUI();
     }
+    function sendOwnerReport(event) {
+      event?.preventDefault?.();
+      const field = document.getElementById('owner-report-message');
+      const message = String(field?.value || '').trim();
+      if (message.length < 5) {
+        showToast('Please enter a message before sending.');
+        field?.focus();
+        return;
+      }
+      const subject = 'NEXORA AI DRAMA — User Report / Message';
+      const userName = String(state.user?.name || 'Guest').trim();
+      const userEmail = String(state.user?.email || 'Not signed in').trim();
+      const userUid = String(state.user?.uid || 'Guest session').trim();
+      const body = [
+        message,
+        '',
+        '--- NEXORA User Details ---',
+        'Name: ' + userName,
+        'Email: ' + userEmail,
+        'User ID: ' + userUid,
+        'App: NEXORA AI DRAMA'
+      ].join('\\n');
+      const mailto = 'mailto:nexora.admin@gmail.com?subject=' + encodeURIComponent(subject) + '&body=' + encodeURIComponent(body);
+      window.location.href = mailto;
+    }
+
     function handleResetAppDataClick() {
       if (!runtime.resetConfirmStep) {
         runtime.resetConfirmStep = true;
@@ -5988,7 +6030,8 @@ import { initializeApp, getApps, deleteApp } from "/vendor/firebase.js";
       triggerRewardedAd,
       showAdPrivacyOptions,
       cancelActiveRewardedAd,
-      handleResetAppDataClick
+      handleResetAppDataClick,
+      sendOwnerReport
     });
 
     window.addEventListener('error', (event) => {
