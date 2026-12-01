@@ -445,6 +445,11 @@
           </div>
         </div>
 
+        <button type="button" onclick="document.getElementById('owner-report-card')?.scrollIntoView({behavior:'smooth',block:'center'})" class="w-full p-3 rounded-2xl bg-violet-500/10 border border-violet-400/30 text-left flex items-center justify-between gap-3 active:scale-[.99] transition">
+          <span class="flex items-center gap-2"><i data-lucide="message-square-warning" class="w-4 h-4 text-violet-300"></i><span><strong class="block text-xs text-white">Report a problem</strong><span class="block text-[10px] text-zinc-400">Message the NEXORA owner</span></span></span>
+          <i data-lucide="chevron-right" class="w-4 h-4 text-violet-300"></i>
+        </button>
+
         <div class="p-4 rounded-3xl bg-gradient-to-br from-[#191624] via-[#13131c] to-[#0e0e14] border border-amber-500/30 space-y-3">
           <div class="flex items-center justify-between">
             <div>
@@ -508,7 +513,7 @@
           <div id="wallet-history-list" class="divide-y divide-zinc-800/80 max-h-44 overflow-y-auto no-scrollbar"></div>
         </div>
 
-        <section class="p-4 rounded-3xl bg-gradient-to-br from-[#191624] to-[#101018] border border-violet-500/30 space-y-3">
+        <section id="owner-report-card" class="p-4 rounded-3xl bg-gradient-to-br from-[#191624] to-[#101018] border border-violet-500/30 space-y-3">
           <div class="flex items-center gap-2">
             <span class="text-lg">✉️</span>
             <div>
