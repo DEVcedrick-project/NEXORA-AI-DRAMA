@@ -92,6 +92,7 @@ assert(ssv.includes('query.slice(0, sigIndex)') && ssv.includes('lastIndexOf("&s
 assert(ssv.includes('ECDSA SSV signatures use ASN.1 DER encoding') && ssv.includes('Number.isSafeInteger(keyId)'), "SSV verifier must enforce DER ECDSA and numeric key ID validation.");
 assert(html.includes("dismissedBeforeReward") && html.includes("adRewardDismissResolve"), "Dismissed rewarded ads must release the waiting UI without crediting coins.");
 assert(html.includes("getToken({ forceRefresh: true })") && html.includes("refreshedAfter401"), "Push registration must refresh Firebase App Check as well as Firebase Auth after a 401.");
+assert(html.includes("async function callNexoraSocial") && html.includes("x-firebase-appcheck") && html.includes("readAppCheckToken(true)"), "Likes, comments and saved-list requests must send and refresh Firebase App Check attestation.");
 assert(html.includes("loadNexoraSavedSeries") && html.includes('callNexoraSocial("list_saves", "")'), "My List must restore the signed-in account's saved dramas from the server.");
 const social = fs.readFileSync("supabase/functions/nexora-social/index.ts", "utf8");
 assert(social.includes('action==="list_saves"') && social.includes('from("nexora_social_saves")') && social.includes('eq("user_id",userId)'), "Saved-list retrieval must be server-side and strictly scoped to the authenticated Firebase UID.");
