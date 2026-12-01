@@ -47,6 +47,18 @@ Deno.serve(async (req: Request) => {
       if (progressError) throw progressError;
       return reply(200, { ok: true, wallet: { ...(data || {}), ...(progress || {}) } });
     }
+    if (action === "daily_status") {
+      const timezone = String(body.timezone || "UTC").slice(0, 64);
+      const { data, error } = await client.rpc("nexora_daily_checkin_status", { p_user_id: uid, p_timezone: timezone });
+      if (error) throw error;
+      return reply(200, data || { ok: false });
+    }
+    if (action === "claim_daily_checkin") {
+      const timezone = String(body.timezone || "UTC").slice(0, 64);
+      const { data, error } = await client.rpc("nexora_claim_daily_checkin", { p_user_id: uid, p_timezone: timezone });
+      if (error) throw error;
+      return reply(200, data || { ok: false });
+    }
     if (action === "claim_pass") {
       const passId = String(body.passId || "");
       if (!["binge_3d", "vip_7d"].includes(passId)) return reply(400, { error: "Invalid pass." });
