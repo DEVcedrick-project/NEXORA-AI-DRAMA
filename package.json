@@ -1,6 +1,6 @@
 {
   "name": "nexora-ai-drama",
-  "version": "2.6.75",
+  "version": "2.6.76",
   "private": true,
   "description": "NEXORA AI DRAMA — Vertical Micro-Drama Streaming App with Firebase, Supabase & Capacitor AdMob",
   "scripts": {
@@ -24,6 +24,7 @@
     "firebase": "12.6.0",
     "@capacitor-firebase/app-check": "8.6.0",
     "@capacitor/app": "^8.0.0",
+    "@capacitor/browser": "^8.0.0",
     "@capacitor/clipboard": "^8.0.0"
   },
   "devDependencies": {

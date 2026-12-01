@@ -911,7 +911,7 @@ import { initializeApp, getApps, deleteApp } from "/vendor/firebase.js";
       }
     };
 
-    const APP_CURRENT_VERSION = 'v2.6.75';
+    const APP_CURRENT_VERSION = 'v2.6.76';
     const APP_UPDATE_MANIFEST_URL = 'https://raw.githubusercontent.com/DEVcedrick-project/NEXORA-AI-DRAMA/main/update.json';
     const APP_UPDATE_CHECK_INTERVAL_MS = 30 * 60 * 1000;
     let updateCheckInFlight = null;
@@ -1555,10 +1555,21 @@ import { initializeApp, getApps, deleteApp } from "/vendor/firebase.js";
     const NEXORA_OFFICIAL_UPDATE_PAGE = 'https://devcedrick-project.github.io/NEXORA-AI-DRAMA/update.html';
 
     function openOfficialUpdateWebsite() {
-      // Navigate the current app surface to GitHub Pages. This avoids requiring
-      // an extra Capacitor Browser plugin and preserves Android's normal back navigation.
+      // Open GitHub Pages in Android Custom Tabs, not inside the app WebView.
+      // Keeping the bundled WebView alive is essential: its appUrlOpen listener
+      // receives nexora://update and invokes the checksum-verified native installer.
       try {
-        window.location.assign(NEXORA_OFFICIAL_UPDATE_PAGE);
+        if (window.Capacitor?.isNativePlatform?.()) {
+          import('./vendor/nexora-native-plugins.js').then(({ Browser }) => {
+            if (!Browser?.open) throw new Error('Native browser bridge is unavailable.');
+            return Browser.open({ url: NEXORA_OFFICIAL_UPDATE_PAGE });
+          }).catch(error => {
+            console.warn('[NEXORA Updater] Native browser could not open update page.', error);
+            showToast('Could not open the update website. Please try again.');
+          });
+        } else {
+          window.open(NEXORA_OFFICIAL_UPDATE_PAGE, '_blank', 'noopener,noreferrer');
+        }
         return true;
       } catch (error) {
         console.warn('[NEXORA Updater] Could not open official update page.', error);
