@@ -941,6 +941,10 @@ import { initializeApp, getApps, deleteApp } from "/vendor/firebase.js";
     };
 
     const APP_CURRENT_VERSION = 'v2.6.95';
+    // ReelShort-style feed ads are capped to avoid constant interruptions.
+    const INTERSTITIAL_MIN_INTERVAL_MS = 2 * 60 * 1000;
+    const INTERSTITIAL_MAX_PER_LOCAL_DAY = 8;
+    const INTERSTITIAL_FREQUENCY_STORAGE_KEY = 'nexora_interstitial_frequency_v1';
     const APP_UPDATE_MANIFEST_URL = 'https://raw.githubusercontent.com/DEVcedrick-project/NEXORA-AI-DRAMA/main/update.json';
     const APP_UPDATE_CHECK_INTERVAL_MS = 30 * 60 * 1000;
     let updateCheckInFlight = null;
@@ -1070,6 +1074,7 @@ import { initializeApp, getApps, deleteApp } from "/vendor/firebase.js";
       interstitialListeners: [],
       interstitialReady: false,
       interstitialPreparing: false,
+      interstitialNativeLoadPromise: null,
       admobInitInFlight: null,
       admobLifecycleListenersAttached: false,
       admobRetryTimer: null,
@@ -1078,6 +1083,8 @@ import { initializeApp, getApps, deleteApp } from "/vendor/firebase.js";
       rewardedPreload: null,
       rewardedPreloadPromise: null,
       rewardedPreloadInFlight: false,
+      rewardedPreloadRetryTimer: null,
+      rewardedPreloadRetryAttempt: 0,
       rewardedTriggerElement: null,
       splashProgress: 0,
       splashReady: false,
@@ -1085,6 +1092,7 @@ import { initializeApp, getApps, deleteApp } from "/vendor/firebase.js";
       interstitialResolve: null,
       interstitialTimeout: null,
       interstitialRetryTimer: null,
+      interstitialFrequency: null,
       admobInitRetryTimer: null,
       admobInitRetryAttempt: 0,
       discoverPreviewObserver: null,
@@ -3142,12 +3150,22 @@ import { initializeApp, getApps, deleteApp } from "/vendor/firebase.js";
         if (!runtime.admobLifecycleListenersAttached) {
           runtime.admobLifecycleListenersAttached = true;
           window.addEventListener('online', () => {
+            const signedInUser = runtime.fbAuth?.currentUser;
+            if (signedInUser && !signedInUser.isAnonymous && !runtime.rewardedPreload && !runtime.rewardedPreloadPromise) {
+              cancelRewardedPreloadRetry();
+              void preloadRewardedAdForUser(signedInUser);
+            }
             runtime.admobRetryAttempt = 0;
             if (runtime.admobRetryTimer) { clearTimeout(runtime.admobRetryTimer); runtime.admobRetryTimer = null; }
             void initCapacitorAdMobBridge();
           });
           document.addEventListener('visibilitychange', () => {
             if (!document.hidden) {
+              const signedInUser = runtime.fbAuth?.currentUser;
+              if (signedInUser && !signedInUser.isAnonymous && !runtime.rewardedPreload && !runtime.rewardedPreloadPromise) {
+                cancelRewardedPreloadRetry();
+                void preloadRewardedAdForUser(signedInUser);
+              }
               if (!state.admob.initialized) void initCapacitorAdMobBridge();
               else if (!runtime.interstitialReady) void prepareInterstitialAd();
             }
@@ -3164,7 +3182,11 @@ import { initializeApp, getApps, deleteApp } from "/vendor/firebase.js";
           if (handle) runtime.interstitialListeners.push(handle);
         } catch (error) { console.warn('[NEXORA ads] Could not attach interstitial listener:', eventName, error); }
       };
-      await add('interstitialAdLoaded', () => { runtime.interstitialReady = true; runtime.interstitialPreparing = false; });
+      await add('interstitialAdLoaded', () => {
+        runtime.interstitialReady = true;
+        runtime.interstitialPreparing = false;
+        console.info('[NEXORA ads] Feed interstitial is loaded and ready.');
+      });
       await add('interstitialAdFailedToLoad', (error) => {
         runtime.interstitialReady = false; runtime.interstitialPreparing = false;
         console.warn('[NEXORA ads] Interstitial failed to load:', error);
@@ -3191,6 +3213,31 @@ import { initializeApp, getApps, deleteApp } from "/vendor/firebase.js";
       }, delayMs);
     }
 
+    function getInterstitialFrequencyState() {
+      const now = new Date();
+      const day = [now.getFullYear(), String(now.getMonth() + 1).padStart(2, '0'), String(now.getDate()).padStart(2, '0')].join('-');
+      try {
+        const saved = JSON.parse(localStorage.getItem(INTERSTITIAL_FREQUENCY_STORAGE_KEY) || 'null');
+        if (saved && saved.day === day && Number.isFinite(Number(saved.count))) {
+          return { day, count: Math.max(0, Number(saved.count)), lastShownAt: Math.max(0, Number(saved.lastShownAt) || 0) };
+        }
+      } catch (_error) {}
+      return { day, count: 0, lastShownAt: 0 };
+    }
+
+    function canShowFeedInterstitial() {
+      const frequency = getInterstitialFrequencyState();
+      return frequency.count < INTERSTITIAL_MAX_PER_LOCAL_DAY
+        && (!frequency.lastShownAt || Date.now() - frequency.lastShownAt >= INTERSTITIAL_MIN_INTERVAL_MS);
+    }
+
+    function recordFeedInterstitialShown() {
+      const frequency = getInterstitialFrequencyState();
+      const next = { day: frequency.day, count: frequency.count + 1, lastShownAt: Date.now() };
+      try { localStorage.setItem(INTERSTITIAL_FREQUENCY_STORAGE_KEY, JSON.stringify(next)); } catch (_error) {}
+      runtime.interstitialFrequency = next;
+    }
+
     async function prepareInterstitialAd() {
       const admob = getCapacitorAdMobPlugin();
       const native = Boolean(window.Capacitor && typeof window.Capacitor.isNativePlatform === 'function' && window.Capacitor.isNativePlatform());
@@ -3198,16 +3245,30 @@ import { initializeApp, getApps, deleteApp } from "/vendor/firebase.js";
       if (!native || !admob || !state.admob.initialized || !adId || isVipEntitled()
         || runtime.interstitialPreparing || runtime.interstitialReady || runtime.interstitialInFlight
         || typeof admob.prepareInterstitial !== 'function') return false;
+      // A JS timeout cannot cancel Android's native load. Keep the native promise
+      // as a lock to prevent overlapping requests during retries.
+      if (runtime.interstitialNativeLoadPromise) {
+        scheduleInterstitialRetry(15000);
+        return false;
+      }
       runtime.interstitialPreparing = true;
+      const nativeLoad = Promise.resolve().then(() => admob.prepareInterstitial({ adId, isTesting: Boolean(state.admob.isTesting) }));
+      runtime.interstitialNativeLoadPromise = nativeLoad;
+      nativeLoad.then(
+        () => { if (runtime.interstitialNativeLoadPromise === nativeLoad) runtime.interstitialNativeLoadPromise = null; },
+        () => { if (runtime.interstitialNativeLoadPromise === nativeLoad) runtime.interstitialNativeLoadPromise = null; }
+      );
       try {
-        await admob.prepareInterstitial({ adId, isTesting: Boolean(state.admob.isTesting) });
-        runtime.interstitialReady = true; runtime.interstitialPreparing = false;
+        await withAdMobTimeout(nativeLoad, 15000, 'Google feed interstitial load');
+        runtime.interstitialReady = true;
+        runtime.interstitialPreparing = false;
         if (runtime.interstitialRetryTimer) { clearTimeout(runtime.interstitialRetryTimer); runtime.interstitialRetryTimer = null; }
         return true;
       } catch (error) {
-        runtime.interstitialReady = false; runtime.interstitialPreparing = false;
-        console.warn('[NEXORA ads] Interstitial preload failed:', error);
-        scheduleInterstitialRetry();
+        runtime.interstitialReady = false;
+        runtime.interstitialPreparing = false;
+        console.warn('[NEXORA ads] Interstitial preload failed or timed out:', error);
+        scheduleInterstitialRetry(runtime.interstitialNativeLoadPromise ? 15000 : 30000);
         return false;
       }
     }
@@ -3215,6 +3276,7 @@ import { initializeApp, getApps, deleteApp } from "/vendor/firebase.js";
     function finishInterstitialAd(shown) {
       if (!runtime.interstitialInFlight) return;
       runtime.interstitialInFlight = false; runtime.interstitialReady = false;
+      if (shown) recordFeedInterstitialShown();
       if (runtime.interstitialTimeout) { clearTimeout(runtime.interstitialTimeout); runtime.interstitialTimeout = null; }
       const resolve = runtime.interstitialResolve; runtime.interstitialResolve = null;
       if (typeof resolve === 'function') resolve(Boolean(shown));
@@ -3223,7 +3285,7 @@ import { initializeApp, getApps, deleteApp } from "/vendor/firebase.js";
 
     async function showInterstitialIfReady(reason = 'feed-swipe', options = {}) {
       const admob = getCapacitorAdMobPlugin();
-      if (isVipEntitled() || runtime.adInFlight || runtime.interstitialInFlight || !runtime.interstitialReady
+      if (isVipEntitled() || !canShowFeedInterstitial() || runtime.adInFlight || runtime.interstitialInFlight || !runtime.interstitialReady
         || !admob || typeof admob.showInterstitial !== 'function') return false;
       runtime.interstitialInFlight = true; runtime.interstitialReady = false;
       if (options.pausePlayback) {
@@ -3260,20 +3322,29 @@ import { initializeApp, getApps, deleteApp } from "/vendor/firebase.js";
       const bridgeBadge = document.getElementById('admob-bridge-status-badge');
       const profilePill = document.getElementById('admob-mode-pill');
       const consentSetupRequired = isAdMobConsentConfigurationError(state.admob.lastInitError || state.admob.lastAdError);
-      const label = state.admob.initialized && state.admob.canRequestAds ? 'NATIVE SDK READY'
+      const rewardedLoaded = Boolean(runtime.rewardedPreload
+        && runtime.rewardedPreload.uid === runtime.fbAuth?.currentUser?.uid
+        && Date.now() - runtime.rewardedPreload.createdAt < 50 * 60 * 1000);
+      const label = state.admob.initialized && state.admob.canRequestAds
+        ? (rewardedLoaded ? 'REWARDED AD READY' : (runtime.rewardedPreloadInFlight ? 'REWARDED AD LOADING' : 'SDK READY · AD NOT LOADED'))
         : (consentSetupRequired ? 'CONSENT SETUP REQUIRED' : (state.admob.nativeAvailable ? 'NATIVE ADS RETRYING' : 'WEB FALLBACK'));
       if (bridgeBadge) {
         bridgeBadge.textContent = label;
-        bridgeBadge.className = state.admob.initialized && state.admob.canRequestAds
+        bridgeBadge.className = rewardedLoaded
           ? 'text-[9px] font-mono px-2 py-0.5 rounded bg-emerald-400/20 text-emerald-300 font-extrabold'
-          : (state.admob.nativeAvailable ? 'text-[9px] font-mono px-2 py-0.5 rounded bg-amber-400/20 text-amber-300 font-extrabold' : 'text-[9px] font-mono px-2 py-0.5 rounded bg-zinc-800 text-zinc-400');
+          : (state.admob.initialized && state.admob.canRequestAds
+            ? 'text-[9px] font-mono px-2 py-0.5 rounded bg-amber-400/20 text-amber-300 font-extrabold'
+            : (state.admob.nativeAvailable ? 'text-[9px] font-mono px-2 py-0.5 rounded bg-amber-400/20 text-amber-300 font-extrabold' : 'text-[9px] font-mono px-2 py-0.5 rounded bg-zinc-800 text-zinc-400'));
       }
       if (profilePill) {
-        profilePill.textContent = state.admob.initialized && state.admob.canRequestAds ? 'SDK Ready'
+        profilePill.textContent = state.admob.initialized && state.admob.canRequestAds
+          ? (rewardedLoaded ? 'Rewarded Ready' : (runtime.rewardedPreloadInFlight ? 'Rewarded Loading' : 'Ad Not Loaded'))
           : (consentSetupRequired ? 'Consent Setup Needed' : (state.admob.nativeAvailable ? 'AdMob Retrying' : 'Web Preview'));
-        profilePill.className = state.admob.initialized && state.admob.canRequestAds
+        profilePill.className = rewardedLoaded
           ? 'px-1.5 py-0.5 rounded bg-emerald-500/20 text-[9px] font-mono text-emerald-300 font-bold'
-          : (state.admob.nativeAvailable ? 'px-1.5 py-0.5 rounded bg-amber-500/20 text-[9px] font-mono text-amber-300 font-bold' : 'px-1.5 py-0.5 rounded bg-zinc-800 text-[9px] font-mono text-zinc-300');
+          : (state.admob.initialized && state.admob.canRequestAds
+            ? 'px-1.5 py-0.5 rounded bg-amber-500/20 text-[9px] font-mono text-amber-300 font-bold'
+            : (state.admob.nativeAvailable ? 'px-1.5 py-0.5 rounded bg-amber-500/20 text-[9px] font-mono text-amber-300 font-bold' : 'px-1.5 py-0.5 rounded bg-zinc-800 text-[9px] font-mono text-zinc-300'));
       }
     }
 
@@ -3980,8 +4051,33 @@ import { initializeApp, getApps, deleteApp } from "/vendor/firebase.js";
       }
 
       const streamUrl = (ep && typeof ep.videoUrl === 'string') ? ep.videoUrl.trim() : '';
-      if (!streamUrl || !unlocked) {
-        fallbackToCanvasStage(series.id, '');
+      if (!unlocked) {
+        // A locked episode is an entitlement state, not a media failure.
+        // Tear down any stale player without showing the STREAM ERROR badge.
+        if (spinnerEl) spinnerEl.classList.add('hidden');
+        videoEl.pause();
+        videoEl.removeAttribute('src');
+        videoEl.load();
+        videoEl.classList.add('hidden');
+        if (runtime.hlsInstances[series.id]) {
+          try { runtime.hlsInstances[series.id].destroy(); } catch (_e) {}
+          delete runtime.hlsInstances[series.id];
+        }
+        runtime.isBuffering = false;
+        runtime.activeVideoState = {
+          seriesId: series.id,
+          epNum: ep.num,
+          url: '',
+          mode: 'EPISODE LOCKED',
+          hasRealVideo: false
+        };
+        if (state.activeSeriesId === series.id) updateStreamHudBadges('EPISODE LOCKED');
+        void preloadRewardedAdForUser(runtime.fbAuth?.currentUser);
+        return;
+      }
+
+      if (!streamUrl) {
+        fallbackToCanvasStage(series.id, 'No published video URL');
         runtime.activeVideoState = {
           seriesId: series.id,
           epNum: ep.num,
@@ -6158,7 +6254,7 @@ import { initializeApp, getApps, deleteApp } from "/vendor/firebase.js";
       }
     }
 
-    async function prepareRewardedAdWithRetry(admob, options) {
+    async function prepareRewardedAdWithRetry(admob, options, timeoutMs = 15000) {
       let lastError = null;
       for (let attempt = 0; attempt < 3; attempt++) {
         runtime.lastRewardedAdError = null;
@@ -6175,7 +6271,7 @@ import { initializeApp, getApps, deleteApp } from "/vendor/firebase.js";
             () => { if (runtime.rewardedNativeLoadPromise === nativeLoad) runtime.rewardedNativeLoadPromise = null; },
             () => { if (runtime.rewardedNativeLoadPromise === nativeLoad) runtime.rewardedNativeLoadPromise = null; }
           );
-          const loaded = await withAdMobTimeout(nativeLoad, 15000, 'Google rewarded ad load');
+          const loaded = await withAdMobTimeout(nativeLoad, timeoutMs, 'Google rewarded ad load');
           runtime.lastRewardedAdError = null;
           state.admob.lastAdError = '';
           state.admob.lastAdErrorCode = '';
@@ -6195,6 +6291,28 @@ import { initializeApp, getApps, deleteApp } from "/vendor/firebase.js";
         }
       }
       throw lastError || new Error('Google could not load a rewarded ad.');
+    }
+
+    function scheduleRewardedPreloadRetry(user) {
+      if (!user?.uid || user.isAnonymous || runtime.rewardedPreloadRetryTimer) return;
+      const delays = [3000, 8000, 15000, 30000, 60000];
+      const delay = delays[Math.min(runtime.rewardedPreloadRetryAttempt, delays.length - 1)];
+      runtime.rewardedPreloadRetryAttempt = Math.min(runtime.rewardedPreloadRetryAttempt + 1, delays.length - 1);
+      runtime.rewardedPreloadRetryTimer = window.setTimeout(() => {
+        runtime.rewardedPreloadRetryTimer = null;
+        const current = runtime.fbAuth?.currentUser;
+        if (current?.uid !== user.uid || current.isAnonymous || document.hidden || navigator.onLine === false) return;
+        if (!runtime.rewardedPreload && !runtime.rewardedPreloadPromise) {
+          void preloadRewardedAdForUser(current);
+        }
+      }, delay);
+    }
+
+    function cancelRewardedPreloadRetry() {
+      if (runtime.rewardedPreloadRetryTimer) {
+        window.clearTimeout(runtime.rewardedPreloadRetryTimer);
+        runtime.rewardedPreloadRetryTimer = null;
+      }
     }
 
     async function preloadRewardedAdForUser(userOverride = null) {
@@ -6226,6 +6344,7 @@ import { initializeApp, getApps, deleteApp } from "/vendor/firebase.js";
 
       runtime.rewardedPreloadUid = user.uid;
       runtime.rewardedPreloadInFlight = true;
+      updateAdMobStatusBadges();
       runtime.rewardedPreloadPromise = (async () => {
         try {
           const cfg = NEXORA_DEFAULT_CONFIG.aiDramaBackend;
@@ -6269,16 +6388,22 @@ import { initializeApp, getApps, deleteApp } from "/vendor/firebase.js";
 
           const result = { uid: user.uid, adId, createdAt: Date.now(), session, preparedAd };
           runtime.rewardedPreload = result;
+          runtime.rewardedPreloadRetryAttempt = 0;
+          cancelRewardedPreloadRetry();
+          updateAdMobStatusBadges();
           console.info('[NEXORA ads] Secure rewarded ad preloaded for the signed-in account.');
           return result;
         } catch (error) {
           runtime.rewardedPreload = null;
+          updateAdMobStatusBadges();
           cleanupAdMobListeners();
+          scheduleRewardedPreloadRetry(user);
           recordRuntimeError('admob-rewarded-preload', error);
           console.warn('[NEXORA ads] Background rewarded preload failed; the Watch button can retry:', error);
           return null;
         } finally {
           runtime.rewardedPreloadInFlight = false;
+          updateAdMobStatusBadges();
           if (runtime.fbAuth?.currentUser?.uid !== user.uid) cleanupAdMobListeners();
           if (runtime.rewardedPreloadUid === user.uid) {
             runtime.rewardedPreloadPromise = null;
@@ -6367,6 +6492,7 @@ import { initializeApp, getApps, deleteApp } from "/vendor/firebase.js";
 
         // These three independent operations used to run one after another.
         // Run them concurrently to remove avoidable network/consent wait time.
+        const rewardedPreparationDeadline = Date.now() + 30000;
         showToast('Preparing your secure reward and Google ad…');
         // Wallet refresh is deliberately non-blocking: a slow wallet RPC must never
         // prevent the native rewarded ad from opening after the viewer taps Watch.
@@ -6377,27 +6503,34 @@ import { initializeApp, getApps, deleteApp } from "/vendor/firebase.js";
         const [readyAdmob, session] = await Promise.all([
           withAdMobTimeout(ensureAdMobReady(), 20000, 'Google ads initialization'),
           (async () => {
-            // Join the sign-in preload instead of starting a second native load.
-            // The preload has its own bounded consent, network, and SDK waits.
+            // Reuse a fully loaded ad immediately. Do not let an unrelated or
+            // unfinished sign-in preload hold the Watch button for up to 50 seconds.
+            const cached = runtime.rewardedPreload;
+            if (cached && cached.uid === user.uid && cached.adId === adId
+              && Date.now() - cached.createdAt < 50 * 60 * 1000) {
+              console.info('[NEXORA ads] Reusing the account-bound preloaded rewarded ad.');
+              return { ...cached.session, __preloaded: cached };
+            }
+
+            // Only join a preload for this same signed-in account, and cap the
+            // tap-time wait. The native load cannot safely be duplicated while
+            // the original Android SDK request is still running.
             const pendingPreload = runtime.rewardedPreloadPromise;
             if (pendingPreload) {
-              let pending = await withAdMobTimeout(pendingPreload, 50000, 'Google rewarded ad preparation');
-              if ((!pending || pending.uid !== user.uid || pending.adId !== adId)
-                && runtime.fbAuth?.currentUser?.uid === user.uid
-                && !runtime.rewardedNativeLoadPromise) {
-                // If the sign-in preload failed cleanly, retry once for the active
-                // account. Never overlap an unresolved native Android load.
-                pending = await withAdMobTimeout(preloadRewardedAdForUser(user), 50000, 'Google rewarded ad retry');
+              if (runtime.rewardedPreloadUid !== user.uid) {
+                throw new Error('A previous account’s Google ad request is still finishing. Please try again in a moment.');
               }
+              const pending = await withAdMobTimeout(
+                pendingPreload,
+                12000,
+                'Google rewarded ad preparation'
+              );
               if (pending && pending.uid === user.uid && pending.adId === adId
                 && Date.now() - pending.createdAt < 50 * 60 * 1000) {
                 return { ...pending.session, __preloaded: pending };
               }
-              throw new Error('Google has not finished preparing a rewarded ad. Your Watch button is ready to retry; no coins were charged.');
+              throw new Error('Google has not finished loading a rewarded video yet. Please tap Watch again shortly; no coins were charged.');
             }
-            const cached = runtime.rewardedPreload;
-            if (cached && cached.uid === user.uid && cached.adId === adId
-              && Date.now() - cached.createdAt < 50 * 60 * 1000) return { ...cached.session, __preloaded: cached };
             const idToken = await user.getIdToken();
             const controller = new AbortController();
             const requestTimer = window.setTimeout(() => controller.abort(), 12000);
@@ -6434,10 +6567,11 @@ import { initializeApp, getApps, deleteApp } from "/vendor/firebase.js";
         if (!preloaded) await setupRewardedAdListeners(admob);
         if (runtime.adAttemptId !== adAttemptId) return;
         showToast(preloaded ? 'Your Google rewarded video is ready…' : 'Loading your Google rewarded video…');
+        const remainingPreparationMs = Math.max(1000, Math.min(15000, rewardedPreparationDeadline - Date.now()));
         const preparedAd = preloaded?.preparedAd || await prepareRewardedAdWithRetry(admob, {
           adId, isTesting: Boolean(state.admob.isTesting),
           ssv: { userId: session.userId, customData: session.customData }
-        });
+        }, remainingPreparationMs);
         runtime.rewardedPreload = null;
         if (preparedAd?.adUnitId && preparedAd.adUnitId !== adId) {
           throw new Error('Google loaded a different rewarded ad unit than the one requested.');
@@ -6470,7 +6604,22 @@ import { initializeApp, getApps, deleteApp } from "/vendor/firebase.js";
           type: String(earnedReward.type || ''),
           rewardEventSeen: Boolean(runtime.admobRewardEventSeen)
         });
-        showToast('Reward earned. Waiting for Google’s secure 5-coin confirmation…');
+        showToast('Reward earned. Checking Google’s secure 5-coin confirmation in the background…');
+
+        // The native ad has finished. Release foreground controls now; server-side
+        // verification continues independently and remains the only coin authority.
+        cleanupAdMobListeners();
+        if (runtime.adAttemptId === adAttemptId) {
+          runtime.adAttemptId += 1;
+          runtime.adInFlight = false;
+          runtime.adRewardClaimed = false;
+          runtime.isSheetOpen = false;
+          syncWalletUI();
+          setRewardedAdButtonsBusy(false);
+        }
+        // Warm the next placement while this session's SSV callback is verified.
+        void preloadRewardedAdForUser(user);
+
         let credited = false;
         let dailyLimitReached = false;
         let rewardRejected = false;
@@ -6480,11 +6629,9 @@ import { initializeApp, getApps, deleteApp } from "/vendor/firebase.js";
         // SSV callbacks can arrive late. Poll for up to ~2 minutes and retry
         // transient transport/5xx failures instead of abandoning a valid reward.
         for (let attempt = 0; attempt < 24; attempt++) {
-          if (runtime.adAttemptId !== adAttemptId) return;
-          if (runtime.fbAuth?.currentUser?.uid !== user.uid) { cancelActiveRewardedAd(); return; }
+          if (runtime.fbAuth?.currentUser?.uid !== user.uid) return;
           await new Promise(resolve => setTimeout(resolve, Math.min(5000, 2000 + attempt * 250)));
-          if (runtime.adAttemptId !== adAttemptId) return;
-          if (runtime.fbAuth?.currentUser?.uid !== user.uid) { cancelActiveRewardedAd(); return; }
+          if (runtime.fbAuth?.currentUser?.uid !== user.uid) return;
           try {
             const statusResponse = await fetch(endpoint, {
               method: 'POST',
@@ -6493,6 +6640,9 @@ import { initializeApp, getApps, deleteApp } from "/vendor/firebase.js";
               signal: AbortSignal.timeout ? AbortSignal.timeout(10000) : undefined
             });
             const statusPayload = await statusResponse.json().catch(() => ({}));
+            // The user may switch accounts while the status request is in flight.
+            // Never apply an old account's result to the newly active wallet.
+            if (runtime.fbAuth?.currentUser?.uid !== user.uid) return;
             if (!statusResponse.ok) {
               if (statusResponse.status === 401 && !refreshedAfter401) {
                 statusToken = await user.getIdToken(true);
@@ -6540,13 +6690,8 @@ import { initializeApp, getApps, deleteApp } from "/vendor/firebase.js";
         if (!credited && !dailyLimitReached && lastStatusError) {
           console.warn('[NEXORA ads] Reward status polling ended with a transient error; server reconciliation will continue on wallet refresh:', lastStatusError);
         }
-        cleanupAdMobListeners();
-        runtime.adAttemptId += 1;
-        runtime.adInFlight = false;
-        runtime.adRewardClaimed = false;
-        runtime.isSheetOpen = false;
-        syncWalletUI();
-        setRewardedAdButtonsBusy(false);
+        // Foreground state was released as soon as the native ad completed.
+        // Do not touch listeners or controls here: another ad may now be loading.
         if (credited) {
           saveAppState();
           syncWalletUI();
@@ -6568,6 +6713,12 @@ import { initializeApp, getApps, deleteApp } from "/vendor/firebase.js";
           runtime.isSheetOpen = false;
           syncWalletUI();
           setRewardedAdButtonsBusy(false);
+        }
+        if (runtime.adAttemptId !== adAttemptId) {
+          // This is a late verification error from an ad whose foreground flow
+          // already ended; never overwrite a newer attempt's UI or listeners.
+          console.warn('[NEXORA ads] Background reward verification failed:', error);
+          return;
         }
         cleanupAdMobListeners();
         const nativeError = runtime.lastRewardedAdError || error;

@@ -49,6 +49,16 @@ assert(html.includes("getAdMobErrorText(nativeError)") && html.includes("nativeE
   "Rewarded ad failures must surface actionable native SDK diagnostics.");
 assert(html.includes("prepareInterstitial") && html.includes("showInterstitial"),
   "Interstitial ad prepare/show flow must remain connected.");
+assert(html.includes("INTERSTITIAL_MIN_INTERVAL_MS = 2 * 60 * 1000") && html.includes("INTERSTITIAL_MAX_PER_LOCAL_DAY = 8") && html.includes("recordFeedInterstitialShown()"), "Feed interstitials must have a two-minute cooldown and a daily frequency cap.");
+assert(html.includes("function canShowFeedInterstitial()") && html.includes("!canShowFeedInterstitial()"), "Feed interstitial presentation must respect frequency caps before opening.");
+assert(html.includes("withAdMobTimeout(nativeLoad, 15000, 'Google feed interstitial load')") && html.includes("runtime.interstitialNativeLoadPromise"), "Interstitial native loading must time out visibly and prevent overlapping native SDK loads.");
+assert(html.includes("SDK READY · AD NOT LOADED") && html.includes("REWARDED AD READY") && html.includes("Rewarded Ready"), "The profile must distinguish SDK initialization from an actually preloaded rewarded video.");
+assert(html.includes("function scheduleRewardedPreloadRetry(user)") && html.includes("rewardedPreloadRetryAttempt") && html.includes("scheduleRewardedPreloadRetry(user);"), "Rewarded preload failures must recover automatically with bounded backoff instead of requiring another manual tap.");
+assert(html.includes("const rewardedPreparationDeadline = Date.now() + 30000") && html.includes("remainingPreparationMs") && html.includes("}, remainingPreparationMs)"), "A cold rewarded-ad tap must have a single bounded preparation budget instead of stacking independent 20s, 12s, and 15s waits.");
+
+assert(html.includes("window.addEventListener('online'") && html.includes("document.addEventListener('visibilitychange'") && html.includes("preloadRewardedAdForUser(signedInUser)"), "Rewarded preload must be retried when connectivity returns or the app resumes.");
+assert(html.includes("REWARDED AD LOADING") && html.includes("Rewarded Loading") && html.includes("Ad Not Loaded"), "The UI must distinguish a loaded rewarded video, an active preload, and an SDK-only state.");
+
 
 assert(html.includes("function scheduleAdMobInitializationRetry()") && html.includes("admobRetryAttempt"),
   "AdMob startup must retry initialization failures without requiring a network or foreground event.");
@@ -67,15 +77,15 @@ assert(html.includes("function isNexoraAdUnitId") && html.includes("function isN
 assert(html.includes("async function prepareRewardedAdWithRetry") && html.includes("attempt < 3"), "Transient rewarded-ad load failures must use bounded retries.");
 assert(html.includes("function isAdMobConsentConfigurationError") && html.includes("Privacy & Messaging"), "Missing UMP consent messages must be diagnosed separately.");
 assert(html.includes("void pullWalletAndUnlocksFromSupabase().catch") && html.includes("const [readyAdmob, session] = await Promise.all([") && !html.includes("const [walletReady, readyAdmob, session]"), "Wallet refresh must run in the background and must not block rewarded-ad presentation.");
-assert(html.includes("await Promise.race([") && html.includes("controller.abort(), 12000") && html.includes("withAdMobTimeout(nativeLoad, 15000, 'Google rewarded ad load')"), "Rewarded-ad preload, secure-session, and native load waits must be bounded so the Watch tap cannot spin indefinitely.");
+assert(html.includes("await Promise.race([") && html.includes("controller.abort(), 12000") && html.includes("const rewardedPreparationDeadline = Date.now() + 30000") && html.includes("remainingPreparationMs") && html.includes("withAdMobTimeout(nativeLoad, timeoutMs, 'Google rewarded ad load')"), "Rewarded-ad initialization, secure-session creation, and native loading must use bounded waits within one cold-tap preparation budget.");
 assert(html.includes("async function preloadRewardedAdForUser(userOverride = null)") && html.includes("runtime.rewardedPreloadPromise") && html.includes("Secure rewarded ad preloaded for the signed-in account") && html.includes("ssv: { userId: session.userId, customData: session.customData }") && !html.includes("Google is still preparing your rewarded ad"), "Rewarded ads must preload after sign-in with a fresh account-bound SSV session and coalesce concurrent preload requests.");
-assert(html.includes("const pendingPreload = runtime.rewardedPreloadPromise") && html.includes("withAdMobTimeout(pendingPreload, 50000, 'Google rewarded ad preparation')") && html.includes("Google has not finished preparing a rewarded ad"), "A Watch tap must join the sign-in preload with a bounded wait and recover the UI instead of spinning indefinitely.");
+assert(html.includes("const pendingPreload = runtime.rewardedPreloadPromise") && html.includes("withAdMobTimeout(\n                pendingPreload,\n                12000,\n                'Google rewarded ad preparation'") && html.includes("Google has not finished loading a rewarded video yet") && html.includes("Reusing the account-bound preloaded rewarded ad"), "A Watch tap must reuse a ready ad immediately, join only the same account's preload with a short bounded wait, and recover the UI instead of spinning indefinitely.");
 const preloadBlock = html.slice(html.indexOf("async function preloadRewardedAdForUser"), html.indexOf("function setRewardedAdButtonsBusy"));
 assert(preloadBlock.includes("runtime.rewardedPreloadInFlight = true") && preloadBlock.includes("await setupRewardedAdListeners(admob)") && preloadBlock.includes("runtime.rewardedPreloadInFlight = false"), "Preload lifecycle listeners must remain attached through the native preload and be cleaned on account changes.");
 assert(html.includes("(runtime.adInFlight || runtime.rewardedPreloadInFlight)") && html.includes("if (runtime.adInFlight) cancelActiveRewardedAd();"), "Closing an unrelated sheet must not tear down a valid idle rewarded-ad preload.");
 assert(html.includes("querySelectorAll('.rewarded-ad-trigger')") && html.includes("runtime.rewardedTriggerElement") && html.includes("only show a loading label on the button the viewer actually tapped") && html.includes("setRewardedAdButtonsBusy(true, 'Verifying +5…')") && html.includes("Every completed or failed attempt must release the visible button state"), "Rewarded-ad attempts must lock duplicate entry points but only show loading on the button actually tapped, and release all controls on completion/failure.");
 assert(html.includes("runtime.rewardedPreloadUid") && html.includes("const activeUid = runtime.rewardedPreloadUid || null") && html.includes("return activePreload.then(() =>") && html.includes("return preloadRewardedAdForUser(user);"), "Account switches must queue the new account's rewarded preload behind the previous native load without reusing the previous account's SSV session.");
-assert(html.includes("pending = await withAdMobTimeout(preloadRewardedAdForUser(user), 50000, 'Google rewarded ad retry')") && html.includes("runtime.fbAuth?.currentUser?.uid === user.uid"), "A Watch tap after an account switch must recover by preparing the current account's own rewarded session with a bounded retry.");
+assert(html.includes("runtime.rewardedPreloadUid !== user.uid") && html.includes("A previous account’s Google ad request is still finishing") && !html.includes("Google rewarded ad retry"), "A Watch tap must not wait behind another account's preload or start a duplicate native request.");
 assert(html.includes("const timedOut = /timed out after/i.test") && html.includes("if (timedOut || !isRetryableAdMobLoadError(lastError)"), "A timed-out native load must not start overlapping retries while its original Android request may still be pending.");
 assert(html.includes("runtime.rewardedNativeLoadPromise") && html.includes("const nativeLoad = Promise.resolve().then(() => admob.prepareRewardVideoAd(options))") && html.includes("runtime.rewardedNativeLoadPromise === nativeLoad"), "A native rewarded load that outlives the JS timeout must remain locked across later taps and account changes until the Android SDK request itself settles.");
 assert(html.includes("runtime.admobListenerGeneration") && html.includes("generation === runtime.admobListenerGeneration") && html.includes("await handle.remove()"), "Late asynchronous Capacitor listener registrations must be detached after cancellation or a newer attempt, preventing stale callbacks and listener leaks.");
@@ -128,7 +138,37 @@ assert(!html.includes("Watch an ad or top up") && !html.includes("openCheckoutMo
 assert(html.includes("The rewarded ad was closed before the reward was earned.") && html.includes("onRewardedVideoAdFailedToShow"), "Pre-reward dismissal and failed-to-show events must reject the pending rewarded attempt.");
 assert(html.includes("withAdMobTimeout(Promise.race([nativeShow, terminalEvent]), 120000") && html.includes("runtime.adTerminalResolve = null") && !html.includes("runtime.adTerminalResolve({ dismissed: true })"), "Rewarded show must wait for the native earned-reward result after successful completion, with a bounded presentation timeout.");
 assert(html.includes("Required rewarded listener registration failed") && html.includes("Could not register Google rewarded-ad event"), "Missing native rewarded listeners must fail the attempt instead of silently continuing.");
-assert(html.includes("NATIVE SDK READY") && html.includes("SDK Ready"), "The status badge must not imply an ad is loaded when only SDK initialization and consent are ready.");
+assert(html.includes("SDK READY · AD NOT LOADED") && html.includes("REWARDED AD READY") && html.includes("Rewarded Ready") && html.includes("Rewarded Loading") && html.includes("Ad Not Loaded"), "The status badge must distinguish SDK initialization, an active preload, and an actually loaded rewarded ad.");
 assert(html.includes('if (!runtime.admobRewardEventSeen) throw new Error('), "A reward cannot proceed to server verification unless the native reward-earned event fired.");
 assert(html.includes("function isAdOrInteractiveGestureTarget(event)") && html.includes('[data-no-swipe="true"]') && html.includes("isAdOrInteractiveGestureTarget(event) || event.pointerType"), "Interactive controls and lock overlay must be excluded from video gesture handling.");
 assert(html.includes('data-no-swipe="true"') && html.includes("event.stopPropagation(); triggerRewardedAd(event)"), "Lock overlay Watch button must stop propagation and identify itself as non-gesture UI.");
+
+
+ // Regression coverage: native completion releases the foreground UI while
+ // account-bound SSV verification continues independently.
+const earnedBlockStart = html.indexOf("runtime.adRewardClaimed = true;");
+const earnedBlockEnd = html.indexOf("let credited = false;", earnedBlockStart);
+const earnedBlock = html.slice(earnedBlockStart, earnedBlockEnd);
+assert(earnedBlock.includes("cleanupAdMobListeners()")
+  && earnedBlock.includes("runtime.adInFlight = false")
+  && earnedBlock.includes("setRewardedAdButtonsBusy(false)")
+  && earnedBlock.includes("void preloadRewardedAdForUser(user)"),
+  "After native reward completion, release the UI immediately and warm the next ad while SSV verification continues.");
+const pollStart = html.indexOf("// SSV callbacks can arrive late.");
+const pollEnd = html.indexOf("if (!credited && !dailyLimitReached && lastStatusError)", pollStart);
+const pollBlock = html.slice(pollStart, pollEnd);
+assert(pollBlock.includes("runtime.fbAuth?.currentUser?.uid !== user.uid")
+  && pollBlock.includes("Never apply an old account's result to the newly active wallet")
+  && !pollBlock.includes("runtime.adAttemptId !== adAttemptId")
+  && !pollBlock.includes("cancelActiveRewardedAd()"),
+  "Background SSV polling must remain bound to its original account, re-check identity after each network response, and never cancel or block a newer ad attempt.");
+assert(html.includes("Background reward verification failed")
+  && html.includes("runtime.adAttemptId !== adAttemptId"),
+  "Late verification errors must not overwrite a newer ad attempt's UI or native listeners.");
+
+
+assert(html.includes("const rewardedPreparationDeadline = Date.now() + 30000")
+  && html.includes("const remainingPreparationMs = Math.max(1000, Math.min(15000, rewardedPreparationDeadline - Date.now()))")
+  && html.includes("Google rewarded ad preparation")
+  && html.includes("12000"),
+  "Preserve PR #68's bounded tap-time preparation and account-matched preload wait so Watch cannot wait indefinitely for a background preload.");
