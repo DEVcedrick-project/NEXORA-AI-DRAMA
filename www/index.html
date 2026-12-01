@@ -525,7 +525,7 @@
             <textarea id="owner-report-message" required minlength="5" maxlength="3000" rows="4" placeholder="Write your message or describe the problem…" class="w-full resize-y rounded-xl bg-black/40 border border-zinc-700 focus:border-violet-400 px-3 py-2.5 text-xs text-white placeholder:text-zinc-500 outline-none"></textarea>
             <button type="submit" class="w-full py-2.5 rounded-xl bg-gradient-to-r from-violet-600 to-fuchsia-600 text-white text-xs font-black active:scale-[.99] transition">Send Message to Owner</button>
           </form>
-          <p class="text-[9px] text-zinc-500">Your email app will open with the message addressed to the NEXORA owner. Review and tap Send to deliver it.</p>
+          <p class="text-[9px] text-zinc-500">Your message is sent securely to the private NEXORA STUDIO owner inbox. Email notification is sent when configured.</p>
         </section>
       </section>
 
@@ -5957,7 +5957,7 @@ import { initializeApp, getApps, deleteApp } from "/vendor/firebase.js";
           method: 'POST',
           headers: {
             'Content-Type': 'application/json',
-            'apikey': NEXORA_DEFAULT_CONFIG.aiDramaBackend.publishableKey,
+            'apikey': 'sb_publishable_aTvIirLiL64wiEFekuF-YQ_4TXy-Zty', // NEXORA STUDIO project key: this endpoint belongs to the Studio project
             'Authorization': 'Bearer ' + idToken,
             'x-nexora-app-id': 'com.devcedrick.nexoraaidrama'
           },
