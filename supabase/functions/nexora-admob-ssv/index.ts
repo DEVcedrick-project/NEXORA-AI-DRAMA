@@ -56,7 +56,7 @@ async function verifyCallback(rawQuery: string) {
   const signatureText = params.get("signature") || "";
   const keyIdText = params.get("key_id") || "";
   const keyId = Number(keyIdText);
-  if (!/^\\d+$/.test(keyIdText) || !Number.isSafeInteger(keyId) || !signatureText
+  if (!/^\d+$/.test(keyIdText) || !Number.isSafeInteger(keyId) || !signatureText
       || params.getAll("signature").length !== 1 || params.getAll("key_id").length !== 1) {
     throw new Error("Malformed AdMob signature fields");
   }
