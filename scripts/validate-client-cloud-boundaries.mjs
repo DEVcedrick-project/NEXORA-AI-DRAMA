@@ -178,3 +178,19 @@ assert(socialClient.includes("Your account changed before this action finished."
 const socialServer = fs.readFileSync("supabase/functions/nexora-social/index.ts", "utf8");
 assert(socialServer.includes("const safeName=body.displayName || payload.name ||"),
   "Social comments must honor the client displayName field before token/email fallbacks.");
+
+
+// My List restoration must use the server's single UID-scoped list_saves contract,
+// not fan out one social read for every catalog item during login.
+const savedRestore = block("async function loadNexoraSavedSeries(", "function applyNexoraSocialSnapshot(");
+assert(savedRestore.includes("callNexoraSocial('list_saves', '')")
+  && savedRestore.includes("Array.isArray(result.seriesIds)")
+  && savedRestore.includes("runtime.fbAuth?.currentUser?.uid !== requestUid")
+  && savedRestore.includes("new Set(ids.map(id => safeCatalogId(id))"),
+  "My List must restore stable, unique server-saved drama IDs for the current Firebase account.");
+assert(source.includes("void loadNexoraSavedSeries();")
+  && !source.includes("state.seriesCatalog.forEach(series => loadNexoraSocial(series.id, true));"),
+  "Login must restore saved dramas once rather than fan out one social request per catalog entry.");
+assert(source.includes('content="width=device-width, initial-scale=1.0, viewport-fit=cover"')
+  && !source.includes("user-scalable=no"),
+  "The viewer must allow Android accessibility text zoom and pinch zoom.");
