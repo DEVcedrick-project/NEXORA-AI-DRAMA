@@ -6,3 +6,28 @@ dist/
 *.keystore
 .env
 .env.*
+
+# Local development and generated build artifacts
+.npm/
+.cache/
+.parcel-cache/
+.eslintcache
+*.log
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+pnpm-debug.log*
+
+# Test and coverage output
+coverage/
+test-results/
+playwright-report/
+.nyc_output/
+
+# IDE and operating-system noise
+.idea/
+*.swp
+*.swo
+*.tmp
+*.bak
+Thumbs.db
