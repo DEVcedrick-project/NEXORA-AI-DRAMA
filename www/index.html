@@ -5972,7 +5972,11 @@ import { initializeApp, getApps, deleteApp } from "/vendor/firebase.js";
         const result = await response.json().catch(() => ({}));
         if (!response.ok || !result.ok) throw new Error(result.error || 'Report submission failed (' + response.status + ').');
         if (field) field.value = '';
-        showToast('Report sent to NEXORA STUDIO. Thank you.');
+        if (result.email_sent === true) {
+          showToast('Report saved to NEXORA STUDIO and owner email sent. Thank you.');
+        } else {
+          showToast('Report saved to the private NEXORA STUDIO inbox. Owner email notification is pending; your report is safe.');
+        }
       } catch (error) {
         showToast(error instanceof Error ? error.message : 'Could not send report. Please retry.');
       } finally {
