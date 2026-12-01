@@ -502,7 +502,7 @@
               </div>
               <p class="text-[10px] text-zinc-400">Earn <span class="text-amber-300 font-bold">+5 Bonus Coins</span> • <span id="ads-remaining-label">5/5</span> left today</p>
             </div>
-            <button id="rewarded-ad-button" onclick="triggerRewardedAd()" class="px-3 py-1.5 rounded-xl bg-amber-500/20 hover:bg-amber-500/30 border border-amber-500/40 text-amber-300 font-extrabold text-[11px] shrink-0 transition">
+            <button id="rewarded-ad-button" type="button" class="px-3 py-1.5 rounded-xl bg-amber-500/20 hover:bg-amber-500/30 border border-amber-500/40 text-amber-300 font-extrabold text-[11px] shrink-0 transition">
               ▶ Watch
             </button>
           </div>
@@ -3474,7 +3474,7 @@ import { initializeApp, getApps, deleteApp } from "/vendor/firebase.js";
       setElText('ads-remaining-label', `${adsLeft}/${state.maxAdsPerDay}`);
       const rewardedButton = document.getElementById('rewarded-ad-button');
       if (rewardedButton) {
-        rewardedButton.disabled = adsLeft <= 0 || runtime.adInFlight;
+        rewardedButton.disabled = Boolean(runtime.adInFlight);
         rewardedButton.setAttribute('aria-disabled', rewardedButton.disabled ? 'true' : 'false');
         rewardedButton.classList.toggle('opacity-50', rewardedButton.disabled);
         rewardedButton.classList.toggle('cursor-not-allowed', rewardedButton.disabled);
@@ -5471,7 +5471,7 @@ import { initializeApp, getApps, deleteApp } from "/vendor/firebase.js";
               <p class="text-[11px] font-bold text-white">Watch Mission</p>
               <p class="text-[10px] text-zinc-400">Watch a verified Google ad to earn <span class="font-bold text-amber-300">+5 coins</span></p>
             </div>
-            <button id="watch-mission-ad-button" onclick="triggerRewardedAd()" class="px-3 py-1.5 rounded-lg text-[10px] font-extrabold bg-amber-500/20 border border-amber-400/40 text-amber-200 hover:bg-amber-500/30 active:scale-95 shrink-0">
+            <button id="watch-mission-ad-button" type="button" class="px-3 py-1.5 rounded-lg text-[10px] font-extrabold bg-amber-500/20 border border-amber-400/40 text-amber-200 hover:bg-amber-500/30 active:scale-95 shrink-0">
               ▶ Watch Ad
             </button>
           </div>
@@ -6473,6 +6473,21 @@ import { initializeApp, getApps, deleteApp } from "/vendor/firebase.js";
       handleResetAppDataClick,
       sendOwnerReport
     });
+
+    // Use delegated native click handling for both rewarded entry points.
+    // Inline handlers can be lost when the profile/mission cards are re-rendered;
+    // the daily-limit label must never silently disable the main button either.
+    document.addEventListener('click', (event) => {
+      const button = event.target?.closest?.('#rewarded-ad-button, #watch-mission-ad-button');
+      if (!button) return;
+      event.preventDefault();
+      event.stopImmediatePropagation();
+      if (button.disabled) return;
+      void triggerRewardedAd().catch(error => {
+        console.error('[NEXORA ads] Watch button handler failed:', error);
+        showToast('Could not start the rewarded ad: ' + getAdMobErrorText(error));
+      });
+    }, true);
 
     window.addEventListener('error', (event) => {
       const target = event.target;
