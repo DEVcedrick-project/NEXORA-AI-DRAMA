@@ -113,7 +113,7 @@ Deno.serve(async(req:Request)=>{
    const comment=String(body.comment||"").trim().slice(0,500);
    if(!comment) return reply(400,{error:"Comment cannot be empty"});
    const email=typeof payload.email==="string"?payload.email:"";
-   const safeName=payload.name || (email?email.split("@")[0]:"NEXORA Viewer");
+   const safeName=body.displayName || payload.name || (email?email.split("@")[0]:"NEXORA Viewer");
    const {data:created,error}=await db.rpc("nexora_create_social_comment",{
     p_user_id:userId,
     p_display_name:cleanName(safeName),
