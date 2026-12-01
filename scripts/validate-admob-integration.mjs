@@ -158,9 +158,10 @@ const pollStart = html.indexOf("// SSV callbacks can arrive late.");
 const pollEnd = html.indexOf("if (!credited && !dailyLimitReached && lastStatusError)", pollStart);
 const pollBlock = html.slice(pollStart, pollEnd);
 assert(pollBlock.includes("runtime.fbAuth?.currentUser?.uid !== user.uid")
+  && pollBlock.includes("Never apply an old account's result to the newly active wallet")
   && !pollBlock.includes("runtime.adAttemptId !== adAttemptId")
   && !pollBlock.includes("cancelActiveRewardedAd()"),
-  "Background SSV polling must remain bound to its original account without cancelling or blocking a newer ad attempt.");
+  "Background SSV polling must remain bound to its original account, re-check identity after each network response, and never cancel or block a newer ad attempt.");
 assert(html.includes("Background reward verification failed")
   && html.includes("runtime.adAttemptId !== adAttemptId"),
   "Late verification errors must not overwrite a newer ad attempt's UI or native listeners.");
