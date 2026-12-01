@@ -250,8 +250,9 @@ assert(ownerPreviewSource.includes("accounts:lookup")
 
 // Android lifecycle: backgrounding must persist the current episode and pause
 // all media; foregrounding may resume only a video that was playing beforehand.
-const lifecycle = block("function handleNexoraAppVisibilityChange()", "function openEpisodeDrawer(");
-assert(lifecycle.includes("runtime.wasPlayingBeforeBackground = Boolean(")
+const lifecycle = block("function handleNexoraAppVisibilityChange(", "function openEpisodeDrawer(");
+assert(lifecycle.includes("function handleNexoraAppVisibilityChange(forceHidden = false)")
+  && lifecycle.includes("runtime.wasPlayingBeforeBackground = runtime.wasPlayingBeforeBackground || Boolean(")
   && lifecycle.includes("recordContinueWatchingProgress(activeId, epNum")
   && lifecycle.includes("document.querySelectorAll('video').forEach")
   && lifecycle.includes("if (!runtime.wasPlayingBeforeBackground) return")
