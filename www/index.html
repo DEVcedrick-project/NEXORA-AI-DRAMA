@@ -5934,30 +5934,50 @@ import { initializeApp, getApps, deleteApp } from "/vendor/firebase.js";
       runtime.isSheetOpen = false;
       syncWalletUI();
     }
-    function sendOwnerReport(event) {
+    async function sendOwnerReport(event) {
       event?.preventDefault?.();
       const field = document.getElementById('owner-report-message');
       const message = String(field?.value || '').trim();
       if (message.length < 5) {
-        showToast('Please enter a message before sending.');
+        showToast('Please enter at least 5 characters before sending.');
         field?.focus();
         return;
       }
-      const subject = 'NEXORA AI DRAMA — User Report / Message';
-      const userName = String(state.user?.name || 'Guest').trim();
-      const userEmail = String(state.user?.email || 'Not signed in').trim();
-      const userUid = String(state.user?.uid || 'Guest session').trim();
-      const body = [
-        message,
-        '',
-        '--- NEXORA User Details ---',
-        'Name: ' + userName,
-        'Email: ' + userEmail,
-        'User ID: ' + userUid,
-        'App: NEXORA AI DRAMA'
-      ].join('\\n');
-      const mailto = 'mailto:nexora.admin@gmail.com?subject=' + encodeURIComponent(subject) + '&body=' + encodeURIComponent(body);
-      window.location.href = mailto;
+      const client = runtime.catalogClient;
+      if (!client?.auth?.getSession) {
+        showToast('Report service is not ready. Please sign in again and retry.');
+        return;
+      }
+      const button = event?.submitter || document.querySelector('#owner-report-message')?.closest('form')?.querySelector('button[type="submit"]');
+      if (button) { button.disabled = true; button.dataset.originalText = button.textContent || ''; button.textContent = 'Sending…'; }
+      try {
+        const { data: sessionData, error: sessionError } = await client.auth.getSession();
+        const accessToken = sessionData?.session?.access_token;
+        if (sessionError || !accessToken) throw new Error('Please sign in to NEXORA AI DRAMA before submitting a report.');
+        const response = await fetch('https://gbpjixlubrmgzqflbkwz.supabase.co/functions/v1/ai-drama-report', {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            'apikey': 'sb_publishable_aTvIirLiL64wiEFekuF-YQ_4TXy-Zty',
+            'Authorization': 'Bearer ' + accessToken
+          },
+          body: JSON.stringify({
+            subject: 'User report from NEXORA AI DRAMA',
+            message,
+            category: 'general',
+            reporter_name: String(state.user?.name || '').trim(),
+            app_version: String(state.appVersion || '')
+          })
+        });
+        const result = await response.json().catch(() => ({}));
+        if (!response.ok || !result.ok) throw new Error(result.error || 'Report submission failed (' + response.status + ').');
+        if (field) field.value = '';
+        showToast('Report sent to NEXORA STUDIO. Thank you.');
+      } catch (error) {
+        showToast(error instanceof Error ? error.message : 'Could not send report. Please retry.');
+      } finally {
+        if (button) { button.disabled = false; button.textContent = button.dataset.originalText || 'Send report'; delete button.dataset.originalText; }
+      }
     }
 
     function handleResetAppDataClick() {
