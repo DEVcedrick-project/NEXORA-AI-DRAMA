@@ -4684,9 +4684,9 @@ import { initializeApp, getApps, deleteApp } from "/vendor/firebase.js";
         state.activeSeriesId = newId; runtime.lastSettledFeedSeriesId = newId;
         if (previousId && previousId !== newId) runtime.feedSwipeCount = (runtime.feedSwipeCount || 0) + 1;
         runtime.isPaused = false;
-        const shouldShowFeedAd = runtime.feedSwipeCount > 0 && runtime.feedSwipeCount % 2 === 0;
+        const shouldShowFeedAd = runtime.feedSwipeCount > 0 && runtime.feedSwipeCount % 3 === 0;
         if (shouldShowFeedAd) runtime.feedAdPending = true;
-        // A no-fill or late preload must not silently consume the two-swipe
+        // A no-fill or late preload must not silently consume the three-swipe
         // ad slot. Keep it pending until a later eligible settled boundary.
         if (runtime.interstitialInFlight) {
           runtime.pendingFeedActivationId = newId;
