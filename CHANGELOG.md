@@ -1,5 +1,17 @@
 # Changelog
 
+## v2.6.93 — 1 December 2026
+
+### Fixed
+- Kept the two-swipe interstitial slot pending when Google has no ad ready, then retried only at a later settled feed boundary without interrupting active playback.
+- Preserved rewarded-ad preload listeners until the user taps Watch; closing unrelated sheets no longer tears down an idle prepared ad.
+- Added a bounded wait and one safe retry for an unfinished sign-in preload so a failed or slow Google load cannot leave the Profile or locked-episode buttons stuck in Loading.
+- Added shared progress and guaranteed cleanup for both rewarded-ad entry points, including a distinct server-verification state after the ad is completed.
+
+### Notes
+- Google AdMob can still return no-fill when inventory is unavailable. In that case the app now releases the button promptly and retains the interstitial slot for a later eligible boundary; ad delivery cannot be forced by the app.
+
+
 ## v2.6.91 — 1 December 2026
 
 ### Added
