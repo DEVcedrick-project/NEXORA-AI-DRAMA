@@ -103,6 +103,8 @@ const idempotencyMigration = fs.readFileSync("supabase/migrations/20261130160011
 const accountScopeMigration = fs.readFileSync("supabase/migrations/20261130160145_scope_admob_duplicate_transaction_to_account.sql", "utf8");
 const payments = fs.readFileSync("supabase/functions/nexora-payments/index.ts", "utf8");
 assert(ssv.includes("const REWARD_AMOUNT = 5;") && ssv.includes("async function getRewardStatus") && ssv.includes("dailyAdCount >= 5") && ssv.includes('body.action === "status"'), "AdMob SSV must verify the exact reward session and enforce five rewards per day.");
+assert(ssv.includes("ALLOWED_REWARD_ITEMS") && ssv.includes("\"in-app currency\"") && ssv.includes("rewardItemAllowed"), "AdMob SSV must accept the console default reward label as well as coins while keeping the amount fixed at five.");
+assert(ssv.includes("AdMob callback received") && ssv.includes("hasCustomData") && ssv.includes("hasTransactionId"), "AdMob SSV must log safe callback-arrival diagnostics without exposing user IDs, nonces, or signatures.");
 assert(ssv.includes('body.action === "watch_start"') && ssv.includes('body.action === "watch_claim"') && ssv.includes('nexora_start_watch_earn') && ssv.includes('nexora_claim_watch_earn'), "The authenticated AdMob endpoint must expose the secure episode Watch-to-Earn RPC actions.");
 const watchHandlerStart = ssv.indexOf("const userId = await authenticate(req);");
 const watchHandlerEnd = ssv.indexOf('return reply(400, { error: "Unsupported action." });', watchHandlerStart);
