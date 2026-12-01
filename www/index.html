@@ -3979,6 +3979,15 @@ import { initializeApp, getApps, deleteApp } from "/vendor/firebase.js";
       const ep = series.episodes.find(e => e.num === epNum) || series.episodes[0];
       const unlocked = isEpisodeUnlocked(series, ep);
 
+      // Keep one shared account-bound rewarded preload warm as the active feed
+      // changes to a locked episode. The preload helper coalesces duplicate
+      // requests and never grants coins; credit still requires the SSV callback.
+      if (!unlocked && state.activeMainTab === 'foryou') {
+        void preloadRewardedAdForUser().catch(error => {
+          console.warn('[NEXORA ads] Locked-episode preload failed; Watch can retry:', error);
+        });
+      }
+
       state.seriesCatalog.forEach(s => {
         if (s.id !== series.id) {
           const otherVid = document.getElementById(`video-${s.id}`);
