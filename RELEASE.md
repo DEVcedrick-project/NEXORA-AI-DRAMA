@@ -58,3 +58,11 @@ The source integrates Firebase Authentication/Realtime Database, Supabase, FCM, 
 
 ## Known release limitations
 See [KNOWN_ISSUES.md](KNOWN_ISSUES.md). A successful CI build does not prove reward delivery, authoritative wallet/unlock behavior, account deletion, push delivery, privacy compliance, or physical-device playback.
+
+
+## Rollback plan
+- If a rollout causes a production issue, pause/stop the staged rollout in Play Console and stop promoting the GitHub Release.
+- Do not attempt to distribute an APK with a lower Android versionCode as a rollback; Android normally rejects downgrades. Prepare a hotfix with a higher version (and therefore higher generated versionCode), signed with the same permanent keystore.
+- Keep the last known-good signed APK/AAB, its SHA-256, release notes, and signing-certificate fingerprint archived before each rollout.
+- If a backend migration or Edge Function caused the issue, use the reviewed backward-compatible database/function rollback procedure; do not drop user wallet, reward, unlock, or push-delivery records as a shortcut.
+- Re-test install/upgrade, login, playback, wallet/entitlements, and notifications on a test device before resuming rollout.
