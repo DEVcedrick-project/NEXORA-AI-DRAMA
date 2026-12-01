@@ -1,5 +1,15 @@
 # Changelog
 
+## v2.6.94
+
+### Fixed
+- Rewarded-ad progress now appears only on the entry point the viewer tapped. Other Watch buttons remain visually idle while duplicate reward attempts are safely disabled, preventing a reward attempt from making the Profile Earn Coins button look like it was independently loading.
+- Profile and locked-episode rewarded-ad entry points now pass their originating button into the shared handler so loading and recovery are scoped correctly.
+
+### Notes
+- This UI-state correction does not make Google AdMob fill an ad or resolve a native UMP/SDK initialization timeout. Real-device ad delivery still requires successful Google consent/SDK initialization and a live ad response.
+
+
 ## v2.6.93 — 1 December 2026
 
 ### Fixed
