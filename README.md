@@ -74,3 +74,32 @@ The app includes native FCM registration and active `nexora-push-register` and `
 - In repository Settings → Pages, set the build and deployment source to **GitHub Actions**. The first deployment will not publish until Pages is enabled for this repository.
 - Episode sharing uses the GitHub Pages landing page and the app deep link and Android intent link supplied in the share URL.
 - GitHub Pages only hosts static files. It does not replace Supabase Edge Functions, Firebase services, video storage/CDN, or any trusted server-side wallet/reward verification. Those remain on their existing providers unless separately migrated and tested.
+
+
+## Local validation commands
+
+Use Node.js 22 and Java 21. Run the checks below from a clean checkout:
+
+```sh
+npm install
+npm run test:app-check
+npm run test:playback-performance
+npm run test:admob-integration
+node scripts/validate-catalog-safety.mjs
+node scripts/validate-firebase-rules.mjs
+node scripts/validate-client-cloud-boundaries.mjs
+bash scripts/test-push-registration-auth.sh
+node scripts/validate-playback-assets.mjs
+node scripts/validate-lucide-runtime.mjs
+node scripts/validate-supabase-runtime.mjs
+node scripts/validate-firebase-runtime.mjs
+npm run build-native-plugins
+npx cap add android
+npx cap sync android
+```
+
+The repository does not currently define dedicated lint or TypeScript type-check scripts. These regression checks are not a substitute for dependency vulnerability scanning, SAST, or a full secret-history scan. See [RELEASE.md](RELEASE.md) for release steps and [KNOWN_ISSUES.md](KNOWN_ISSUES.md) for remaining blockers.
+
+## Current release state
+
+The source version is read from `package.json`; the Android Gradle project is generated and version-stamped during CI. A push to `main` requires the four permanent Android signing secrets and produces the signed APK/AAB only after the workflow's package, signature, archive, and upgrade checks. Pull-request builds may be debug-only. The update manifest is published only after a successful signed release, so it may temporarily show the previous release while a new release workflow is still running.
