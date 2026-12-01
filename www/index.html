@@ -6104,7 +6104,17 @@ import { initializeApp, getApps, deleteApp } from "/vendor/firebase.js";
         const [readyAdmob, session] = await Promise.all([
           withAdMobTimeout(ensureAdMobReady(), 20000, 'Google ads initialization'),
           (async () => {
-            // Background native preloading is disabled; never queue a user tap behind it.
+            // Join the sign-in preload instead of starting a second native load.
+            // The preload has its own bounded consent, network, and SDK waits.
+            const pendingPreload = runtime.rewardedPreloadPromise;
+            if (pendingPreload) {
+              const pending = await pendingPreload;
+              if (pending && pending.uid === user.uid && pending.adId === adId
+                && Date.now() - pending.createdAt < 50 * 60 * 1000) {
+                return { ...pending.session, __preloaded: pending };
+              }
+              throw new Error('The Google rewarded ad preload did not finish successfully. Please wait a moment and tap Watch again.');
+            }
             const cached = runtime.rewardedPreload;
             if (cached && cached.uid === user.uid && cached.adId === adId
               && Date.now() - cached.createdAt < 50 * 60 * 1000) return { ...cached.session, __preloaded: cached };
