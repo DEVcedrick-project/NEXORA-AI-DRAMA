@@ -116,3 +116,10 @@ assert(accountScopeMigration.includes("where user_id = p_user_id and transaction
 assert(payments.includes("PAYMENTS_DISABLED"), "Legacy payment endpoint must remain disabled for the ads-only wallet.");
 assert(html.includes("function cancelActiveRewardedAd()") && html.includes("runtime.isSheetOpen = false;\n      syncWalletUI();"), "Canceling a rewarded ad must restore the Watch Ad button state.");
 assert(!html.includes("Watch an ad or top up") && !html.includes("openCheckoutModal"), "Ads-only wallet UI must not retain payment/top-up navigation.");
+
+// v2.6.95 regressions: native terminal events must release show attempts; reward-earned event is mandatory; feed controls must not be interpreted as video gestures.
+assert(html.includes("runtime.adTerminalReject(error)") && html.includes("onRewardedVideoAdFailedToShow"), "Dismissal and failed-to-show events must terminate a pending rewarded show attempt.");
+assert(html.includes("withAdMobTimeout(Promise.race([nativeShow, terminalEvent]), 15000") && html.includes("runtime.adTerminalResolve = null"), "Rewarded show must have a bounded terminal wait and clear its event callbacks.");
+assert(html.includes("if (!runtime.admobRewardEventSeen) throw new Error("), "A reward cannot proceed to server verification unless the native reward-earned event fired.");
+assert(html.includes("function isAdOrInteractiveGestureTarget(event)") && html.includes("[data-no-swipe=\\"true\\"]") && html.includes("isAdOrInteractiveGestureTarget(event) || event.pointerType"), "Interactive controls and lock overlay must be excluded from video gesture handling.");
+assert(html.includes('data-no-swipe="true"') && html.includes("event.stopPropagation(); triggerRewardedAd(event)"), "Lock overlay Watch button must stop propagation and identify itself as non-gesture UI.");
