@@ -2765,7 +2765,7 @@ import { initializeApp, getApps, deleteApp } from "/vendor/firebase.js";
                 status: 'published',
                 _ownerDraftPreview: true
               })));
-            } else if (previewResponse.status !== 403 && previewResponse.status !== 401) {
+            } else if (previewResponse && previewResponse.status !== 403 && previewResponse.status !== 401) {
               console.warn('[NEXORA Catalog] Owner draft preview unavailable:', previewResponse.status);
             }
           } catch (previewError) {
