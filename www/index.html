@@ -5941,21 +5941,89 @@ import { initializeApp, getApps, deleteApp } from "/vendor/firebase.js";
           state.admob.lastAdErrorCode = String(lastError?.code ?? '');
           state.admob.lastAdErrorDomain = String(lastError?.domain ?? '');
           recordRuntimeError('admob-rewarded-load', lastError, { attempt: attempt + 1, adUnitId: options?.adId });
-          if (!isRetryableAdMobLoadError(lastError) || attempt === 2) throw lastError;
+          // A timeout does not prove the native SDK stopped loading. Retrying
+          // after a timeout can leave overlapping Android load requests and a
+          // stale listener racing the next request. Retry only explicit failures.
+          const timedOut = /timed out after/i.test(String(lastError?.message || lastError || ''));
+          if (timedOut || !isRetryableAdMobLoadError(lastError) || attempt === 2) throw lastError;
           await new Promise(resolve => window.setTimeout(resolve, 1200 * (attempt + 1)));
         }
       }
       throw lastError || new Error('Google could not load a rewarded ad.');
     }
 
-    async function preloadRewardedAdForUser(_userOverride = null) {
-      // Do not start a background native prepare operation. On some Android
-      // devices it can remain pending and block a user-initiated Watch tap.
-      // Rewarded ads are now prepared only after an explicit tap, with bounded
-      // native load retries and a fresh account-bound SSV session.
-      runtime.rewardedPreload = null;
-      runtime.rewardedPreloadPromise = null;
-      return null;
+    async function preloadRewardedAdForUser(userOverride = null) {
+      const user = userOverride || runtime.fbAuth?.currentUser;
+      const admob = getCapacitorAdMobPlugin();
+      const isNative = Boolean(window.Capacitor && typeof window.Capacitor.isNativePlatform === 'function' && window.Capacitor.isNativePlatform());
+      if (!isNative || !admob || !user || user.isAnonymous || !user.uid) return null;
+
+      const platform = typeof window.Capacitor.getPlatform === 'function' ? window.Capacitor.getPlatform() : 'android';
+      const adId = platform === 'ios'
+        ? state.admob.iosRewardedId
+        : (state.admob.androidRewardedId || NEXORA_DEFAULT_CONFIG.admob.androidRewardedId);
+      if (!adId || (platform === 'android' && !isNexoraAdUnitId(adId))) return null;
+
+      const cached = runtime.rewardedPreload;
+      if (cached && cached.uid === user.uid && cached.adId === adId
+        && Date.now() - cached.createdAt < 50 * 60 * 1000) return cached;
+      if (runtime.rewardedPreloadPromise) return runtime.rewardedPreloadPromise;
+
+      runtime.rewardedPreloadPromise = (async () => {
+        try {
+          const cfg = NEXORA_DEFAULT_CONFIG.aiDramaBackend;
+          const endpoint = String(cfg?.url || '').replace(/\\/$/, '') + '/functions/v1/nexora-admob-ssv';
+          if (!cfg?.publishableKey || !endpoint.startsWith('https://')) throw new Error('Secure AdMob reward verification is not configured.');
+
+          // Consent and native SDK initialization happen after login, not while
+          // the viewer is waiting on the Watch button.
+          await withAdMobTimeout(ensureAdMobReady(), 20000, 'Google ads initialization');
+          if (runtime.fbAuth?.currentUser?.uid !== user.uid) return null;
+
+          const idToken = await user.getIdToken();
+          const controller = new AbortController();
+          const requestTimer = window.setTimeout(() => controller.abort(), 12000);
+          let response;
+          try {
+            response = await fetch(endpoint, {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json', 'apikey': cfg.publishableKey, 'Authorization': 'Bearer ' + idToken },
+              body: JSON.stringify({ action: 'prepare' }),
+              signal: controller.signal
+            });
+          } finally {
+            window.clearTimeout(requestTimer);
+          }
+          const session = await response.json().catch(() => ({}));
+          if (!response.ok || !session.userId || !session.customData || String(session.userId) !== String(user.uid)) {
+            throw new Error(session.error || 'Could not prepare a secure reward session.');
+          }
+
+          await setupRewardedAdListeners(admob);
+          if (runtime.fbAuth?.currentUser?.uid !== user.uid) return null;
+          const preparedAd = await prepareRewardedAdWithRetry(admob, {
+            adId, isTesting: Boolean(state.admob.isTesting),
+            ssv: { userId: session.userId, customData: session.customData }
+          });
+          if (runtime.fbAuth?.currentUser?.uid !== user.uid) return null;
+          if (preparedAd?.adUnitId && preparedAd.adUnitId !== adId) {
+            throw new Error('Google loaded a different rewarded ad unit than the requested NEXORA unit.');
+          }
+
+          const result = { uid: user.uid, adId, createdAt: Date.now(), session, preparedAd };
+          runtime.rewardedPreload = result;
+          console.info('[NEXORA ads] Secure rewarded ad preloaded for the signed-in account.');
+          return result;
+        } catch (error) {
+          runtime.rewardedPreload = null;
+          recordRuntimeError('admob-rewarded-preload', error);
+          console.warn('[NEXORA ads] Background rewarded preload failed; the Watch button can retry:', error);
+          return null;
+        } finally {
+          runtime.rewardedPreloadPromise = null;
+        }
+      })();
+      return runtime.rewardedPreloadPromise;
     }
 
     function setRewardedAdButtonsBusy(busy) {
