@@ -120,6 +120,14 @@ async function handleSsv(rawQuery: string) {
   const adUnit = params.get("ad_unit") || "";
   const rewardAmount = Number(params.get("reward_amount"));
   const rewardItem = params.get("reward_item") || "";
+  // AdMob's console "Verify URL" probe is a signed test callback with no user_id/custom_data.
+  // A valid probe must receive HTTP 200, but it must never create a wallet credit.
+  if (!userId || !nonce) {
+    console.info("[nexora-admob-ssv] signed verification probe accepted without reward", {
+      hasUserId: Boolean(userId), hasNonce: Boolean(nonce), adUnit,
+    });
+    return reply(200, { received: true, credited: false, verificationOnly: true });
+  }
   const rawTimestamp = Number(params.get("timestamp"));
   // AdMob examples have used microsecond-scale values; normalize them to milliseconds.
   const timestamp = rawTimestamp > 1e14 ? rawTimestamp / 1000 : rawTimestamp;
