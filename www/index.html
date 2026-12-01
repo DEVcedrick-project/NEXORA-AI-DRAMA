@@ -5967,8 +5967,19 @@ import { initializeApp, getApps, deleteApp } from "/vendor/firebase.js";
       const cached = runtime.rewardedPreload;
       if (cached && cached.uid === user.uid && cached.adId === adId
         && Date.now() - cached.createdAt < 50 * 60 * 1000) return cached;
-      if (runtime.rewardedPreloadPromise) return runtime.rewardedPreloadPromise;
+      if (runtime.rewardedPreloadPromise) {
+        const activePreload = runtime.rewardedPreloadPromise;
+        const activeUid = runtime.rewardedPreloadUid || null;
+        if (activeUid === user.uid) return activePreload;
+        // Serialize native rewarded loads across account switches. Queue the
+        // new account behind the previous account's in-flight SDK request.
+        return activePreload.then(() => {
+          if (runtime.fbAuth?.currentUser?.uid !== user.uid) return null;
+          return preloadRewardedAdForUser(user);
+        });
+      }
 
+      runtime.rewardedPreloadUid = user.uid;
       runtime.rewardedPreloadPromise = (async () => {
         try {
           const cfg = NEXORA_DEFAULT_CONFIG.aiDramaBackend;
@@ -6020,7 +6031,10 @@ import { initializeApp, getApps, deleteApp } from "/vendor/firebase.js";
           console.warn('[NEXORA ads] Background rewarded preload failed; the Watch button can retry:', error);
           return null;
         } finally {
-          runtime.rewardedPreloadPromise = null;
+          if (runtime.rewardedPreloadUid === user.uid) {
+            runtime.rewardedPreloadPromise = null;
+            runtime.rewardedPreloadUid = null;
+          }
         }
       })();
       return runtime.rewardedPreloadPromise;
@@ -6108,7 +6122,13 @@ import { initializeApp, getApps, deleteApp } from "/vendor/firebase.js";
             // The preload has its own bounded consent, network, and SDK waits.
             const pendingPreload = runtime.rewardedPreloadPromise;
             if (pendingPreload) {
-              const pending = await pendingPreload;
+              let pending = await pendingPreload;
+              if ((!pending || pending.uid !== user.uid || pending.adId !== adId)
+                && runtime.fbAuth?.currentUser?.uid === user.uid) {
+                // The pending request may belong to the account that just signed
+                // out. Once it settles, queue this account's own SSV-bound ad.
+                pending = await preloadRewardedAdForUser(user);
+              }
               if (pending && pending.uid === user.uid && pending.adId === adId
                 && Date.now() - pending.createdAt < 50 * 60 * 1000) {
                 return { ...pending.session, __preloaded: pending };
