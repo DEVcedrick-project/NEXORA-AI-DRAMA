@@ -90,9 +90,45 @@ if [[ "$OLD_CERT" != "$NEW_CERT" ]]; then
   exit 1
 fi
 
+wait_for_android() {
+  local attempt state booted
+  for attempt in $(seq 1 60); do
+    adb start-server >/dev/null 2>&1 || true
+    state="$(adb -s emulator-5554 get-state 2>/dev/null || true)"
+    if [[ "$state" == "device" ]]; then
+      booted="$(adb -s emulator-5554 shell getprop sys.boot_completed 2>/dev/null | tr -d '\r' || true)"
+      if [[ "$booted" == "1" ]]; then
+        echo "Android emulator is online and fully booted."
+        return 0
+      fi
+    fi
+    echo "Waiting for Android emulator/ADB transport ($attempt/60)..."
+    sleep 2
+  done
+  echo "::error::Android emulator did not remain online after boot."
+  adb devices -l || true
+  return 1
+}
+
+adb_retry() {
+  local attempt
+  for attempt in 1 2 3; do
+    wait_for_android
+    if adb -s emulator-5554 "$@"; then
+      return 0
+    fi
+    echo "::warning::ADB command failed (attempt $attempt/3); reconnecting..."
+    adb kill-server >/dev/null 2>&1 || true
+    sleep 2
+  done
+  echo "::error::ADB command failed after 3 attempts: $*"
+  return 1
+}
+
 echo "Installing previous official APK v$PREVIOUS_VERSION..."
-adb install "$PREVIOUS_APK"
-adb shell monkey -p "$PACKAGE_ID" 1
+wait_for_android
+adb_retry install "$PREVIOUS_APK"
+adb_retry shell monkey -p "$PACKAGE_ID" 1
 sleep 3
 
 # Seed app-specific external storage with a unique value. Android package
@@ -100,31 +136,31 @@ sleep 3
 EXTERNAL_FILES="/sdcard/Android/data/$PACKAGE_ID/files"
 SENTINEL_FILE="$EXTERNAL_FILES/nexora-inplace-upgrade-sentinel.txt"
 SENTINEL="nexora-upgrade-${GITHUB_RUN_ID:-local}-${GITHUB_RUN_ATTEMPT:-1}-$CURRENT_VERSION"
-adb shell mkdir -p "$EXTERNAL_FILES"
-adb shell "echo '$SENTINEL' > '$SENTINEL_FILE'"
-SAVED_SENTINEL="$(adb shell cat "$SENTINEL_FILE" | tr -d '\r')"
+adb_retry shell mkdir -p "$EXTERNAL_FILES"
+adb_retry shell "echo '$SENTINEL' > '$SENTINEL_FILE'"
+SAVED_SENTINEL="$(adb_retry shell cat "$SENTINEL_FILE" | tr -d '\r')"
 if [[ "$SAVED_SENTINEL" != "$SENTINEL" ]]; then
   echo "::error::Could not seed the app-specific data sentinel before upgrade."
   exit 1
 fi
 
-PACKAGE_UID_BEFORE="$(adb shell dumpsys package "$PACKAGE_ID" | awk '/userId=/ {sub(/.*userId=/, ""); print $1; exit}' | tr -d '\r')"
+PACKAGE_UID_BEFORE="$(adb_retry shell dumpsys package "$PACKAGE_ID" | awk '/userId=/ {sub(/.*userId=/, ""); print $1; exit}' | tr -d '\r')"
 if [[ -z "$PACKAGE_UID_BEFORE" ]]; then
   echo "::error::Could not read the installed app UID before upgrade."
   exit 1
 fi
 
 echo "Installing new signed APK v$CURRENT_VERSION over the previous installation..."
-adb install -r "$NEW_APK"
-adb shell dumpsys package "$PACKAGE_ID" | grep -F "versionName=$CURRENT_VERSION"
-adb shell monkey -p "$PACKAGE_ID" 1
+adb_retry install -r "$NEW_APK"
+adb_retry shell dumpsys package "$PACKAGE_ID" | grep -F "versionName=$CURRENT_VERSION"
+adb_retry shell monkey -p "$PACKAGE_ID" 1
 
-RESTORED_SENTINEL="$(adb shell cat "$SENTINEL_FILE" | tr -d '\r')"
+RESTORED_SENTINEL="$(adb_retry shell cat "$SENTINEL_FILE" | tr -d '\r')"
 if [[ "$RESTORED_SENTINEL" != "$SENTINEL" ]]; then
   echo "::error::App-specific external data sentinel did not survive the in-place APK upgrade."
   exit 1
 fi
-PACKAGE_UID_AFTER="$(adb shell dumpsys package "$PACKAGE_ID" | awk '/userId=/ {sub(/.*userId=/, ""); print $1; exit}' | tr -d '\r')"
+PACKAGE_UID_AFTER="$(adb_retry shell dumpsys package "$PACKAGE_ID" | awk '/userId=/ {sub(/.*userId=/, ""); print $1; exit}' | tr -d '\r')"
 if [[ "$PACKAGE_UID_AFTER" != "$PACKAGE_UID_BEFORE" ]]; then
   echo "::error::Installed app UID changed during upgrade (before=$PACKAGE_UID_BEFORE, after=$PACKAGE_UID_AFTER)."
   exit 1
