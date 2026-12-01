@@ -2,7 +2,7 @@
 <html lang="en" class="dark">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
   <title>NEXORA AI DRAMA — Vertical Micro-Drama Streaming</title>
   <meta name="theme-color" content="#090512" />
   <link rel="icon" type="image/svg+xml" href="/assets/nexora-mark.svg" />
@@ -940,7 +940,7 @@ import { initializeApp, getApps, deleteApp } from "/vendor/firebase.js";
       }
     };
 
-    const APP_CURRENT_VERSION = 'v2.6.88';
+    const APP_CURRENT_VERSION = 'v2.6.89';
     const APP_UPDATE_MANIFEST_URL = 'https://raw.githubusercontent.com/DEVcedrick-project/NEXORA-AI-DRAMA/main/update.json';
     const APP_UPDATE_CHECK_INTERVAL_MS = 30 * 60 * 1000;
     let updateCheckInFlight = null;
@@ -2554,6 +2554,7 @@ import { initializeApp, getApps, deleteApp } from "/vendor/firebase.js";
         }
 
         const user = auth.currentUser;
+        if (user && !user.isAnonymous) void loadNexoraSavedSeries();
         if (!user || !cfg.databaseURL) {
           state.firebase.connected = false;
           state.firebase.lastError = user
@@ -4526,6 +4527,33 @@ import { initializeApp, getApps, deleteApp } from "/vendor/firebase.js";
       return result;
     }
 
+    async function loadNexoraSavedSeries() {
+      const user = runtime.fbAuth?.currentUser;
+      if (!user || user.isAnonymous) {
+        state.savedSeries = [];
+        if (state.activeMainTab === 'mylist') renderMyListView();
+        return false;
+      }
+      const requestUid = user.uid;
+      try {
+        const result = await callNexoraSocial('list_saves', '');
+        if (runtime.fbAuth?.currentUser?.uid !== requestUid) return false;
+        const ids = Array.isArray(result.seriesIds) ? result.seriesIds : [];
+        state.savedSeries = [...new Set(ids.map(id => safeCatalogId(id)).filter(Boolean))];
+        saveAppState();
+        if (state.activeMainTab === 'mylist') renderMyListView();
+        return true;
+      } catch (error) {
+        if (runtime.fbAuth?.currentUser?.uid === requestUid) {
+          console.warn('[NEXORA social] Could not restore saved dramas:', error);
+          if (state.activeMainTab === 'mylist') {
+            showToast(error.message || 'Saved dramas could not be restored. Please retry.');
+          }
+        }
+        return false;
+      }
+    }
+
     function applyNexoraSocialSnapshot(result, appendComments = false) {
       const id = result?.seriesId;
       if (!id || (result.viewerId && runtime.fbAuth?.currentUser?.uid !== result.viewerId)) return;
@@ -5806,7 +5834,7 @@ import { initializeApp, getApps, deleteApp } from "/vendor/firebase.js";
       saveAppState();
       syncWalletUI();
       updateAuthStatusUI();
-      state.seriesCatalog.forEach(series => loadNexoraSocial(series.id, true));
+      void loadNexoraSavedSeries();
       closeAllSheets();
       void preloadRewardedAdForUser(runtime.fbAuth?.currentUser);
       showToast(`👋 Welcome back${state.user.name ? `, ${state.user.name}` : ''}!`);
