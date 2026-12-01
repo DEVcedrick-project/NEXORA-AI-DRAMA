@@ -38,8 +38,8 @@ assert(html.includes("prepareRewardVideoAd") && html.includes("showRewardVideoAd
   "Rewarded ad prepare/show flow must remain connected.");
 assert(html.includes("setupRewardedAdListeners") && html.includes("onRewardedVideoAdFailedToLoad") && html.includes("onRewardedVideoAdFailedToShow") && html.includes("onRewardedVideoAdReward") && html.includes("onRewardedVideoAdDismissed"),
   "Rewarded ad load/show failures must be captured from native AdMob events.");
-assert(html.includes("Math.min(5000, 2000 + attempt * 500)") && html.includes("attempt < 12"),
-  "Reward verification must tolerate delayed Google SSV callbacks with bounded backoff.");
+assert(html.includes("Math.min(5000, 2000 + attempt * 250)") && html.includes("attempt < 24") && html.includes("for (let attempt = 0; attempt < 24; attempt++)"),
+  "Reward verification must tolerate delayed Google SSV callbacks for up to 24 bounded polling attempts.");
 assert(html.includes("getAdMobErrorText(nativeError)") && html.includes("nativeError.code"),
   "Rewarded ad failures must surface actionable native SDK diagnostics.");
 assert(html.includes("prepareInterstitial") && html.includes("showInterstitial"),
