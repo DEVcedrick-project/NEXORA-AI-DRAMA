@@ -161,3 +161,20 @@ assert(catalogRefresh.includes("ownerController.abort(), 12000")
   && catalogRefresh.includes("signal: ownerController.signal")
   && catalogRefresh.includes("runtime.fbAuth?.currentUser?.uid !== ownerUser.uid"),
   "Private owner draft preview must time out and never apply after sign-out or account switch.");
+
+
+// Social API contract: pass native App Check when available, bound request time,
+// and honor the displayName field sent by the viewer.
+const socialClient = block("async function callNexoraSocial(", "function applyNexoraSocialSnapshot(");
+assert(socialClient.includes("FirebaseAppCheck.getToken({ forceRefresh: false })")
+  && socialClient.includes("'x-firebase-appcheck': appCheckToken")
+  && socialClient.includes("new AbortController()")
+  && socialClient.includes("controller.abort(), 12000")
+  && socialClient.includes("signal: controller.signal"),
+  "Social API calls must send native App Check when available and have a bounded timeout.");
+assert(socialClient.includes("Your account changed before this action finished.")
+  && socialClient.includes("The social service returned an invalid response."),
+  "Social responses must not be applied after an account switch or when the server returns malformed JSON.");
+const socialServer = fs.readFileSync("supabase/functions/nexora-social/index.ts", "utf8");
+assert(socialServer.includes("const safeName=body.displayName || payload.name ||"),
+  "Social comments must honor the client displayName field before token/email fallbacks.");
