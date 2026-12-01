@@ -40,7 +40,7 @@
         const response=await fetch(manifestUrl+'?t='+Date.now(),{cache:'no-store'});
         if(!response.ok)throw new Error('Release information is unavailable ('+response.status+').');
         release=await response.json();
-        if(!/^v?\\d+\\.\\d+\\.\\d+$/.test(String(release.version||''))||!/^https:\\/\\//i.test(String(release.downloadUrl||''))||!/^[a-f0-9]{64}$/i.test(String(release.sha256||'')))throw new Error('The release information is incomplete or invalid.');
+        if(!/^v?\d+\.\d+\.\d+$/.test(String(release.version||''))||!/^https:\/\//i.test(String(release.downloadUrl||''))||!/^[a-f0-9]{64}$/i.test(String(release.sha256||'')))throw new Error('The release information is incomplete or invalid.');
         version.textContent=String(release.version).startsWith('v')?release.version:'v'+release.version;
         notes.textContent=String(release.notes||'Performance improvements and fixes.').slice(0,1000);
         button.href=release.downloadUrl;
