@@ -478,7 +478,7 @@
             <div class="p-2.5 rounded-xl bg-black/50 border border-zinc-800/80">
               <span class="text-[10px] text-zinc-400 block">Bonus Coins (Spent 1st)</span>
               <span id="wallet-bonus-display" class="text-sm font-mono font-extrabold text-amber-300">60</span>
-              <span class="text-[9px] text-zinc-400 block">Earned via Watch &amp; Ads</span>
+              <span class="text-[9px] text-zinc-400 block">Never expire • Earned via Watch &amp; Ads</span>
             </div>
           </div>
         </div>
@@ -941,7 +941,7 @@ import { initializeApp, getApps, deleteApp } from "/vendor/firebase.js";
       }
     };
 
-    const APP_CURRENT_VERSION = 'v2.6.82';
+    const APP_CURRENT_VERSION = 'v2.6.83';
     const APP_UPDATE_MANIFEST_URL = 'https://raw.githubusercontent.com/DEVcedrick-project/NEXORA-AI-DRAMA/main/update.json';
     const APP_UPDATE_CHECK_INTERVAL_MS = 30 * 60 * 1000;
     let updateCheckInFlight = null;
@@ -5831,49 +5831,14 @@ import { initializeApp, getApps, deleteApp } from "/vendor/firebase.js";
       throw lastError || new Error('Google could not load a rewarded ad.');
     }
 
-    async function preloadRewardedAdForUser(userOverride = null) {
-      const user = userOverride || runtime.fbAuth?.currentUser;
-      const admob = getCapacitorAdMobPlugin();
-      const native = Boolean(window.Capacitor && typeof window.Capacitor.isNativePlatform === 'function' && window.Capacitor.isNativePlatform());
-      if (!native || !user || user.isAnonymous || !admob
-        || typeof admob.prepareRewardVideoAd !== 'function'
-        || runtime.adInFlight || runtime.rewardedPreloadPromise) return null;
-      const cached = runtime.rewardedPreload;
-      if (cached && cached.uid === user.uid && Date.now() - cached.createdAt < 50 * 60 * 1000) return cached;
-      runtime.rewardedPreloadPromise = (async () => {
-        try {
-          await ensureAdMobReady();
-          const platform = typeof window.Capacitor.getPlatform === 'function' ? window.Capacitor.getPlatform() : 'android';
-          const adId = platform === 'ios' ? state.admob.iosRewardedId
-            : (state.admob.androidRewardedId || NEXORA_DEFAULT_CONFIG.admob.androidRewardedId);
-          if (!adId || (platform === 'android' && !isNexoraAdUnitId(adId))) return null;
-          const cfg = NEXORA_DEFAULT_CONFIG.aiDramaBackend;
-          const endpoint = String(cfg?.url || '').replace(/\/$/, '') + '/functions/v1/nexora-admob-ssv';
-          if (!cfg?.publishableKey || !endpoint.startsWith('https://')) return null;
-          const idToken = await user.getIdToken();
-          const response = await fetch(endpoint, {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json', 'apikey': cfg.publishableKey, 'Authorization': 'Bearer ' + idToken },
-            body: JSON.stringify({ action: 'prepare' })
-          });
-          const session = await response.json().catch(() => ({}));
-          if (!response.ok || !session.userId || !session.customData || String(session.userId) !== String(user.uid)) return null;
-          await setupRewardedAdListeners(admob);
-          const preparedAd = await prepareRewardedAdWithRetry(admob, {
-            adId, isTesting: Boolean(state.admob.isTesting),
-            ssv: { userId: session.userId, customData: session.customData }
-          });
-          runtime.rewardedPreload = { uid: user.uid, adId, session, preparedAd, createdAt: Date.now() };
-          console.info('[NEXORA ads] Rewarded ad preloaded before the viewer taps Earn Coins.');
-          return runtime.rewardedPreload;
-        } catch (error) {
-          console.warn('[NEXORA ads] Background rewarded-ad preload failed; tap-to-load fallback remains available:', error);
-          return null;
-        } finally {
-          runtime.rewardedPreloadPromise = null;
-        }
-      })();
-      return runtime.rewardedPreloadPromise;
+    async function preloadRewardedAdForUser(_userOverride = null) {
+      // Do not start a background native prepare operation. On some Android
+      // devices it can remain pending and block a user-initiated Watch tap.
+      // Rewarded ads are now prepared only after an explicit tap, with bounded
+      // native load retries and a fresh account-bound SSV session.
+      runtime.rewardedPreload = null;
+      runtime.rewardedPreloadPromise = null;
+      return null;
     }
 
     function setRewardedAdButtonsBusy(busy) {
@@ -5954,22 +5919,7 @@ import { initializeApp, getApps, deleteApp } from "/vendor/firebase.js";
         const [readyAdmob, session] = await Promise.all([
           withAdMobTimeout(ensureAdMobReady(), 20000, 'Google ads initialization'),
           (async () => {
-            // Reuse a completed preload, but do not let a stuck background preload
-            // hold the tap forever. If one is still running, wait briefly then make
-            // a fresh, account-bound reward session for this tap.
-            if (runtime.rewardedPreloadPromise) {
-              try {
-                // Never leave a Watch tap waiting behind a stale startup preload.
-                // If the ad is still loading, release the UI; the background preload
-                // may finish and the viewer can retry without starting a second load.
-                await withAdMobTimeout(runtime.rewardedPreloadPromise, 8000, 'Background rewarded ad preload');
-              } catch (preloadError) {
-                if (String(preloadError?.message || '').includes('Background rewarded ad preload timed out')) {
-                  throw new Error('Google is still preparing your rewarded ad. Please tap Watch again in a few seconds. No coins were added.');
-                }
-                throw preloadError;
-              }
-            }
+            // Background native preloading is disabled; never queue a user tap behind it.
             const cached = runtime.rewardedPreload;
             if (cached && cached.uid === user.uid && cached.adId === adId
               && Date.now() - cached.createdAt < 50 * 60 * 1000) return { ...cached.session, __preloaded: cached };
