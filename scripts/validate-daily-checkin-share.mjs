@@ -30,6 +30,7 @@ assert.match(migration, /revoke all on function public\.nexora_claim_daily_check
 assert.match(pages, /cp -R share-site\/. docs\/share-site\//, "GitHub Pages artifact must include the episode share page.");
 assert.match(share, /com\.devcedrick\.nexoraaidrama/, "Shared links must target the official Android package.");
 assert.doesNotMatch(html, /NEXORA STUDIO|gbpjixlubrmgzqflbkwz|ai-drama-report|studio-content-sync|studio-admob-read|nexora-owner-catalog-preview|studio_role|sendOwnerReport|owner-report-card/i, "The viewer must not retain retired owner-tool endpoints, credentials, role checks, handlers, or UI.");
+assert.doesNotMatch(html, /cedrickdavebausin@gmail\\.com|ownerDraftPreview|_ownerDraftPreview|isDraftPreview|OWNER PREVIEW|nexora-owner-catalog-preview/i, "The public viewer must never request or render owner-only draft catalog content.");
 assert.match(retiredOwnerPreview, /code:\s*"ENDPOINT_RETIRED"/, "The last owner preview Edge Function must be an explicit retired endpoint.");
 assert.match(retiredOwnerPreview, /status:\s*410/, "The retired owner preview endpoint must reject every non-OPTIONS request with HTTP 410.");
 assert.doesNotMatch(retiredOwnerPreview, /createClient|FIREBASE_API_KEY|OWNER_EMAIL|ai_drama_episodes|ai_dramas/, "The retired owner preview must contain no Firebase identity lookup, service-role client, or draft catalog access.");
