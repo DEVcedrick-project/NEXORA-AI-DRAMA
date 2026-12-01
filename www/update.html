@@ -29,7 +29,7 @@
     <div class="notes" id="notes">Loading release information…</div>
     <a class="btn" id="updateNow" href="#" aria-disabled="true">UPDATE NOW</a>
     <p class="status" id="status" role="status" aria-live="polite"><span class="spin"></span>Checking the official release…</p>
-    <p class="foot">Install the downloaded APK over your existing NEXORA AI DRAMA app. Do not uninstall first. Android may ask you to confirm the installation and allow this source.</p>
+    <p class="foot">UPDATE NOW opens your installed NEXORA AI DRAMA app and starts its secure in-app updater. Keep the app installed; no manual APK download is required.</p>
   </main>
   <script>
     (async function(){
@@ -50,27 +50,29 @@
           if(!release)return;
           event.preventDefault();
           button.setAttribute('aria-disabled','true');
-          status.textContent='Opening NEXORA secure updater…';
-          let handedOff=false;
-          const fallback=window.setTimeout(function(){
-            if(handedOff)return;
-            status.textContent='NEXORA did not open. Starting the official APK download; install it over your existing app without uninstalling.';
-            window.location.href=release.downloadUrl;
-          },2500);
-          const markHandoff=function(){
-            handedOff=true;
-            window.clearTimeout(fallback);
+          status.textContent='Opening the NEXORA app to install this update…';
+          // The installed app receives nexora://update and runs its native,
+          // checksum-verified updater. Never send existing users to an APK download.
+          let appOpened=false;
+          const markAppOpened=function(){
+            appOpened=true;
+            window.clearTimeout(fallbackTimer);
           };
           document.addEventListener('visibilitychange',function(){
-            if(document.hidden)markHandoff();
+            if(document.hidden)markAppOpened();
           },{once:true});
-          window.addEventListener('pagehide',markHandoff,{once:true});
-          const intentUrl='intent://update#Intent;scheme=nexora;package=com.devcedrick.nexoraaidrama;S.browser_fallback_url='+encodeURIComponent(release.downloadUrl)+';end';
+          window.addEventListener('pagehide',markAppOpened,{once:true});
+          const fallbackTimer=window.setTimeout(function(){
+            if(appOpened)return;
+            button.setAttribute('aria-disabled','false');
+            status.textContent='If NEXORA did not open, tap UPDATE NOW again or open the installed NEXORA app. No APK download is needed.';
+          },1800);
           try{
-            window.location.href=intentUrl;
+            window.location.href='intent://update#Intent;scheme=nexora;package=com.devcedrick.nexoraaidrama;end';
           }catch(_error){
-            window.clearTimeout(fallback);
-            window.location.href=release.downloadUrl;
+            window.clearTimeout(fallbackTimer);
+            button.setAttribute('aria-disabled','false');
+            status.textContent='Could not open NEXORA. Please open the installed app and try the update again.';
           }
         });
       }catch(error){
