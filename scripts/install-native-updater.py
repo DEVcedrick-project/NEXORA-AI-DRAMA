@@ -33,7 +33,53 @@ if provider_authority not in xml:
     xml = xml.replace("</application>", provider + "    </application>", 1)
 if provider_name not in xml or provider_authority not in xml:
     raise SystemExit("Could not register the private APK FileProvider")
+
+receiver_decl = """
+        <receiver
+            android:name=".NexoraInstallStatusReceiver"
+            android:exported="false" />
+"""
+if "NexoraInstallStatusReceiver" not in xml:
+    xml = xml.replace("</application>", receiver_decl + "    </application>", 1)
 manifest.write_text(xml)
+
+receiver = package_dir / "NexoraInstallStatusReceiver.java"
+receiver.write_text("""package com.devcedrick.nexoraaidrama;
+
+import android.content.BroadcastReceiver;
+import android.content.Context;
+import android.content.Intent;
+import android.content.SharedPreferences;
+import android.content.pm.PackageInstaller;
+import android.widget.Toast;
+
+public class NexoraInstallStatusReceiver extends BroadcastReceiver {
+    @Override
+    public void onReceive(Context context, Intent intent) {
+        int status = intent.getIntExtra(PackageInstaller.EXTRA_STATUS, PackageInstaller.STATUS_FAILURE);
+        if (status == PackageInstaller.STATUS_PENDING_USER_ACTION) {
+            Intent confirmation = intent.getParcelableExtra(Intent.EXTRA_INTENT);
+            if (confirmation != null) {
+                confirmation.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                context.startActivity(confirmation);
+            } else {
+                Toast.makeText(context, "Android could not show the update confirmation.", Toast.LENGTH_LONG).show();
+            }
+            return;
+        }
+        SharedPreferences prefs = context.getSharedPreferences("nexora_native_updater", Context.MODE_PRIVATE);
+        prefs.edit().putBoolean("install_launched", false).apply();
+        if (status == PackageInstaller.STATUS_SUCCESS) {
+            Toast.makeText(context, "NEXORA AI DRAMA update installed. Reopen the app.", Toast.LENGTH_LONG).show();
+        } else {
+            String detail = intent.getStringExtra(PackageInstaller.EXTRA_STATUS_MESSAGE);
+            String message = "Android could not install this update";
+            if (detail != null && !detail.trim().isEmpty()) message += ": " + detail;
+            Toast.makeText(context, message, Toast.LENGTH_LONG).show();
+        }
+    }
+}
+""")
 
 paths = Path("android/app/src/main/res/xml")
 paths.mkdir(parents=True, exist_ok=True)
@@ -77,4 +123,4 @@ if gesture_setting not in activity_text:
         raise SystemExit("Could not configure Android WebView audio autoplay")
     main.write_text(activity_text)
 
-print("Installed NEXORA's private in-app downloader and FileProvider. Android DownloadManager is no longer used.")
+print("Installed NEXORA's private in-app downloader and PackageInstaller session handoff. Android DownloadManager and FileProvider installer handoff are not used.")
