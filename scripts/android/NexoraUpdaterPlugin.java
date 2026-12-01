@@ -1,8 +1,10 @@
 package com.devcedrick.nexoraaidrama;
 
+import android.app.PendingIntent;
 import android.content.Context;
 import android.content.Intent;
 import android.content.pm.PackageInfo;
+import android.content.pm.PackageInstaller;
 import android.content.pm.PackageManager;
 import android.content.pm.Signature;
 import android.content.SharedPreferences;
@@ -10,7 +12,6 @@ import android.net.Uri;
 import android.os.Build;
 import android.provider.Settings;
 
-import androidx.core.content.FileProvider;
 
 import com.getcapacitor.JSObject;
 import com.getcapacitor.Plugin;
@@ -22,6 +23,7 @@ import java.io.File;
 import java.io.FileInputStream;
 import java.io.FileOutputStream;
 import java.io.InputStream;
+import java.io.OutputStream;
 import java.net.HttpURLConnection;
 import java.net.URL;
 import java.util.Arrays;
@@ -352,21 +354,32 @@ public class NexoraUpdaterPlugin extends Plugin {
         }
         try {
             validateUpdateApk(context, apk, prefs.getString(EXPECTED_SHA256, ""));
-            Uri apkUri = FileProvider.getUriForFile(context,
-                    context.getPackageName() + ".nexora-updater.fileprovider", apk);
-            // Explicit APK MIME type is required by several Android package-installer
-            // implementations when the source is a FileProvider content URI.
-            // Supplying only ACTION_INSTALL_PACKAGE + data URI can open an installer
-            // that subsequently reports the generic "problem parsing package" error.
-            Intent install = new Intent(Intent.ACTION_VIEW);
-            install.setDataAndType(apkUri, "application/vnd.android.package-archive");
-            install.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_GRANT_READ_URI_PERMISSION);
-            install.addCategory(Intent.CATEGORY_DEFAULT);
-            install.putExtra(Intent.EXTRA_NOT_UNKNOWN_SOURCE, true);
-            context.startActivity(install);
+            PackageInstaller installer = context.getPackageManager().getPackageInstaller();
+            PackageInstaller.SessionParams params = new PackageInstaller.SessionParams(
+                    PackageInstaller.SessionParams.MODE_FULL_INSTALL);
+            params.setAppPackageName(context.getPackageName());
+            if (Build.VERSION.SDK_INT >= 31) {
+                params.setRequireUserAction(PackageInstaller.SessionParams.USER_ACTION_REQUIRED);
+            }
+            int sessionId = installer.createSession(params);
+            try (PackageInstaller.Session session = installer.openSession(sessionId);
+                 InputStream input = new FileInputStream(apk);
+                 OutputStream output = session.openWrite("NEXORA-AI-DRAMA.apk", 0, apk.length())) {
+                byte[] buffer = new byte[64 * 1024];
+                int read;
+                while ((read = input.read(buffer)) != -1) output.write(buffer, 0, read);
+                session.fsync(output);
+                Intent statusIntent = new Intent(context, NexoraInstallStatusReceiver.class);
+                statusIntent.setAction(context.getPackageName() + ".NEXORA_INSTALL_STATUS");
+                int pendingFlags = PendingIntent.FLAG_UPDATE_CURRENT;
+                if (Build.VERSION.SDK_INT >= 31) pendingFlags |= PendingIntent.FLAG_MUTABLE;
+                PendingIntent statusPendingIntent = PendingIntent.getBroadcast(
+                        context, sessionId, statusIntent, pendingFlags);
+                session.commit(statusPendingIntent.getIntentSender());
+            }
             prefs.edit().putBoolean(INSTALL_LAUNCHED, true).commit();
             JSObject result = new JSObject();
-            result.put("status", "installer_opened");
+            result.put("status", "installer_session_committed");
             call.resolve(result);
         } catch (Exception error) {
             call.reject("Could not open Android's package installer.", error);
