@@ -246,3 +246,14 @@ assert(ownerPreviewSource.includes("accounts:lookup")
   && ownerPreviewSource.includes("Owner-only draft preview.")
   && ownerPreviewSource.includes('.eq("status", "draft")'),
   "Owner catalog preview must remain source-controlled and restricted to the verified owner account.");
+
+
+// Android lifecycle: backgrounding must persist the current episode and pause
+// all media; foregrounding may resume only a video that was playing beforehand.
+const lifecycle = block("function handleNexoraAppVisibilityChange()", "function openEpisodeDrawer(");
+assert(lifecycle.includes("runtime.wasPlayingBeforeBackground = Boolean(")
+  && lifecycle.includes("recordContinueWatchingProgress(activeId, epNum")
+  && lifecycle.includes("document.querySelectorAll('video').forEach")
+  && lifecycle.includes("if (!runtime.wasPlayingBeforeBackground) return")
+  && lifecycle.includes("activeVideo.play().catch(error"),
+  "Background/foreground handling must pause media, save progress, and resume only previously playing feed video.");
