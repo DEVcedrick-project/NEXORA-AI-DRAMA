@@ -941,6 +941,10 @@ import { initializeApp, getApps, deleteApp } from "/vendor/firebase.js";
     };
 
     const APP_CURRENT_VERSION = 'v2.6.95';
+    // ReelShort-style feed ads are capped to avoid constant interruptions.
+    const INTERSTITIAL_MIN_INTERVAL_MS = 2 * 60 * 1000;
+    const INTERSTITIAL_MAX_PER_LOCAL_DAY = 8;
+    const INTERSTITIAL_FREQUENCY_STORAGE_KEY = 'nexora_interstitial_frequency_v1';
     const APP_UPDATE_MANIFEST_URL = 'https://raw.githubusercontent.com/DEVcedrick-project/NEXORA-AI-DRAMA/main/update.json';
     const APP_UPDATE_CHECK_INTERVAL_MS = 30 * 60 * 1000;
     let updateCheckInFlight = null;
@@ -1070,6 +1074,7 @@ import { initializeApp, getApps, deleteApp } from "/vendor/firebase.js";
       interstitialListeners: [],
       interstitialReady: false,
       interstitialPreparing: false,
+      interstitialNativeLoadPromise: null,
       admobInitInFlight: null,
       admobLifecycleListenersAttached: false,
       admobRetryTimer: null,
@@ -1085,6 +1090,7 @@ import { initializeApp, getApps, deleteApp } from "/vendor/firebase.js";
       interstitialResolve: null,
       interstitialTimeout: null,
       interstitialRetryTimer: null,
+      interstitialFrequency: null,
       admobInitRetryTimer: null,
       admobInitRetryAttempt: 0,
       discoverPreviewObserver: null,
@@ -3164,7 +3170,11 @@ import { initializeApp, getApps, deleteApp } from "/vendor/firebase.js";
           if (handle) runtime.interstitialListeners.push(handle);
         } catch (error) { console.warn('[NEXORA ads] Could not attach interstitial listener:', eventName, error); }
       };
-      await add('interstitialAdLoaded', () => { runtime.interstitialReady = true; runtime.interstitialPreparing = false; });
+      await add('interstitialAdLoaded', () => {
+        runtime.interstitialReady = true;
+        runtime.interstitialPreparing = false;
+        console.info('[NEXORA ads] Feed interstitial is loaded and ready.');
+      });
       await add('interstitialAdFailedToLoad', (error) => {
         runtime.interstitialReady = false; runtime.interstitialPreparing = false;
         console.warn('[NEXORA ads] Interstitial failed to load:', error);
@@ -3191,6 +3201,31 @@ import { initializeApp, getApps, deleteApp } from "/vendor/firebase.js";
       }, delayMs);
     }
 
+    function getInterstitialFrequencyState() {
+      const now = new Date();
+      const day = [now.getFullYear(), String(now.getMonth() + 1).padStart(2, '0'), String(now.getDate()).padStart(2, '0')].join('-');
+      try {
+        const saved = JSON.parse(localStorage.getItem(INTERSTITIAL_FREQUENCY_STORAGE_KEY) || 'null');
+        if (saved && saved.day === day && Number.isFinite(Number(saved.count))) {
+          return { day, count: Math.max(0, Number(saved.count)), lastShownAt: Math.max(0, Number(saved.lastShownAt) || 0) };
+        }
+      } catch (_error) {}
+      return { day, count: 0, lastShownAt: 0 };
+    }
+
+    function canShowFeedInterstitial() {
+      const frequency = getInterstitialFrequencyState();
+      return frequency.count < INTERSTITIAL_MAX_PER_LOCAL_DAY
+        && (!frequency.lastShownAt || Date.now() - frequency.lastShownAt >= INTERSTITIAL_MIN_INTERVAL_MS);
+    }
+
+    function recordFeedInterstitialShown() {
+      const frequency = getInterstitialFrequencyState();
+      const next = { day: frequency.day, count: frequency.count + 1, lastShownAt: Date.now() };
+      try { localStorage.setItem(INTERSTITIAL_FREQUENCY_STORAGE_KEY, JSON.stringify(next)); } catch (_error) {}
+      runtime.interstitialFrequency = next;
+    }
+
     async function prepareInterstitialAd() {
       const admob = getCapacitorAdMobPlugin();
       const native = Boolean(window.Capacitor && typeof window.Capacitor.isNativePlatform === 'function' && window.Capacitor.isNativePlatform());
@@ -3198,16 +3233,30 @@ import { initializeApp, getApps, deleteApp } from "/vendor/firebase.js";
       if (!native || !admob || !state.admob.initialized || !adId || isVipEntitled()
         || runtime.interstitialPreparing || runtime.interstitialReady || runtime.interstitialInFlight
         || typeof admob.prepareInterstitial !== 'function') return false;
+      // A JS timeout cannot cancel Android's native load. Keep the native promise
+      // as a lock to prevent overlapping requests during retries.
+      if (runtime.interstitialNativeLoadPromise) {
+        scheduleInterstitialRetry(15000);
+        return false;
+      }
       runtime.interstitialPreparing = true;
+      const nativeLoad = Promise.resolve().then(() => admob.prepareInterstitial({ adId, isTesting: Boolean(state.admob.isTesting) }));
+      runtime.interstitialNativeLoadPromise = nativeLoad;
+      nativeLoad.then(
+        () => { if (runtime.interstitialNativeLoadPromise === nativeLoad) runtime.interstitialNativeLoadPromise = null; },
+        () => { if (runtime.interstitialNativeLoadPromise === nativeLoad) runtime.interstitialNativeLoadPromise = null; }
+      );
       try {
-        await admob.prepareInterstitial({ adId, isTesting: Boolean(state.admob.isTesting) });
-        runtime.interstitialReady = true; runtime.interstitialPreparing = false;
+        await withAdMobTimeout(nativeLoad, 15000, 'Google feed interstitial load');
+        runtime.interstitialReady = true;
+        runtime.interstitialPreparing = false;
         if (runtime.interstitialRetryTimer) { clearTimeout(runtime.interstitialRetryTimer); runtime.interstitialRetryTimer = null; }
         return true;
       } catch (error) {
-        runtime.interstitialReady = false; runtime.interstitialPreparing = false;
-        console.warn('[NEXORA ads] Interstitial preload failed:', error);
-        scheduleInterstitialRetry();
+        runtime.interstitialReady = false;
+        runtime.interstitialPreparing = false;
+        console.warn('[NEXORA ads] Interstitial preload failed or timed out:', error);
+        scheduleInterstitialRetry(runtime.interstitialNativeLoadPromise ? 15000 : 30000);
         return false;
       }
     }
@@ -3215,6 +3264,7 @@ import { initializeApp, getApps, deleteApp } from "/vendor/firebase.js";
     function finishInterstitialAd(shown) {
       if (!runtime.interstitialInFlight) return;
       runtime.interstitialInFlight = false; runtime.interstitialReady = false;
+      if (shown) recordFeedInterstitialShown();
       if (runtime.interstitialTimeout) { clearTimeout(runtime.interstitialTimeout); runtime.interstitialTimeout = null; }
       const resolve = runtime.interstitialResolve; runtime.interstitialResolve = null;
       if (typeof resolve === 'function') resolve(Boolean(shown));
@@ -3223,7 +3273,7 @@ import { initializeApp, getApps, deleteApp } from "/vendor/firebase.js";
 
     async function showInterstitialIfReady(reason = 'feed-swipe', options = {}) {
       const admob = getCapacitorAdMobPlugin();
-      if (isVipEntitled() || runtime.adInFlight || runtime.interstitialInFlight || !runtime.interstitialReady
+      if (isVipEntitled() || !canShowFeedInterstitial() || runtime.adInFlight || runtime.interstitialInFlight || !runtime.interstitialReady
         || !admob || typeof admob.showInterstitial !== 'function') return false;
       runtime.interstitialInFlight = true; runtime.interstitialReady = false;
       if (options.pausePlayback) {
@@ -3260,7 +3310,11 @@ import { initializeApp, getApps, deleteApp } from "/vendor/firebase.js";
       const bridgeBadge = document.getElementById('admob-bridge-status-badge');
       const profilePill = document.getElementById('admob-mode-pill');
       const consentSetupRequired = isAdMobConsentConfigurationError(state.admob.lastInitError || state.admob.lastAdError);
-      const label = state.admob.initialized && state.admob.canRequestAds ? 'NATIVE SDK READY'
+      const rewardedLoaded = Boolean(runtime.rewardedPreload
+        && runtime.rewardedPreload.uid === runtime.fbAuth?.currentUser?.uid
+        && Date.now() - runtime.rewardedPreload.createdAt < 50 * 60 * 1000);
+      const label = state.admob.initialized && state.admob.canRequestAds
+        ? (rewardedLoaded ? 'REWARDED AD READY' : 'SDK READY · AD NOT LOADED')
         : (consentSetupRequired ? 'CONSENT SETUP REQUIRED' : (state.admob.nativeAvailable ? 'NATIVE ADS RETRYING' : 'WEB FALLBACK'));
       if (bridgeBadge) {
         bridgeBadge.textContent = label;
@@ -3269,7 +3323,8 @@ import { initializeApp, getApps, deleteApp } from "/vendor/firebase.js";
           : (state.admob.nativeAvailable ? 'text-[9px] font-mono px-2 py-0.5 rounded bg-amber-400/20 text-amber-300 font-extrabold' : 'text-[9px] font-mono px-2 py-0.5 rounded bg-zinc-800 text-zinc-400');
       }
       if (profilePill) {
-        profilePill.textContent = state.admob.initialized && state.admob.canRequestAds ? 'SDK Ready'
+        profilePill.textContent = state.admob.initialized && state.admob.canRequestAds
+          ? (rewardedLoaded ? 'Rewarded Ready' : 'SDK Ready · Ad Loading')
           : (consentSetupRequired ? 'Consent Setup Needed' : (state.admob.nativeAvailable ? 'AdMob Retrying' : 'Web Preview'));
         profilePill.className = state.admob.initialized && state.admob.canRequestAds
           ? 'px-1.5 py-0.5 rounded bg-emerald-500/20 text-[9px] font-mono text-emerald-300 font-bold'
@@ -6269,10 +6324,12 @@ import { initializeApp, getApps, deleteApp } from "/vendor/firebase.js";
 
           const result = { uid: user.uid, adId, createdAt: Date.now(), session, preparedAd };
           runtime.rewardedPreload = result;
+          updateAdMobStatusBadges();
           console.info('[NEXORA ads] Secure rewarded ad preloaded for the signed-in account.');
           return result;
         } catch (error) {
           runtime.rewardedPreload = null;
+          updateAdMobStatusBadges();
           cleanupAdMobListeners();
           recordRuntimeError('admob-rewarded-preload', error);
           console.warn('[NEXORA ads] Background rewarded preload failed; the Watch button can retry:', error);
