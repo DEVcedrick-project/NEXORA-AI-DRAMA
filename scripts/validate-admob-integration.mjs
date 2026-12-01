@@ -74,6 +74,10 @@ assert(html.includes("runtime.adInFlight = true;") && html.includes("if (runtime
 assert(html.includes("String(session.userId) !== String(user.uid)") && html.includes("ssv: { userId: session.userId, customData: session.customData }"), "SSV reward sessions must remain bound to the authenticated user.");
 assert(html.includes("+5 Bonus Coins") && html.includes("5 bonus coins were added"), "Rewarded ads must award exactly five coins in the viewer.");
 assert(html.includes("Never expire • Earned via Watch &amp; Ads"), "Earned bonus coins must be labelled as permanent and earned through Watch & Ads.");
+assert(html.includes("async function requestWatchEarn") && html.includes("function advanceWatchToEarnTimer(dt)") && html.includes("async function claimWteReward"), "Episode Watch-to-Earn must only advance during real active playback and claim through the server.");
+assert(!html.includes("Watch-to-Earn rewards are temporarily paused") && !html.includes("ringText.textContent = 'PAUSED'"), "The episode Watch-to-Earn timer and claim controls must not remain hard-disabled.");
+const watchEarnMigration = fs.readFileSync("supabase/migrations/20261201052000_enable_server_watch_to_earn.sql", "utf8");
+assert(watchEarnMigration.includes("nexora_start_watch_earn") && watchEarnMigration.includes("nexora_claim_watch_earn") && watchEarnMigration.includes("Asia/Manila") && watchEarnMigration.includes("interval '15 seconds'"), "Watch-to-Earn must be server-timed, account-bound, and daily-limited.");
 const ssv = fs.readFileSync("supabase/functions/nexora-admob-ssv/index.ts", "utf8");
 const wallet = fs.readFileSync("supabase/functions/nexora-wallet/index.ts", "utf8");
 const dailyLimitMigration = fs.readFileSync("supabase/migrations/20261130155647_enforce_admob_daily_reward_limit.sql", "utf8");
@@ -81,6 +85,7 @@ const idempotencyMigration = fs.readFileSync("supabase/migrations/20261130160011
 const accountScopeMigration = fs.readFileSync("supabase/migrations/20261130160145_scope_admob_duplicate_transaction_to_account.sql", "utf8");
 const payments = fs.readFileSync("supabase/functions/nexora-payments/index.ts", "utf8");
 assert(ssv.includes("const REWARD_AMOUNT = 5;") && ssv.includes("async function getRewardStatus") && ssv.includes("dailyAdCount >= 5") && ssv.includes('body.action === "status"'), "AdMob SSV must verify the exact reward session and enforce five rewards per day.");
+assert(ssv.includes('body.action === "watch_start"') && ssv.includes('body.action === "watch_claim"') && ssv.includes('nexora_start_watch_earn') && ssv.includes('nexora_claim_watch_earn'), "The authenticated AdMob endpoint must expose the secure episode Watch-to-Earn RPC actions.");
 assert(ssv.includes("new Set([DEFAULT_REWARDED_AD_UNIT_ID, ...configuredAdUnitIds])"), "The live rewarded unit must remain allowlisted even if an optional environment list is stale.");
 assert(wallet.includes('client.rpc("nexora_get_ad_reward_progress"') && wallet.includes("...(progress || {})"), "Account wallet responses must include server-authoritative ad progress.");
 assert(dailyLimitMigration.includes("Asia/Manila") && dailyLimitMigration.includes("coalesce(v_daily_count, 0) >= 5"), "Daily reward caps must reset on Philippines local midnight and be enforced in SQL.");
