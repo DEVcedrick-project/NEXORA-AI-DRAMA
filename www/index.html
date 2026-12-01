@@ -3724,7 +3724,7 @@ import { initializeApp, getApps, deleteApp } from "/vendor/firebase.js";
         }
         if (!result.ok) throw new Error(result.code || 'The episode reward was not credited.');
         const credited = Math.max(0, Number(result.credited) || 0);
-        state.wte.earnedToday += credited;
+        if (!result.duplicate) state.wte.earnedToday += credited;
         state.wte.cycle = Math.min(state.wte.maxCycles + 1, (Number(result.completedCycles) || Number(result.cycle) || state.wte.cycle) + 1);
         runtime.wteSession = null;
         state.wte.elapsedSec = 0;
