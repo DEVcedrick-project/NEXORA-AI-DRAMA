@@ -4413,7 +4413,7 @@ import { initializeApp, getApps, deleteApp } from "/vendor/firebase.js";
             </div>
 
             ${!unlocked ? `
-              <div data-no-swipe="true" class="absolute inset-0 z-20 bg-black/88 backdrop-blur-md flex flex-col items-center justify-center p-6 text-center" ontouchstart="event.stopPropagation()" onpointerdown="event.stopPropagation()">
+              <div data-no-swipe="true" style="touch-action: pan-y;" class="absolute inset-0 z-20 bg-black/88 backdrop-blur-md flex flex-col items-center justify-center p-6 text-center" ontouchstart="event.stopPropagation()" onpointerdown="event.stopPropagation()">
                 <div class="w-14 h-14 rounded-2xl bg-amber-500/20 border border-amber-500/40 flex items-center justify-center text-2xl mb-3">
                   🔒
                 </div>
