@@ -5072,69 +5072,12 @@ import { initializeApp, getApps, deleteApp } from "/vendor/firebase.js";
         return;
       }
       try {
-        const nativeClipboard = window.Capacitor?.isNativePlatform?.()
-          ? (await import('./vendor/nexora-native-plugins.js')).Clipboard
-          : null;
-        if (nativeClipboard?.write) {
-          await nativeClipboard.write({ string: payload.url });
-          showToast('Episode link copied! Share it anywhere.');
-          return;
-        }
+        await copyTextToClipboard(payload.url);
+        showToast('Episode link copied! Share it anywhere.');
       } catch (error) {
-        console.warn('[NEXORA share] Native clipboard failed; trying browser clipboard.', error);
+        console.warn('[NEXORA share] Clipboard write failed:', error);
+        showToast('Could not copy the episode link. Use the Share button instead.');
       }
-      try {
-        if (navigator.clipboard?.writeText) {
-          await navigator.clipboard.writeText(payload.url);
-          showToast('Episode link copied! Share it anywhere.');
-          return;
-        }
-      } catch (error) {
-        console.warn('[NEXORA share] Browser clipboard failed; trying compatibility copy.', error);
-      }
-      try {
-        const field = document.createElement('textarea');
-        field.value = payload.url;
-        field.setAttribute('readonly', '');
-        field.style.position = 'fixed';
-        field.style.left = '0';
-        field.style.top = '0';
-        field.style.width = '2px';
-        field.style.height = '2px';
-        field.style.opacity = '0.01';
-        field.style.fontSize = '16px';
-        document.body.appendChild(field);
-        field.focus();
-        field.select();
-        field.setSelectionRange(0, field.value.length);
-        const copied = document.execCommand('copy');
-        field.remove();
-        if (copied) {
-          showToast('Episode link copied! Share it anywhere.');
-          return;
-        }
-      } catch (error) {
-        console.warn('[NEXORA share] Compatibility clipboard failed.', error);
-      }
-      showToast('Copy is unavailable on this device. Use Share instead.');
-    }
-
-    async function shareSeriesLink(seriesId) {
-      const payload = buildEpisodeSharePayload(seriesId);
-      if (!payload) {
-        showToast('Episode is not available to share.');
-        return;
-      }
-      if (typeof navigator.share === 'function') {
-        try {
-          await navigator.share({ title: payload.title, text: payload.text, url: payload.url });
-          showToast('Episode page ready to share!');
-          return;
-        } catch (error) {
-          if (error?.name === 'AbortError') return;
-        }
-      }
-      await copySeriesLink(seriesId);
     }
 
     // =========================================================================
