@@ -4500,7 +4500,7 @@ import { initializeApp, getApps, deleteApp } from "/vendor/firebase.js";
       const timeoutId = window.setTimeout(() => controller.abort(), 12000);
       let response;
       try {
-        response = await fetch(`${String(cfg.url).replace(/\\/$/, '')}/functions/v1/nexora-social`, {
+        response = await fetch(`${String(cfg.url).replace(/\/$/, '')}/functions/v1/nexora-social`, {
           method: 'POST',
           headers: {
             'Content-Type': 'application/json',
