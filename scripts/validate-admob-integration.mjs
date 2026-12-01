@@ -53,6 +53,10 @@ assert(html.includes("INTERSTITIAL_MIN_INTERVAL_MS = 2 * 60 * 1000") && html.inc
 assert(html.includes("function canShowFeedInterstitial()") && html.includes("!canShowFeedInterstitial()"), "Feed interstitial presentation must respect frequency caps before opening.");
 assert(html.includes("withAdMobTimeout(nativeLoad, 15000, 'Google feed interstitial load')") && html.includes("runtime.interstitialNativeLoadPromise"), "Interstitial native loading must time out visibly and prevent overlapping native SDK loads.");
 assert(html.includes("SDK READY · AD NOT LOADED") && html.includes("REWARDED AD READY") && html.includes("Rewarded Ready"), "The profile must distinguish SDK initialization from an actually preloaded rewarded video.");
+assert(html.includes("function scheduleRewardedPreloadRetry(user)") && html.includes("rewardedPreloadRetryAttempt") && html.includes("scheduleRewardedPreloadRetry(user);"), "Rewarded preload failures must recover automatically with bounded backoff instead of requiring another manual tap.");
+assert(html.includes("window.addEventListener('online'") && html.includes("document.addEventListener('visibilitychange'") && html.includes("preloadRewardedAdForUser(signedInUser)"), "Rewarded preload must be retried when connectivity returns or the app resumes.");
+assert(html.includes("REWARDED AD LOADING") && html.includes("Rewarded Loading") && html.includes("Ad Not Loaded"), "The UI must distinguish a loaded rewarded video, an active preload, and an SDK-only state.");
+
 
 assert(html.includes("function scheduleAdMobInitializationRetry()") && html.includes("admobRetryAttempt"),
   "AdMob startup must retry initialization failures without requiring a network or foreground event.");
@@ -132,7 +136,7 @@ assert(!html.includes("Watch an ad or top up") && !html.includes("openCheckoutMo
 assert(html.includes("The rewarded ad was closed before the reward was earned.") && html.includes("onRewardedVideoAdFailedToShow"), "Pre-reward dismissal and failed-to-show events must reject the pending rewarded attempt.");
 assert(html.includes("withAdMobTimeout(Promise.race([nativeShow, terminalEvent]), 120000") && html.includes("runtime.adTerminalResolve = null") && !html.includes("runtime.adTerminalResolve({ dismissed: true })"), "Rewarded show must wait for the native earned-reward result after successful completion, with a bounded presentation timeout.");
 assert(html.includes("Required rewarded listener registration failed") && html.includes("Could not register Google rewarded-ad event"), "Missing native rewarded listeners must fail the attempt instead of silently continuing.");
-assert(html.includes("SDK READY · AD NOT LOADED") && html.includes("SDK Ready · Ad Loading") && html.includes("REWARDED AD READY"), "The status badge must distinguish SDK initialization from an actually loaded rewarded ad.");
+assert(html.includes("SDK READY · AD NOT LOADED") && html.includes("REWARDED AD READY") && html.includes("Rewarded Ready") && html.includes("Rewarded Loading") && html.includes("Ad Not Loaded"), "The status badge must distinguish SDK initialization, an active preload, and an actually loaded rewarded ad.");
 assert(html.includes('if (!runtime.admobRewardEventSeen) throw new Error('), "A reward cannot proceed to server verification unless the native reward-earned event fired.");
 assert(html.includes("function isAdOrInteractiveGestureTarget(event)") && html.includes('[data-no-swipe="true"]') && html.includes("isAdOrInteractiveGestureTarget(event) || event.pointerType"), "Interactive controls and lock overlay must be excluded from video gesture handling.");
 assert(html.includes('data-no-swipe="true"') && html.includes("event.stopPropagation(); triggerRewardedAd(event)"), "Lock overlay Watch button must stop propagation and identify itself as non-gesture UI.");
