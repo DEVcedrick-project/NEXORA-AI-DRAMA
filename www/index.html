@@ -5113,8 +5113,8 @@ import { initializeApp, getApps, deleteApp } from "/vendor/firebase.js";
     // Pause every media element and persist the active episode position when
     // Android backgrounds the WebView. Resume only the feed video that was
     // genuinely playing before backgrounding; never restart a user-paused video.
-    function handleNexoraAppVisibilityChange() {
-      if (document.hidden) {
+    function handleNexoraAppVisibilityChange(forceHidden = false) {
+      if (forceHidden || document.hidden) {
         const activeId = state.activeSeriesId;
         const activeVideo = activeId ? document.getElementById(`video-${activeId}`) : null;
         runtime.wasPlayingBeforeBackground = Boolean(
@@ -5163,10 +5163,8 @@ import { initializeApp, getApps, deleteApp } from "/vendor/firebase.js";
       });
     }
 
-    document.addEventListener('visibilitychange', handleNexoraAppVisibilityChange);
-    window.addEventListener('pagehide', () => {
-      if (!document.hidden) handleNexoraAppVisibilityChange();
-    });
+    document.addEventListener('visibilitychange', () => handleNexoraAppVisibilityChange());
+    window.addEventListener('pagehide', () => handleNexoraAppVisibilityChange(true));
 
     // =========================================================================
     // 11. EPISODE SELECTOR & COMMENTS DRAWERS
