@@ -1,7 +1,7 @@
 {
-  "version": "2.6.85",
-  "title": "NEXORA AI DRAMA v2.6.85",
-  "notes": "Hardens rewarded-ad listener cleanup, retries delayed server-side reward verification, prevents stale account callbacks, and preserves server-only five-coin credits.",
-  "sha256": "ebd1a27bc8d2cf7e310b5ff4ea124d5137c1c18cef4eada82c0e56d5b0693154",
-  "downloadUrl": "https://github.com/DEVcedrick-project/NEXORA-AI-DRAMA/releases/download/v2.6.85/NEXORA-AI-DRAMA-release.apk"
+  "version": "2.6.86",
+  "title": "NEXORA AI DRAMA v2.6.86",
+  "notes": "Fixes Watch-to-Earn request timeouts and account-switch races, and syncs the production AdMob server-side verification code.",
+  "sha256": "56414e8074d518376cbb84d2acabc5afa251966a7bbd90200dd7509add708ea9",
+  "downloadUrl": "https://github.com/DEVcedrick-project/NEXORA-AI-DRAMA/releases/download/v2.6.86/NEXORA-AI-DRAMA-release.apk"
 }
