@@ -1083,6 +1083,8 @@ import { initializeApp, getApps, deleteApp } from "/vendor/firebase.js";
       rewardedPreload: null,
       rewardedPreloadPromise: null,
       rewardedPreloadInFlight: false,
+      rewardedPreloadRetryTimer: null,
+      rewardedPreloadRetryAttempt: 0,
       rewardedTriggerElement: null,
       splashProgress: 0,
       splashReady: false,
@@ -3148,12 +3150,22 @@ import { initializeApp, getApps, deleteApp } from "/vendor/firebase.js";
         if (!runtime.admobLifecycleListenersAttached) {
           runtime.admobLifecycleListenersAttached = true;
           window.addEventListener('online', () => {
+            const signedInUser = runtime.fbAuth?.currentUser;
+            if (signedInUser && !signedInUser.isAnonymous && !runtime.rewardedPreload && !runtime.rewardedPreloadPromise) {
+              cancelRewardedPreloadRetry();
+              void preloadRewardedAdForUser(signedInUser);
+            }
             runtime.admobRetryAttempt = 0;
             if (runtime.admobRetryTimer) { clearTimeout(runtime.admobRetryTimer); runtime.admobRetryTimer = null; }
             void initCapacitorAdMobBridge();
           });
           document.addEventListener('visibilitychange', () => {
             if (!document.hidden) {
+              const signedInUser = runtime.fbAuth?.currentUser;
+              if (signedInUser && !signedInUser.isAnonymous && !runtime.rewardedPreload && !runtime.rewardedPreloadPromise) {
+                cancelRewardedPreloadRetry();
+                void preloadRewardedAdForUser(signedInUser);
+              }
               if (!state.admob.initialized) void initCapacitorAdMobBridge();
               else if (!runtime.interstitialReady) void prepareInterstitialAd();
             }
@@ -3314,21 +3326,25 @@ import { initializeApp, getApps, deleteApp } from "/vendor/firebase.js";
         && runtime.rewardedPreload.uid === runtime.fbAuth?.currentUser?.uid
         && Date.now() - runtime.rewardedPreload.createdAt < 50 * 60 * 1000);
       const label = state.admob.initialized && state.admob.canRequestAds
-        ? (rewardedLoaded ? 'REWARDED AD READY' : 'SDK READY · AD NOT LOADED')
+        ? (rewardedLoaded ? 'REWARDED AD READY' : (runtime.rewardedPreloadInFlight ? 'REWARDED AD LOADING' : 'SDK READY · AD NOT LOADED'))
         : (consentSetupRequired ? 'CONSENT SETUP REQUIRED' : (state.admob.nativeAvailable ? 'NATIVE ADS RETRYING' : 'WEB FALLBACK'));
       if (bridgeBadge) {
         bridgeBadge.textContent = label;
-        bridgeBadge.className = state.admob.initialized && state.admob.canRequestAds
+        bridgeBadge.className = rewardedLoaded
           ? 'text-[9px] font-mono px-2 py-0.5 rounded bg-emerald-400/20 text-emerald-300 font-extrabold'
-          : (state.admob.nativeAvailable ? 'text-[9px] font-mono px-2 py-0.5 rounded bg-amber-400/20 text-amber-300 font-extrabold' : 'text-[9px] font-mono px-2 py-0.5 rounded bg-zinc-800 text-zinc-400');
+          : (state.admob.initialized && state.admob.canRequestAds
+            ? 'text-[9px] font-mono px-2 py-0.5 rounded bg-amber-400/20 text-amber-300 font-extrabold'
+            : (state.admob.nativeAvailable ? 'text-[9px] font-mono px-2 py-0.5 rounded bg-amber-400/20 text-amber-300 font-extrabold' : 'text-[9px] font-mono px-2 py-0.5 rounded bg-zinc-800 text-zinc-400'));
       }
       if (profilePill) {
         profilePill.textContent = state.admob.initialized && state.admob.canRequestAds
           ? (rewardedLoaded ? 'Rewarded Ready' : 'SDK Ready · Ad Loading')
           : (consentSetupRequired ? 'Consent Setup Needed' : (state.admob.nativeAvailable ? 'AdMob Retrying' : 'Web Preview'));
-        profilePill.className = state.admob.initialized && state.admob.canRequestAds
+        profilePill.className = rewardedLoaded
           ? 'px-1.5 py-0.5 rounded bg-emerald-500/20 text-[9px] font-mono text-emerald-300 font-bold'
-          : (state.admob.nativeAvailable ? 'px-1.5 py-0.5 rounded bg-amber-500/20 text-[9px] font-mono text-amber-300 font-bold' : 'px-1.5 py-0.5 rounded bg-zinc-800 text-[9px] font-mono text-zinc-300');
+          : (state.admob.initialized && state.admob.canRequestAds
+            ? 'px-1.5 py-0.5 rounded bg-amber-500/20 text-[9px] font-mono text-amber-300 font-bold'
+            : (state.admob.nativeAvailable ? 'px-1.5 py-0.5 rounded bg-amber-500/20 text-[9px] font-mono text-amber-300 font-bold' : 'px-1.5 py-0.5 rounded bg-zinc-800 text-[9px] font-mono text-zinc-300'));
       }
     }
 
@@ -6252,6 +6268,28 @@ import { initializeApp, getApps, deleteApp } from "/vendor/firebase.js";
       throw lastError || new Error('Google could not load a rewarded ad.');
     }
 
+    function scheduleRewardedPreloadRetry(user) {
+      if (!user?.uid || user.isAnonymous || runtime.rewardedPreloadRetryTimer) return;
+      const delays = [3000, 8000, 15000, 30000, 60000];
+      const delay = delays[Math.min(runtime.rewardedPreloadRetryAttempt, delays.length - 1)];
+      runtime.rewardedPreloadRetryAttempt = Math.min(runtime.rewardedPreloadRetryAttempt + 1, delays.length - 1);
+      runtime.rewardedPreloadRetryTimer = window.setTimeout(() => {
+        runtime.rewardedPreloadRetryTimer = null;
+        const current = runtime.fbAuth?.currentUser;
+        if (current?.uid !== user.uid || current.isAnonymous || document.hidden || navigator.onLine === false) return;
+        if (!runtime.rewardedPreload && !runtime.rewardedPreloadPromise) {
+          void preloadRewardedAdForUser(current);
+        }
+      }, delay);
+    }
+
+    function cancelRewardedPreloadRetry() {
+      if (runtime.rewardedPreloadRetryTimer) {
+        window.clearTimeout(runtime.rewardedPreloadRetryTimer);
+        runtime.rewardedPreloadRetryTimer = null;
+      }
+    }
+
     async function preloadRewardedAdForUser(userOverride = null) {
       const user = userOverride || runtime.fbAuth?.currentUser;
       const admob = getCapacitorAdMobPlugin();
@@ -6324,6 +6362,8 @@ import { initializeApp, getApps, deleteApp } from "/vendor/firebase.js";
 
           const result = { uid: user.uid, adId, createdAt: Date.now(), session, preparedAd };
           runtime.rewardedPreload = result;
+          runtime.rewardedPreloadRetryAttempt = 0;
+          cancelRewardedPreloadRetry();
           updateAdMobStatusBadges();
           console.info('[NEXORA ads] Secure rewarded ad preloaded for the signed-in account.');
           return result;
@@ -6331,6 +6371,7 @@ import { initializeApp, getApps, deleteApp } from "/vendor/firebase.js";
           runtime.rewardedPreload = null;
           updateAdMobStatusBadges();
           cleanupAdMobListeners();
+          scheduleRewardedPreloadRetry(user);
           recordRuntimeError('admob-rewarded-preload', error);
           console.warn('[NEXORA ads] Background rewarded preload failed; the Watch button can retry:', error);
           return null;
