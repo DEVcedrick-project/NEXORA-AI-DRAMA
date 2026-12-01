@@ -941,7 +941,7 @@ import { initializeApp, getApps, deleteApp } from "/vendor/firebase.js";
       }
     };
 
-    const APP_CURRENT_VERSION = 'v2.6.79';
+    const APP_CURRENT_VERSION = 'v2.6.80';
     const APP_UPDATE_MANIFEST_URL = 'https://raw.githubusercontent.com/DEVcedrick-project/NEXORA-AI-DRAMA/main/update.json';
     const APP_UPDATE_CHECK_INTERVAL_MS = 30 * 60 * 1000;
     let updateCheckInFlight = null;
@@ -5761,8 +5761,20 @@ import { initializeApp, getApps, deleteApp } from "/vendor/firebase.js";
           console.warn('[NEXORA ads] Could not attach rewarded listener:', eventName, error);
         }
       };
-      await add('onRewardedVideoAdLoaded', () => {
-        console.info('[NEXORA ads] Rewarded video loaded and ready.');
+      await add('onRewardedVideoAdLoaded', info => {
+        runtime.admobRewardAdLoaded = true;
+        console.info('[NEXORA ads] Rewarded video loaded and ready.', info || {});
+      });
+      await add('onRewardedVideoAdShowed', () => {
+        runtime.admobRewardAdShown = true;
+        console.info('[NEXORA ads] Rewarded video is now visible.');
+      });
+      await add('onRewardedVideoAdReward', reward => {
+        runtime.admobRewardEventSeen = true;
+        console.info('[NEXORA ads] Native SDK reported an earned reward; waiting for server-side verification.', reward || {});
+      });
+      await add('onRewardedVideoAdDismissed', () => {
+        console.info('[NEXORA ads] Rewarded video dismissed.', { rewardEventSeen: Boolean(runtime.admobRewardEventSeen) });
       });
       await add('onRewardedVideoAdFailedToLoad', error => {
         runtime.lastRewardedAdError = error || new Error('Google could not fill the rewarded ad request.');
@@ -5828,6 +5840,9 @@ import { initializeApp, getApps, deleteApp } from "/vendor/firebase.js";
       runtime.adAttemptId = adAttemptId;
       runtime.adInFlight = true;
       runtime.adRewardClaimed = false;
+      runtime.admobRewardAdLoaded = false;
+      runtime.admobRewardAdShown = false;
+      runtime.admobRewardEventSeen = false;
       runtime.isSheetOpen = true;
       syncWalletUI();
 
@@ -5887,11 +5902,18 @@ import { initializeApp, getApps, deleteApp } from "/vendor/firebase.js";
         }
         if (runtime.adAttemptId !== adAttemptId) return;
 
-        await admob.showRewardVideoAd({ adId });
+        const earnedReward = await admob.showRewardVideoAd({ adId });
         if (runtime.adAttemptId !== adAttemptId) return;
-
+        if (!earnedReward || !Number.isFinite(Number(earnedReward.amount)) || Number(earnedReward.amount) <= 0) {
+          throw new Error('Google did not return a valid earned-reward result. No coins were added.');
+        }
         runtime.adRewardClaimed = true;
-        showToast('Ad watched. Waiting for Google’s secure reward confirmation…');
+        console.info('[NEXORA ads] Native rewarded-ad promise resolved with an earned reward.', {
+          amount: Number(earnedReward.amount),
+          type: String(earnedReward.type || ''),
+          rewardEventSeen: Boolean(runtime.admobRewardEventSeen)
+        });
+        showToast('Reward earned. Waiting for Google’s secure 5-coin confirmation…');
         let credited = false;
         let dailyLimitReached = false;
         const idToken = await user.getIdToken();
