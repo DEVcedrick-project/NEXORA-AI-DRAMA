@@ -6377,27 +6377,34 @@ import { initializeApp, getApps, deleteApp } from "/vendor/firebase.js";
         const [readyAdmob, session] = await Promise.all([
           withAdMobTimeout(ensureAdMobReady(), 20000, 'Google ads initialization'),
           (async () => {
-            // Join the sign-in preload instead of starting a second native load.
-            // The preload has its own bounded consent, network, and SDK waits.
+            // Reuse a fully loaded ad immediately. Do not let an unrelated or
+            // unfinished sign-in preload hold the Watch button for up to 50 seconds.
+            const cached = runtime.rewardedPreload;
+            if (cached && cached.uid === user.uid && cached.adId === adId
+              && Date.now() - cached.createdAt < 50 * 60 * 1000) {
+              console.info('[NEXORA ads] Reusing the account-bound preloaded rewarded ad.');
+              return { ...cached.session, __preloaded: cached };
+            }
+
+            // Only join a preload for this same signed-in account, and cap the
+            // tap-time wait. The native load cannot safely be duplicated while
+            // the original Android SDK request is still running.
             const pendingPreload = runtime.rewardedPreloadPromise;
             if (pendingPreload) {
-              let pending = await withAdMobTimeout(pendingPreload, 50000, 'Google rewarded ad preparation');
-              if ((!pending || pending.uid !== user.uid || pending.adId !== adId)
-                && runtime.fbAuth?.currentUser?.uid === user.uid
-                && !runtime.rewardedNativeLoadPromise) {
-                // If the sign-in preload failed cleanly, retry once for the active
-                // account. Never overlap an unresolved native Android load.
-                pending = await withAdMobTimeout(preloadRewardedAdForUser(user), 50000, 'Google rewarded ad retry');
+              if (runtime.rewardedPreloadUid !== user.uid) {
+                throw new Error('A previous account’s Google ad request is still finishing. Please try again in a moment.');
               }
+              const pending = await withAdMobTimeout(
+                pendingPreload,
+                12000,
+                'Google rewarded ad preparation'
+              );
               if (pending && pending.uid === user.uid && pending.adId === adId
                 && Date.now() - pending.createdAt < 50 * 60 * 1000) {
                 return { ...pending.session, __preloaded: pending };
               }
-              throw new Error('Google has not finished preparing a rewarded ad. Your Watch button is ready to retry; no coins were charged.');
+              throw new Error('Google has not finished loading a rewarded video yet. Please tap Watch again shortly; no coins were charged.');
             }
-            const cached = runtime.rewardedPreload;
-            if (cached && cached.uid === user.uid && cached.adId === adId
-              && Date.now() - cached.createdAt < 50 * 60 * 1000) return { ...cached.session, __preloaded: cached };
             const idToken = await user.getIdToken();
             const controller = new AbortController();
             const requestTimer = window.setTimeout(() => controller.abort(), 12000);
