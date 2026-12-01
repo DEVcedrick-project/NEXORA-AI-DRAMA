@@ -6602,7 +6602,13 @@ import { initializeApp, getApps, deleteApp } from "/vendor/firebase.js";
           syncWalletUI();
           setRewardedAdButtonsBusy(false);
         }
-        if (runtime.adAttemptId === adAttemptId) cleanupAdMobListeners();
+        if (runtime.adAttemptId !== adAttemptId) {
+          // This is a late verification error from an ad whose foreground flow
+          // already ended; never overwrite a newer attempt's UI or listeners.
+          console.warn('[NEXORA ads] Background reward verification failed:', error);
+          return;
+        }
+        cleanupAdMobListeners();
         const nativeError = runtime.lastRewardedAdError || error;
         const errorCode = nativeError && nativeError.code !== undefined ? ' (code ' + nativeError.code + ')' : '';
         const errorMessage = getAdMobErrorText(nativeError);
