@@ -28,6 +28,6 @@ assert.match(timezoneMigration, /select timezone into p_timezone from public\.ne
 assert.match(migration, /revoke all on function public\.nexora_claim_daily_checkin\(text, text\) from public, anon, authenticated/, "Only the trusted server role may call the claim RPC.");
 assert.match(pages, /cp -R share-site\/. docs\/share-site\//, "GitHub Pages artifact must include the episode share page.");
 assert.match(share, /com\.devcedrick\.nexoraaidrama/, "Shared links must target the official Android package.");
-assert.doesNotMatch(html, /NEXORA STUDIO|gbpjixlubrmgzqflbkwz|ai-drama-report|sendOwnerReport|owner-report-card/i, "The viewer must not retain the retired Studio inbox, endpoint, or UI.");
+assert.doesNotMatch(html, /NEXORA STUDIO|gbpjixlubrmgzqflbkwz|ai-drama-report|studio-content-sync|studio-admob-read|nexora-owner-catalog-preview|studio_role|sendOwnerReport|owner-report-card/i, "The viewer must not retain retired owner-tool endpoints, credentials, role checks, handlers, or UI.");
 
 console.log("PASS: secure daily check-in and deployed, copyable episode-share links.");
