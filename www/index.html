@@ -491,7 +491,7 @@
 
           <div id="checkin-days-grid" class="grid grid-cols-7 gap-1"></div>
           <button id="btn-daily-checkin" disabled aria-disabled="true" onclick="claimDailyCheckIn()" class="w-full py-2 rounded-xl bg-zinc-800 text-zinc-500 font-extrabold text-xs opacity-60 cursor-not-allowed">
-            Daily Check-In Temporarily Paused
+            Sign in to claim daily coins
           </button>
 
           <div class="p-3 rounded-2xl bg-black/50 border border-zinc-800 flex items-center justify-between gap-2">
@@ -4947,7 +4947,7 @@ import { initializeApp, getApps, deleteApp } from "/vendor/firebase.js";
       }
     }
 
-    const NEXORA_EPISODE_SHARE_BASE_URL = 'https://devcedrick-project.github.io/NEXORA-AI-DRAMA/';
+    const NEXORA_EPISODE_SHARE_BASE_URL = 'https://devcedrick-project.github.io/NEXORA-AI-DRAMA/share-site/';
 
     function parseNexoraEpisodeDeepLink(rawUrl) {
       try {
@@ -5072,69 +5072,12 @@ import { initializeApp, getApps, deleteApp } from "/vendor/firebase.js";
         return;
       }
       try {
-        const nativeClipboard = window.Capacitor?.isNativePlatform?.()
-          ? (await import('./vendor/nexora-native-plugins.js')).Clipboard
-          : null;
-        if (nativeClipboard?.write) {
-          await nativeClipboard.write({ string: payload.url });
-          showToast('Episode link copied! Share it anywhere.');
-          return;
-        }
+        await copyTextToClipboard(payload.url);
+        showToast('Episode link copied! Share it anywhere.');
       } catch (error) {
-        console.warn('[NEXORA share] Native clipboard failed; trying browser clipboard.', error);
+        console.warn('[NEXORA share] Clipboard write failed:', error);
+        showToast('Could not copy the episode link. Use the Share button instead.');
       }
-      try {
-        if (navigator.clipboard?.writeText) {
-          await navigator.clipboard.writeText(payload.url);
-          showToast('Episode link copied! Share it anywhere.');
-          return;
-        }
-      } catch (error) {
-        console.warn('[NEXORA share] Browser clipboard failed; trying compatibility copy.', error);
-      }
-      try {
-        const field = document.createElement('textarea');
-        field.value = payload.url;
-        field.setAttribute('readonly', '');
-        field.style.position = 'fixed';
-        field.style.left = '0';
-        field.style.top = '0';
-        field.style.width = '2px';
-        field.style.height = '2px';
-        field.style.opacity = '0.01';
-        field.style.fontSize = '16px';
-        document.body.appendChild(field);
-        field.focus();
-        field.select();
-        field.setSelectionRange(0, field.value.length);
-        const copied = document.execCommand('copy');
-        field.remove();
-        if (copied) {
-          showToast('Episode link copied! Share it anywhere.');
-          return;
-        }
-      } catch (error) {
-        console.warn('[NEXORA share] Compatibility clipboard failed.', error);
-      }
-      showToast('Copy is unavailable on this device. Use Share instead.');
-    }
-
-    async function shareSeriesLink(seriesId) {
-      const payload = buildEpisodeSharePayload(seriesId);
-      if (!payload) {
-        showToast('Episode is not available to share.');
-        return;
-      }
-      if (typeof navigator.share === 'function') {
-        try {
-          await navigator.share({ title: payload.title, text: payload.text, url: payload.url });
-          showToast('Episode page ready to share!');
-          return;
-        } catch (error) {
-          if (error?.name === 'AbortError') return;
-        }
-      }
-      await copySeriesLink(seriesId);
     }
 
     // =========================================================================
@@ -5737,13 +5680,7 @@ import { initializeApp, getApps, deleteApp } from "/vendor/firebase.js";
         }).join('');
       }
 
-      const checkBtn = document.getElementById('btn-daily-checkin');
-      if (checkBtn) {
-        checkBtn.disabled = true;
-        checkBtn.setAttribute('aria-disabled', 'true');
-        checkBtn.textContent = 'Daily Check-In Temporarily Paused';
-        checkBtn.className = 'w-full py-2 rounded-xl bg-zinc-800 text-zinc-500 font-extrabold text-xs opacity-60 cursor-not-allowed';
-      }
+      void refreshDailyCheckInStatus();
 
       const adsLeft = Math.max(0, state.maxAdsPerDay - state.adsWatchedToday);
       const adsLabel = document.getElementById('ads-remaining-label');
@@ -6152,8 +6089,72 @@ import { initializeApp, getApps, deleteApp } from "/vendor/firebase.js";
         showToast('Could not copy UID. Please try again or copy it manually.');
       }
     }
-    function claimDailyCheckIn() {
-      showToast('Daily check-in rewards are temporarily paused. Earn coins with verified ads instead.');
+    function setDailyCheckInButton(enabled, label, busy = false) {
+      const button = document.getElementById('btn-daily-checkin');
+      if (!button) return;
+      button.disabled = !enabled || busy;
+      button.setAttribute('aria-disabled', String(button.disabled));
+      button.textContent = busy ? 'Claiming securely…' : label;
+      button.className = enabled && !busy
+        ? 'w-full py-2 rounded-xl bg-emerald-500/20 hover:bg-emerald-500/30 border border-emerald-400/40 text-emerald-200 font-extrabold text-xs transition'
+        : 'w-full py-2 rounded-xl bg-zinc-800 text-zinc-500 font-extrabold text-xs opacity-60 cursor-not-allowed';
+    }
+
+    async function refreshDailyCheckInStatus() {
+      const user = runtime.fbAuth?.currentUser;
+      if (!user || user.isAnonymous) {
+        state.dailyCheckIn.claimedToday = false;
+        setDailyCheckInButton(false, 'Sign in to claim daily coins');
+        return;
+      }
+      if (runtime.dailyCheckInStatusInFlight) return;
+      runtime.dailyCheckInStatusInFlight = true;
+      try {
+        const result = await callNexoraWalletApi('daily_status', { timezone: Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC' }, user);
+        if (runtime.fbAuth?.currentUser?.uid !== user.uid) return;
+        state.dailyCheckIn.streakDay = Math.max(1, Math.min(7, Number(result.streakDay) || 1));
+        state.dailyCheckIn.claimedToday = Boolean(result.claimedToday);
+        const badge = document.getElementById('checkin-streak-badge');
+        if (badge) badge.textContent = `Day ${state.dailyCheckIn.streakDay} Streak`;
+        setDailyCheckInButton(!state.dailyCheckIn.claimedToday, state.dailyCheckIn.claimedToday ? '✓ Daily Reward Claimed' : `Claim +${Number(result.nextRewardCoins) || 15} Coins`);
+      } catch (error) {
+        console.warn('[NEXORA Wallet] Daily check-in status unavailable:', error);
+        setDailyCheckInButton(false, 'Daily Check-In temporarily unavailable');
+      } finally {
+        runtime.dailyCheckInStatusInFlight = false;
+      }
+    }
+
+    async function claimDailyCheckIn() {
+      const user = runtime.fbAuth?.currentUser;
+      if (!user || user.isAnonymous) {
+        showToast('Sign in to claim your daily bonus coins.');
+        openAuthModal('login');
+        return;
+      }
+      setDailyCheckInButton(false, '', true);
+      try {
+        const result = await callNexoraWalletApi('claim_daily_checkin', { timezone: Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC' }, user);
+        if (runtime.fbAuth?.currentUser?.uid !== user.uid) return;
+        if (result.alreadyClaimed) {
+          state.dailyCheckIn.claimedToday = true;
+          showToast('Your daily check-in has already been claimed today.');
+        } else if (result.ok) {
+          state.purchasedCoins = Math.max(0, Math.floor(Number(result.purchasedCoins) || 0));
+          state.bonusCoins = Math.max(0, Math.floor(Number(result.bonusCoins) || 0));
+          state.dailyCheckIn.streakDay = Math.max(1, Math.min(7, Number(result.streakDay) || 1));
+          state.dailyCheckIn.claimedToday = true;
+          state.walletHistory.unshift({ title: `Daily Check-In · Day ${state.dailyCheckIn.streakDay}`, amount: `+${Number(result.rewardCoins) || 0} Bonus Coins`, type: 'credit', time: 'Today' });
+          saveAppState();
+          syncWalletUI();
+          showToast(`✓ Daily reward claimed: +${Number(result.rewardCoins) || 0} bonus coins!`);
+        } else throw new Error(result.error || 'Daily check-in could not be claimed.');
+      } catch (error) {
+        showToast(error?.message || 'Daily check-in failed. Please try again.');
+      } finally {
+        await refreshDailyCheckInStatus();
+        syncWalletUI();
+      }
     }
 
     function claimWatch30sMission() {
