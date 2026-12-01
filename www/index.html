@@ -2293,7 +2293,16 @@ import { initializeApp, getApps, deleteApp } from "/vendor/firebase.js";
               return true;
             }
             if (response.status === 401 && !refreshedAfter401) {
+              // Refresh both identity and App Check credentials: a fresh Firebase
+              // ID token alone cannot recover from an expired attestation token.
               idToken = await firebaseUser.getIdToken(true);
+              try {
+                const { FirebaseAppCheck } = await import("./vendor/nexora-native-plugins.js");
+                const refreshedAppCheck = await FirebaseAppCheck.getToken({ forceRefresh: true });
+                appCheckToken = String(refreshedAppCheck?.token || "").trim();
+              } catch (appCheckRefreshError) {
+                console.warn("[NEXORA Push] App Check refresh after 401 failed:", appCheckRefreshError);
+              }
               refreshedAfter401 = true;
               attempt--;
               continue;
@@ -3515,7 +3524,10 @@ import { initializeApp, getApps, deleteApp } from "/vendor/firebase.js";
         const vid = document.getElementById(`video-${state.activeSeriesId}`);
         if (vid && !vid.paused) vid.pause();
         if (tabName === 'discover') renderDiscoverView();
-        if (tabName === 'mylist') renderMyListView();
+        if (tabName === 'mylist') {
+          renderMyListView();
+          void loadNexoraSavedSeries();
+        }
         if (tabName === 'profile') renderProfileView();
       }
     }
@@ -4477,6 +4489,37 @@ import { initializeApp, getApps, deleteApp } from "/vendor/firebase.js";
         });
       runtime.socialLoadInFlight[id] = task;
       return task;
+    }
+
+    let nexoraSavedSeriesLoadPromise = null;
+    let nexoraSavedSeriesLoadedUid = "";
+
+    async function loadNexoraSavedSeries(force = false) {
+      const user = runtime.fbAuth?.currentUser;
+      if (!user || user.isAnonymous) return false;
+      const uid = user.uid;
+      if (!force && nexoraSavedSeriesLoadedUid === uid) return true;
+      if (nexoraSavedSeriesLoadPromise) return nexoraSavedSeriesLoadPromise;
+      const task = (async () => {
+        try {
+          const result = await callNexoraSocial("list_saves", "");
+          if (runtime.fbAuth?.currentUser?.uid !== uid || result.viewerId !== uid) return false;
+          state.savedSeries = Array.isArray(result.seriesIds)
+            ? [...new Set(result.seriesIds.filter(id => typeof id === "string" && id.length <= 128))]
+            : [];
+          nexoraSavedSeriesLoadedUid = uid;
+          saveAppState();
+          if (state.activeMainTab === "mylist") renderMyListView();
+          return true;
+        } catch (error) {
+          console.warn("[NEXORA social] Saved-list restore failed:", error);
+          showToast("Your saved dramas could not sync right now. Please try again.");
+          return false;
+        }
+      })();
+      nexoraSavedSeriesLoadPromise = task;
+      try { return await task; }
+      finally { if (nexoraSavedSeriesLoadPromise === task) nexoraSavedSeriesLoadPromise = null; }
     }
 
     function setupFeedIntersectionObserver() {
