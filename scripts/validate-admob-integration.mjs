@@ -86,6 +86,19 @@ const idempotencyMigration = fs.readFileSync("supabase/migrations/20261130160011
 const accountScopeMigration = fs.readFileSync("supabase/migrations/20261130160145_scope_admob_duplicate_transaction_to_account.sql", "utf8");
 const payments = fs.readFileSync("supabase/functions/nexora-payments/index.ts", "utf8");
 assert(ssv.includes("const REWARD_AMOUNT = 5;") && ssv.includes("async function getRewardStatus") && ssv.includes("dailyAdCount >= 5") && ssv.includes('body.action === "status"'), "AdMob SSV must verify the exact reward session and enforce five rewards per day.");
+assert(ssv.includes('verifier-keys.json"]') && !ssv.includes('verifier-keys-test.json'), "Production SSV must trust only Google's production signing keys.");
+assert(ssv.includes('format: "der"') && ssv.includes('type: "spki"') && ssv.includes("key.base64"), "AdMob SSV must import Google's documented base64 SPKI key before falling back to PEM.");
+assert(ssv.includes('query.slice(0, sigIndex)') && ssv.includes('lastIndexOf("&signature=")') && ssv.includes('lastIndexOf("&key_id=")'), "SSV signature verification must preserve Google's exact raw query string and final parameter ordering.");
+assert(ssv.includes('ECDSA SSV signatures use ASN.1 DER encoding') && ssv.includes('Number.isSafeInteger(keyId)'), "SSV verifier must enforce DER ECDSA and numeric key ID validation.");
+assert(html.includes("dismissedBeforeReward") && html.includes("adRewardDismissResolve"), "Dismissed rewarded ads must release the waiting UI without crediting coins.");
+assert(html.includes("getToken({ forceRefresh: true })") && html.includes("refreshedAfter401"), "Push registration must refresh Firebase App Check as well as Firebase Auth after a 401.");
+assert(html.includes("async function callNexoraSocial") && html.includes("x-firebase-appcheck") && html.includes("readAppCheckToken(true)"), "Likes, comments and saved-list requests must send and refresh Firebase App Check attestation.");
+assert(html.includes("loadNexoraSavedSeries") && html.includes('callNexoraSocial("list_saves", "")'), "My List must restore the signed-in account's saved dramas from the server.");
+const social = fs.readFileSync("supabase/functions/nexora-social/index.ts", "utf8");
+assert(social.includes('action==="list_saves"') && social.includes('from("nexora_social_saves")') && social.includes('eq("user_id",userId)'), "Saved-list retrieval must be server-side and strictly scoped to the authenticated Firebase UID.");
+const watchEarnConcurrencyMigration = fs.readFileSync("supabase/migrations/20261201060329_serialize_watch_earn_daily_quota.sql", "utf8");
+assert(watchEarnConcurrencyMigration.includes("pg_advisory_xact_lock(hashtextextended(p_user_id, 0))") && watchEarnConcurrencyMigration.includes("nexora_claim_watch_earn"), "Watch-to-Earn start and claim quota checks must serialize per user.");
+
 assert(ssv.includes('body.action === "watch_start"') && ssv.includes('body.action === "watch_claim"') && ssv.includes('nexora_start_watch_earn') && ssv.includes('nexora_claim_watch_earn'), "The authenticated AdMob endpoint must expose the secure episode Watch-to-Earn RPC actions.");
 const watchHandlerStart = ssv.indexOf("const userId = await authenticate(req);");
 const watchHandlerEnd = ssv.indexOf('return reply(400, { error: "Unsupported action." });', watchHandlerStart);
