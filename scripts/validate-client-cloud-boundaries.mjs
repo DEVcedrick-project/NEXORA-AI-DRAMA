@@ -235,3 +235,14 @@ const savedRetry = block("async function loadNexoraSavedSeries(", "function appl
 assert(savedRetry.includes("let succeeded = false;")
   && savedRetry.includes("runtime.savedSeriesLoadAt = succeeded ? Date.now() : 0;"),
   "Failed My List restoration must not enter the successful-response cooldown.");
+
+
+// The deployed owner-only catalog preview must remain source-controlled and
+// must authenticate against Firebase identity, not a client-supplied email.
+const ownerPreviewSource = fs.readFileSync("supabase/functions/nexora-owner-catalog-preview/index.ts", "utf8");
+assert(ownerPreviewSource.includes("accounts:lookup")
+  && ownerPreviewSource.includes("OWNER_EMAIL")
+  && ownerPreviewSource.includes("user.disabled === true")
+  && ownerPreviewSource.includes("Owner-only draft preview.")
+  && ownerPreviewSource.includes(".eq('status', 'draft')"),
+  "Owner catalog preview must remain source-controlled and restricted to the verified owner account.");
