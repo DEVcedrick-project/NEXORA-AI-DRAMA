@@ -1,0 +1,71 @@
+-- Server-authoritative daily check-in rewards with per-user, per-local-day idempotency.
+create table if not exists public.nexora_daily_checkins (
+  user_id text not null,
+  local_date date not null,
+  streak_day smallint not null check (streak_day between 1 and 7),
+  reward_coins integer not null check (reward_coins between 15 and 100),
+  created_at timestamptz not null default now(),
+  primary key (user_id, local_date)
+);
+alter table public.nexora_daily_checkins enable row level security;
+alter table public.nexora_daily_checkins force row level security;
+revoke all on public.nexora_daily_checkins from public, anon, authenticated;
+grant all on public.nexora_daily_checkins to service_role;
+
+create or replace function public.nexora_daily_checkin_status(p_user_id text, p_timezone text default 'UTC')
+returns jsonb language plpgsql security definer set search_path = public, pg_temp as $$
+declare
+  v_today date; v_last_date date; v_last_streak smallint; v_streak smallint;
+  v_claimed boolean := false; v_reward integer;
+begin
+  if p_user_id is null or length(p_user_id) < 1 or length(p_user_id) > 128 then raise exception 'Invalid user'; end if;
+  if p_timezone is null or length(p_timezone) > 64 or not exists (select 1 from pg_timezone_names where name = p_timezone) then p_timezone := 'UTC'; end if;
+  v_today := (now() at time zone p_timezone)::date;
+  select local_date, streak_day into v_last_date, v_last_streak from public.nexora_daily_checkins
+   where user_id = p_user_id order by local_date desc limit 1;
+  v_claimed := v_last_date = v_today;
+  if v_claimed then v_streak := v_last_streak;
+  elsif v_last_date = v_today - 1 then v_streak := case when v_last_streak >= 7 then 1 else v_last_streak + 1 end;
+  else v_streak := 1; end if;
+  v_reward := (array[15,20,25,30,40,50,100])[v_streak];
+  return jsonb_build_object('ok', true, 'claimedToday', v_claimed, 'streakDay', v_streak, 'nextRewardCoins', v_reward);
+end;
+$$;
+
+create or replace function public.nexora_claim_daily_checkin(p_user_id text, p_timezone text default 'UTC')
+returns jsonb language plpgsql security definer set search_path = public, pg_temp as $$
+declare
+  v_today date; v_status jsonb; v_streak smallint; v_reward integer; v_wallet public.user_wallets%rowtype;
+begin
+  if p_user_id is null or length(p_user_id) < 1 or length(p_user_id) > 128 then raise exception 'Invalid user'; end if;
+  if p_timezone is null or length(p_timezone) > 64 or not exists (select 1 from pg_timezone_names where name = p_timezone) then p_timezone := 'UTC'; end if;
+  v_today := (now() at time zone p_timezone)::date;
+  insert into public.user_wallets(user_id, display_name, purchased_coins, bonus_coins)
+  values (p_user_id, 'NEXORA Viewer', 0, 60) on conflict (user_id) do nothing;
+  select * into v_wallet from public.user_wallets where user_id = p_user_id for update;
+  v_status := public.nexora_daily_checkin_status(p_user_id, p_timezone);
+  if coalesce((v_status->>'claimedToday')::boolean, false) then
+    return v_status || jsonb_build_object('alreadyClaimed', true, 'purchasedCoins', v_wallet.purchased_coins, 'bonusCoins', v_wallet.bonus_coins);
+  end if;
+  v_streak := (v_status->>'streakDay')::smallint;
+  v_reward := (v_status->>'nextRewardCoins')::integer;
+  insert into public.nexora_daily_checkins(user_id, local_date, streak_day, reward_coins)
+  values (p_user_id, v_today, v_streak, v_reward) on conflict (user_id, local_date) do nothing;
+  if not found then
+    return jsonb_build_object('ok', true, 'alreadyClaimed', true, 'claimedToday', true, 'streakDay', v_streak,
+      'purchasedCoins', v_wallet.purchased_coins, 'bonusCoins', v_wallet.bonus_coins);
+  end if;
+  update public.user_wallets set bonus_coins = bonus_coins + v_reward, updated_at = now()
+   where user_id = p_user_id returning * into v_wallet;
+  insert into public.nexora_wallet_ledger(user_id, transaction_key, entry_type, purchased_delta, bonus_delta, description)
+  values (p_user_id, 'daily-checkin:' || v_today::text, 'reward_credit', 0, v_reward, 'Daily check-in reward · Day ' || v_streak::text)
+  on conflict (user_id, transaction_key) do nothing;
+  return jsonb_build_object('ok', true, 'alreadyClaimed', false, 'claimedToday', true, 'streakDay', v_streak,
+    'rewardCoins', v_reward, 'purchasedCoins', v_wallet.purchased_coins, 'bonusCoins', v_wallet.bonus_coins);
+end;
+$$;
+
+revoke all on function public.nexora_daily_checkin_status(text, text) from public, anon, authenticated;
+revoke all on function public.nexora_claim_daily_checkin(text, text) from public, anon, authenticated;
+grant execute on function public.nexora_daily_checkin_status(text, text) to service_role;
+grant execute on function public.nexora_claim_daily_checkin(text, text) to service_role;
