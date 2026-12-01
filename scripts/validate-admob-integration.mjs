@@ -49,6 +49,10 @@ assert(html.includes("getAdMobErrorText(nativeError)") && html.includes("nativeE
   "Rewarded ad failures must surface actionable native SDK diagnostics.");
 assert(html.includes("prepareInterstitial") && html.includes("showInterstitial"),
   "Interstitial ad prepare/show flow must remain connected.");
+assert(html.includes("INTERSTITIAL_MIN_INTERVAL_MS = 2 * 60 * 1000") && html.includes("INTERSTITIAL_MAX_PER_LOCAL_DAY = 8") && html.includes("recordFeedInterstitialShown()"), "Feed interstitials must have a two-minute cooldown and a daily frequency cap.");
+assert(html.includes("function canShowFeedInterstitial()") && html.includes("!canShowFeedInterstitial()"), "Feed interstitial presentation must respect frequency caps before opening.");
+assert(html.includes("withAdMobTimeout(nativeLoad, 15000, 'Google feed interstitial load')") && html.includes("runtime.interstitialNativeLoadPromise"), "Interstitial native loading must time out visibly and prevent overlapping native SDK loads.");
+assert(html.includes("SDK READY · AD NOT LOADED") && html.includes("REWARDED AD READY") && html.includes("Rewarded Ready"), "The profile must distinguish SDK initialization from an actually preloaded rewarded video.");
 
 assert(html.includes("function scheduleAdMobInitializationRetry()") && html.includes("admobRetryAttempt"),
   "AdMob startup must retry initialization failures without requiring a network or foreground event.");
