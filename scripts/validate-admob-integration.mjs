@@ -132,3 +132,25 @@ assert(html.includes("NATIVE SDK READY") && html.includes("SDK Ready"), "The sta
 assert(html.includes('if (!runtime.admobRewardEventSeen) throw new Error('), "A reward cannot proceed to server verification unless the native reward-earned event fired.");
 assert(html.includes("function isAdOrInteractiveGestureTarget(event)") && html.includes('[data-no-swipe="true"]') && html.includes("isAdOrInteractiveGestureTarget(event) || event.pointerType"), "Interactive controls and lock overlay must be excluded from video gesture handling.");
 assert(html.includes('data-no-swipe="true"') && html.includes("event.stopPropagation(); triggerRewardedAd(event)"), "Lock overlay Watch button must stop propagation and identify itself as non-gesture UI.");
+
+
+// Regression coverage: foreground ad controls release immediately after native
+// reward completion while SSV polling continues independently and account-bound.
+const earnedBlockStart = html.indexOf("runtime.adRewardClaimed = true;");
+const earnedBlockEnd = html.indexOf("let credited = false;", earnedBlockStart);
+const earnedBlock = html.slice(earnedBlockStart, earnedBlockEnd);
+assert(earnedBlock.includes("cleanupAdMobListeners()")
+  && earnedBlock.includes("runtime.adInFlight = false")
+  && earnedBlock.includes("setRewardedAdButtonsBusy(false)")
+  && earnedBlock.includes("void preloadRewardedAdForUser(user)"),
+  "After the native ad earns its reward, release the UI immediately and warm the next ad while SSV verification continues.");
+const pollStart = html.indexOf("// SSV callbacks can arrive late.");
+const pollEnd = html.indexOf("if (!credited && !dailyLimitReached && lastStatusError)", pollStart);
+const pollBlock = html.slice(pollStart, pollEnd);
+assert(pollBlock.includes("runtime.fbAuth?.currentUser?.uid !== user.uid")
+  && !pollBlock.includes("runtime.adAttemptId !== adAttemptId")
+  && !pollBlock.includes("cancelActiveRewardedAd()"),
+  "A background SSV poll must remain tied to its original account without cancelling or blocking a newer rewarded-ad attempt.");
+assert(html.includes("Background reward verification failed")
+  && html.includes("runtime.adAttemptId !== adAttemptId"),
+  "A late SSV error must not overwrite a newer ad attempt's UI or native listeners.");
