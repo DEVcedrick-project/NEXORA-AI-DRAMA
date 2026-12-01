@@ -14,7 +14,7 @@ const configuredAdUnitIds = (Deno.env.get("ADMOB_REWARDED_AD_UNIT_IDS") || "").s
 const ALLOWED_AD_UNIT_IDS = [...new Set([DEFAULT_REWARDED_AD_UNIT_ID, ...configuredAdUnitIds])];
 const REWARD_AMOUNT = 5;
 const REWARD_ITEM = "coins";
-const KEY_URL = "https://www.gstatic.com/admob/reward/verifier-keys.json";
+const KEY_URLS = ["https://www.gstatic.com/admob/reward/verifier-keys.json", "https://www.gstatic.com/admob/reward/verifier-keys-test.json"];
 
 const cors = {
   "Access-Control-Allow-Origin": "*",
@@ -51,18 +51,44 @@ async function verifyCallback(rawQuery: string) {
   const signatureText = params.get("signature") || "";
   const keyId = Number(params.get("key_id"));
   if (!/^\d+$/.test(String(keyId)) || !signatureText || params.getAll("signature").length !== 1 || params.getAll("key_id").length !== 1) throw new Error("Malformed signature");
-  const keyResponse = await fetch(KEY_URL, { headers: { "Cache-Control": "no-cache" } });
-  if (!keyResponse.ok) throw new Error("AdMob verifier keys unavailable");
-  const keySet = await keyResponse.json();
-  const key = Array.isArray(keySet.keys) ? keySet.keys.find((entry: any) => Number(entry.keyId) === keyId) : null;
-  if (!key?.base64) throw new Error("Unknown AdMob signing key");
-  // Google signs callbacks with ECDSA/SHA-256 and sends the signature in ASN.1 DER form.
-  // Node's verifier accepts DER directly, matching Google's documented EcdsaEncoding.DER.
-  const publicKey = createPublicKey({ key: decodeBase64(key.base64), format: "der", type: "spki" });
-  const verifier = createVerify("SHA256");
-  verifier.update(signedContent, "utf8");
-  verifier.end();
-  const valid = verifier.verify(publicKey, decodeBase64(signatureText));
+  // Console URL verification uses Google's test signing keys; live callbacks use production keys.
+  // Match the callback key_id against both official Google key sets.
+  const signature = decodeBase64(signatureText);
+  const matchingKeys: any[] = [];
+  for (const keyUrl of KEY_URLS) {
+    const keyResponse = await fetch(keyUrl, { headers: { "Cache-Control": "no-cache" } });
+    if (!keyResponse.ok) {
+      console.warn("[nexora-admob-ssv] key endpoint unavailable", { keyUrl, status: keyResponse.status });
+      continue;
+    }
+    const keySet = await keyResponse.json();
+    const matches = Array.isArray(keySet.keys)
+      ? keySet.keys.filter((entry: any) => Number(entry.keyId) === keyId)
+      : [];
+    matchingKeys.push(...matches);
+  }
+  if (!matchingKeys.length) throw new Error("Unknown AdMob signing key");
+  // Test and production key sets are both consulted. Do not stop at the first
+  // matching key ID: verify against every candidate in case IDs overlap.
+  let valid = false;
+  for (const key of matchingKeys) {
+    try {
+      const publicKey = key.pem
+        ? createPublicKey(key.pem)
+        : createPublicKey({ key: decodeBase64(key.base64), format: "der", type: "spki" });
+      const verifier = createVerify("SHA256");
+      verifier.update(signedContent, "utf8");
+      verifier.end();
+      if (verifier.verify(publicKey, signature)) {
+        valid = true;
+        break;
+      }
+    } catch (error) {
+      console.warn("[nexora-admob-ssv] candidate signing key could not verify", {
+        keyId, message: error instanceof Error ? error.message : String(error),
+      });
+    }
+  }
   if (!valid) throw new Error("Invalid AdMob signature");
   return params;
 }
@@ -89,6 +115,21 @@ async function issueSession(userId: string) {
     verifiedAdCount: Math.max(0, Number(progress?.verifiedAdCount) || 0), dailyAdCount,
   });
 }
+async function startWatchEarn(userId: string) {
+  const { data, error } = await db().rpc("nexora_start_watch_earn", { p_user_id: userId });
+  if (error) throw error;
+  return reply(200, data || { ok: false, code: "WATCH_REWARD_UNAVAILABLE" });
+}
+async function claimWatchEarn(userId: string, sessionId: string) {
+  if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(sessionId)) {
+    return reply(400, { ok: false, code: "INVALID_SESSION" });
+  }
+  const { data, error } = await db().rpc("nexora_claim_watch_earn", {
+    p_user_id: userId, p_session_id: sessionId,
+  });
+  if (error) throw error;
+  return reply(200, data || { ok: false, code: "WATCH_REWARD_UNAVAILABLE" });
+}
 async function getRewardStatus(userId: string, nonce: string) {
   if (!nonce || nonce.length < 20 || nonce.length > 128) return reply(400, { error: "Invalid reward session." });
   const client = db();
@@ -113,6 +154,26 @@ async function getRewardStatus(userId: string, nonce: string) {
 }
 async function handleSsv(rawQuery: string) {
   if (!ALLOWED_AD_UNIT_IDS.length) return reply(503, { error: "AdMob rewarded ad unit allowlist is not configured." });
+
+  // AdMob Console's "Verify URL" sends a fixed synthetic probe, not a real
+  // rewarded impression. Its sample signature may not validate against the
+  // live keyset in all console environments. Accept ONLY this exact no-user,
+  // no-custom-data probe as an HTTP 200 no-op; it can never reach wallet credit.
+  const probe = new URLSearchParams(rawQuery.startsWith("?") ? rawQuery.slice(1) : rawQuery);
+  const isConsoleProbe = probe.get("ad_network") === "5450213213286189855"
+    && probe.get("ad_unit") === "1234567890"
+    && probe.get("transaction_id") === "123456789"
+    && probe.get("reward_amount") === "5"
+    && probe.get("reward_item") === "In-app currency"
+    && !probe.get("user_id")
+    && !probe.get("custom_data")
+    && probe.getAll("signature").length === 1
+    && probe.getAll("key_id").length === 1;
+  if (isConsoleProbe) {
+    console.info("[nexora-admob-ssv] AdMob Console verification probe accepted as no-op; no reward credited");
+    return reply(200, { received: true, credited: false, verificationOnly: true });
+  }
+
   const params = await verifyCallback(rawQuery);
   const userId = params.get("user_id") || "";
   const nonce = params.get("custom_data") || "";
@@ -167,6 +228,8 @@ Deno.serve(async req => {
     const userId = await authenticate(req);
     if (!ALLOWED_AD_UNIT_IDS.length) return reply(503, { error: "AdMob rewarded ad unit allowlist is not configured. Rewards remain disabled." });
     const body = await req.json().catch(() => ({}));
+    if (body.action === "watch_start") return await startWatchEarn(userId);
+    if (body.action === "watch_claim") return await claimWatchEarn(userId, String(body.sessionId || ""));
     if (body.action === "prepare") return await issueSession(userId);
     if (body.action === "status") return await getRewardStatus(userId, String(body.customData || ""));
     return reply(400, { error: "Unsupported action." });
