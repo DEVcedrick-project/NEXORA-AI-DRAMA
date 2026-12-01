@@ -5929,7 +5929,19 @@ import { initializeApp, getApps, deleteApp } from "/vendor/firebase.js";
       for (let attempt = 0; attempt < 3; attempt++) {
         runtime.lastRewardedAdError = null;
         try {
-          const loaded = await withAdMobTimeout(admob.prepareRewardVideoAd(options), 25000, 'Google rewarded ad load');
+          // A JS timeout cannot cancel the native Android SDK request. Keep its
+          // promise registered until the native call itself settles, so a later
+          // tap or account cannot launch a second overlapping native load.
+          if (runtime.rewardedNativeLoadPromise) {
+            throw new Error('A previous Google rewarded load is still resolving. Wait for Google to finish before trying again.');
+          }
+          const nativeLoad = Promise.resolve().then(() => admob.prepareRewardVideoAd(options));
+          runtime.rewardedNativeLoadPromise = nativeLoad;
+          nativeLoad.then(
+            () => { if (runtime.rewardedNativeLoadPromise === nativeLoad) runtime.rewardedNativeLoadPromise = null; },
+            () => { if (runtime.rewardedNativeLoadPromise === nativeLoad) runtime.rewardedNativeLoadPromise = null; }
+          );
+          const loaded = await withAdMobTimeout(nativeLoad, 25000, 'Google rewarded ad load');
           runtime.lastRewardedAdError = null;
           state.admob.lastAdError = '';
           state.admob.lastAdErrorCode = '';
@@ -5941,9 +5953,8 @@ import { initializeApp, getApps, deleteApp } from "/vendor/firebase.js";
           state.admob.lastAdErrorCode = String(lastError?.code ?? '');
           state.admob.lastAdErrorDomain = String(lastError?.domain ?? '');
           recordRuntimeError('admob-rewarded-load', lastError, { attempt: attempt + 1, adUnitId: options?.adId });
-          // A timeout does not prove the native SDK stopped loading. Retrying
-          // after a timeout can leave overlapping Android load requests and a
-          // stale listener racing the next request. Retry only explicit failures.
+          // A timeout does not prove the native SDK stopped loading. Keep the
+          // unresolved native promise as a cross-tap/account concurrency lock.
           const timedOut = /timed out after/i.test(String(lastError?.message || lastError || ''));
           if (timedOut || !isRetryableAdMobLoadError(lastError) || attempt === 2) throw lastError;
           await new Promise(resolve => window.setTimeout(resolve, 1200 * (attempt + 1)));
