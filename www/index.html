@@ -5972,7 +5972,7 @@ import { initializeApp, getApps, deleteApp } from "/vendor/firebase.js";
       runtime.rewardedPreloadPromise = (async () => {
         try {
           const cfg = NEXORA_DEFAULT_CONFIG.aiDramaBackend;
-          const endpoint = String(cfg?.url || '').replace(/\\/$/, '') + '/functions/v1/nexora-admob-ssv';
+          const endpoint = String(cfg?.url || '').replace(/\/$/, '') + '/functions/v1/nexora-admob-ssv';
           if (!cfg?.publishableKey || !endpoint.startsWith('https://')) throw new Error('Secure AdMob reward verification is not configured.');
 
           // Consent and native SDK initialization happen after login, not while
