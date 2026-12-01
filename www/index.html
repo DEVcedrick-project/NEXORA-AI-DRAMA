@@ -5117,7 +5117,7 @@ import { initializeApp, getApps, deleteApp } from "/vendor/firebase.js";
       if (forceHidden || document.hidden) {
         const activeId = state.activeSeriesId;
         const activeVideo = activeId ? document.getElementById(`video-${activeId}`) : null;
-        runtime.wasPlayingBeforeBackground = Boolean(
+        runtime.wasPlayingBeforeBackground = runtime.wasPlayingBeforeBackground || Boolean(
           activeVideo && !activeVideo.paused && !runtime.isPaused &&
           state.activeMainTab === 'foryou' && !runtime.isSheetOpen
         );
