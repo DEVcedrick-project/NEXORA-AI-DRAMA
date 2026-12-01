@@ -6354,9 +6354,10 @@ import { initializeApp, getApps, deleteApp } from "/vendor/firebase.js";
       // episodes change, so cached button references can point at detached DOM.
       const buttons = Array.from(document.querySelectorAll('.rewarded-ad-trigger'));
       const activeButton = runtime.rewardedTriggerElement;
+      const activeButtonMounted = Boolean(activeButton && activeButton.isConnected);
       buttons.forEach(element => {
         const idle = element.dataset.idleLabel || '▶ Watch';
-        const isActiveButton = Boolean(busy) && (!activeButton || element === activeButton);
+        const isActiveButton = Boolean(busy) && (!activeButtonMounted || element === activeButton);
         element.disabled = Boolean(busy);
         element.setAttribute('aria-busy', String(isActiveButton));
         element.classList.toggle('opacity-60', isActiveButton);
