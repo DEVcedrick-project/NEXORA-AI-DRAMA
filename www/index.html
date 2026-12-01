@@ -2654,13 +2654,12 @@ import { initializeApp, getApps, deleteApp } from "/vendor/firebase.js";
             title: typeof ep.title === 'string' && ep.title.trim() ? ep.title.trim().slice(0, 120) : `Episode ${episodeNumber}`,
             duration: Math.max(1, Math.min(14400, Math.round(Number(ep.duration_seconds) || 60))),
             // Apply the same pricing policy to every newly published drama or movie.
-            isFree: episodeNumber <= 3 || ep._ownerDraftPreview === true,
-            coinCost: episodeNumber <= 3 || ep._ownerDraftPreview === true ? 0 : 30,
+            isFree: episodeNumber <= 3,
+            coinCost: episodeNumber <= 3 ? 0 : 30,
             videoUrl: safeHttpsMediaUrl(ep.video_url),
             posterUrl: safeHttpsMediaUrl(ep.thumbnail_url) || safeCoverUrl,
             subtitleUrl: '',
             subtitleLines: episodeSynopsis ? [episodeSynopsis] : [],
-            isDraftPreview: ep._ownerDraftPreview === true
           };
         })
         .sort((a, b) => a.num - b.num);
@@ -2677,14 +2676,12 @@ import { initializeApp, getApps, deleteApp } from "/vendor/firebase.js";
         accentB: colors[1],
         tagline: typeof drama.synopsis === 'string' ? drama.synopsis.slice(0, 1000) : '',
         coverUrl: safeCoverUrl,
-        isDraftPreview: drama._ownerDraftPreview === true,
         episodes
       };
     }
 
     async function refreshPublishedDramaCatalog(showErrors = false) {
       const client = runtime.catalogClient;
-      const cfg = NEXORA_DEFAULT_CONFIG.aiDramaBackend;
       if (!client) return false;
       try {
         const { data: dramas, error: dramaError } = await client
@@ -2708,63 +2705,6 @@ import { initializeApp, getApps, deleteApp } from "/vendor/firebase.js";
             .order('episode_number', { ascending: true });
           if (episodeError) throw episodeError;
           publicEpisodeRows = Array.isArray(episodes) ? episodes : [];
-        }
-
-        // Draft media is never added to the public catalog. The separate Edge
-        // Function validates the Firebase ID token and returns drafts only to
-        // the allowlisted owner account; no client-supplied email is trusted.
-        const ownerUser = runtime.fbAuth?.currentUser;
-        if (ownerUser && !ownerUser.isAnonymous &&
-            String(ownerUser.email || '').toLowerCase() === 'cedrickdavebausin@gmail.com') {
-          try {
-            const ownerToken = await ownerUser.getIdToken();
-            const ownerController = new AbortController();
-            const ownerTimeoutId = window.setTimeout(() => ownerController.abort(), 12000);
-            let previewResponse;
-            try {
-              previewResponse = await fetch(
-                cfg.url.replace(/\/$/, '') + '/functions/v1/nexora-owner-catalog-preview',
-                {
-                  method: 'POST',
-                  headers: {
-                    'Authorization': 'Bearer ' + ownerToken,
-                    'apikey': cfg.publishableKey,
-                    'Content-Type': 'application/json'
-                  },
-                  body: JSON.stringify({ action: 'list-drafts' }),
-                  signal: ownerController.signal
-                }
-              );
-            } finally {
-              window.clearTimeout(ownerTimeoutId);
-            }
-            // Owner-only drafts must never be appended after that owner signs out
-            // or another account takes over while the preview request is pending.
-            if (runtime.fbAuth?.currentUser?.uid !== ownerUser.uid) {
-              previewResponse = null;
-            }
-            if (previewResponse?.ok && runtime.fbAuth?.currentUser?.uid === ownerUser.uid) {
-              const preview = await previewResponse.json();
-              if (runtime.fbAuth?.currentUser?.uid !== ownerUser.uid) return false;
-              const previewDramas = Array.isArray(preview.dramas) ? preview.dramas : [];
-              const previewEpisodes = Array.isArray(preview.episodes) ? preview.episodes : [];
-              const knownDramaIds = new Set(publicDramas.map(drama => String(drama.id)));
-              for (const drama of previewDramas) {
-                if (!knownDramaIds.has(String(drama.id))) {
-                  publicDramas.push({ ...drama, _ownerDraftPreview: true, status: 'published' });
-                }
-              }
-              publicEpisodeRows.push(...previewEpisodes.map(ep => ({
-                ...ep,
-                status: 'published',
-                _ownerDraftPreview: true
-              })));
-            } else if (previewResponse && previewResponse.status !== 403 && previewResponse.status !== 401) {
-              console.warn('[NEXORA Catalog] Owner draft preview unavailable:', previewResponse.status);
-            }
-          } catch (previewError) {
-            console.warn('[NEXORA Catalog] Owner draft preview unavailable:', previewError);
-          }
         }
 
         mapped = publicDramas
@@ -4417,7 +4357,7 @@ import { initializeApp, getApps, deleteApp } from "/vendor/firebase.js";
               </span>
               <h2 class="text-xl font-black text-white mt-2 drop-shadow-lg">${escapeHtml(series.title)}</h2>
               <p class="text-xs font-mono font-bold text-amber-300 mt-1">EPISODE ${ep.num} • ${escapeHtml(ep.title)}</p>
-              ${ep.isDraftPreview ? '<span class="mt-2 px-2 py-1 rounded-full bg-amber-400/15 border border-amber-300/50 text-[9px] font-black tracking-widest text-amber-200">OWNER PREVIEW • NOT PUBLIC</span>' : ''}
+              
               <p class="text-[11px] text-zinc-200/85 mt-2 max-w-[270px] line-clamp-2">${escapeHtml(series.tagline)}</p>
             </div>
 
