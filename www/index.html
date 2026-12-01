@@ -507,7 +507,6 @@
             </button>
           </div>
 
-          <div id="missions-list-container" class="space-y-2"></div>
         </div>
 
         <div class="p-4 rounded-3xl bg-[#13131c] border border-zinc-800 space-y-2.5">
@@ -5463,21 +5462,6 @@ import { initializeApp, getApps, deleteApp } from "/vendor/firebase.js";
       const adsLabel = document.getElementById('ads-remaining-label');
       if (adsLabel) adsLabel.textContent = `${adsLeft}/${state.maxAdsPerDay}`;
 
-      const missionsEl = document.getElementById('missions-list-container');
-      if (missionsEl) {
-        missionsEl.innerHTML = `
-          <div class="p-2.5 rounded-xl bg-black/40 border border-amber-500/25 flex items-center justify-between gap-2">
-            <div class="min-w-0">
-              <p class="text-[11px] font-bold text-white">Watch Mission</p>
-              <p class="text-[10px] text-zinc-400">Watch a verified Google ad to earn <span class="font-bold text-amber-300">+5 coins</span></p>
-            </div>
-            <button id="watch-mission-ad-button" type="button" class="px-3 py-1.5 rounded-lg text-[10px] font-extrabold bg-amber-500/20 border border-amber-400/40 text-amber-200 hover:bg-amber-500/30 active:scale-95 shrink-0">
-              ▶ Watch Ad
-            </button>
-          </div>
-        `;
-      }
-
       const histEl = document.getElementById('wallet-history-list');
       if (histEl) {
         histEl.innerHTML = state.walletHistory.map(item => `
@@ -6061,8 +6045,7 @@ import { initializeApp, getApps, deleteApp } from "/vendor/firebase.js";
 
     function setRewardedAdButtonsBusy(busy) {
       const buttons = [
-        { element: document.getElementById('rewarded-ad-button'), idle: '▶ Watch', loading: 'Loading…' },
-        { element: document.getElementById('watch-mission-ad-button'), idle: '▶ Watch Ad', loading: 'Preparing…' }
+        { element: document.getElementById('rewarded-ad-button'), idle: '▶ Watch', loading: 'Loading…' }
       ];
       buttons.forEach(({ element, idle, loading }) => {
         if (!element) return;
@@ -6474,11 +6457,10 @@ import { initializeApp, getApps, deleteApp } from "/vendor/firebase.js";
       sendOwnerReport
     });
 
-    // Use delegated native click handling for both rewarded entry points.
-    // Inline handlers can be lost when the profile/mission cards are re-rendered;
-    // the daily-limit label must never silently disable the main button either.
+    // Use a single delegated click handler for the one remaining rewarded-ad button.
+    // The daily-limit label is informational; only an active ad flow disables tapping.
     document.addEventListener('click', (event) => {
-      const button = event.target?.closest?.('#rewarded-ad-button, #watch-mission-ad-button');
+      const button = event.target?.closest?.('#rewarded-ad-button');
       if (!button) return;
       event.preventDefault();
       event.stopImmediatePropagation();
