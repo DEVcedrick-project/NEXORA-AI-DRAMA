@@ -4947,7 +4947,7 @@ import { initializeApp, getApps, deleteApp } from "/vendor/firebase.js";
       }
     }
 
-    const NEXORA_EPISODE_SHARE_BASE_URL = 'https://devcedrick-project.github.io/NEXORA-AI-DRAMA/';
+    const NEXORA_EPISODE_SHARE_BASE_URL = 'https://devcedrick-project.github.io/NEXORA-AI-DRAMA/share-site/';
 
     function parseNexoraEpisodeDeepLink(rawUrl) {
       try {
@@ -5078,6 +5078,24 @@ import { initializeApp, getApps, deleteApp } from "/vendor/firebase.js";
         console.warn('[NEXORA share] Clipboard write failed:', error);
         showToast('Could not copy the episode link. Use the Share button instead.');
       }
+    }
+
+    async function shareSeriesLink(seriesId) {
+      const payload = buildEpisodeSharePayload(seriesId);
+      if (!payload) {
+        showToast('Episode is not available to share.');
+        return;
+      }
+      if (typeof navigator.share === 'function') {
+        try {
+          await navigator.share({ title: payload.title, text: payload.text, url: payload.url });
+          return;
+        } catch (error) {
+          if (error?.name === 'AbortError') return;
+          console.warn('[NEXORA share] Native share sheet failed; falling back to copy.', error);
+        }
+      }
+      await copySeriesLink(seriesId);
     }
 
     // =========================================================================
@@ -6107,11 +6125,14 @@ import { initializeApp, getApps, deleteApp } from "/vendor/firebase.js";
         setDailyCheckInButton(false, 'Sign in to claim daily coins');
         return;
       }
-      if (runtime.dailyCheckInStatusInFlight) return;
+      if (runtime.dailyCheckInStatusInFlight && runtime.dailyCheckInStatusUid === user.uid) return;
+      const requestId = (Number(runtime.dailyCheckInStatusRequestId) || 0) + 1;
+      runtime.dailyCheckInStatusRequestId = requestId;
+      runtime.dailyCheckInStatusUid = user.uid;
       runtime.dailyCheckInStatusInFlight = true;
       try {
         const result = await callNexoraWalletApi('daily_status', { timezone: Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC' }, user);
-        if (runtime.fbAuth?.currentUser?.uid !== user.uid) return;
+        if (runtime.dailyCheckInStatusRequestId !== requestId || runtime.fbAuth?.currentUser?.uid !== user.uid) return;
         state.dailyCheckIn.streakDay = Math.max(1, Math.min(7, Number(result.streakDay) || 1));
         state.dailyCheckIn.claimedToday = Boolean(result.claimedToday);
         const badge = document.getElementById('checkin-streak-badge');
@@ -6121,7 +6142,10 @@ import { initializeApp, getApps, deleteApp } from "/vendor/firebase.js";
         console.warn('[NEXORA Wallet] Daily check-in status unavailable:', error);
         setDailyCheckInButton(false, 'Daily Check-In temporarily unavailable');
       } finally {
-        runtime.dailyCheckInStatusInFlight = false;
+        if (runtime.dailyCheckInStatusRequestId === requestId) {
+          runtime.dailyCheckInStatusInFlight = false;
+          runtime.dailyCheckInStatusUid = null;
+        }
       }
     }
 
