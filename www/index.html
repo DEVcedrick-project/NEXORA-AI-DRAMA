@@ -5793,12 +5793,26 @@ import { initializeApp, getApps, deleteApp } from "/vendor/firebase.js";
       });
     }
 
+    async function withAdMobTimeout(promise, timeoutMs, label) {
+      let timer = null;
+      try {
+        return await Promise.race([
+          promise,
+          new Promise((_, reject) => {
+            timer = window.setTimeout(() => reject(new Error(label + ' timed out after ' + Math.round(timeoutMs / 1000) + ' seconds. Please try again.')), timeoutMs);
+          })
+        ]);
+      } finally {
+        if (timer) window.clearTimeout(timer);
+      }
+    }
+
     async function prepareRewardedAdWithRetry(admob, options) {
       let lastError = null;
       for (let attempt = 0; attempt < 3; attempt++) {
         runtime.lastRewardedAdError = null;
         try {
-          const loaded = await admob.prepareRewardVideoAd(options);
+          const loaded = await withAdMobTimeout(admob.prepareRewardVideoAd(options), 25000, 'Google rewarded ad load');
           runtime.lastRewardedAdError = null;
           state.admob.lastAdError = '';
           state.admob.lastAdErrorCode = '';
@@ -5922,16 +5936,13 @@ import { initializeApp, getApps, deleteApp } from "/vendor/firebase.js";
         });
         showToast('Connecting to Google and preparing your verified reward…');
         const [readyAdmob, session] = await Promise.all([
-          ensureAdMobReady(),
+          withAdMobTimeout(ensureAdMobReady(), 20000, 'Google ads initialization'),
           (async () => {
             // Reuse a completed preload, but do not let a stuck background preload
             // hold the tap forever. If one is still running, wait briefly then make
             // a fresh, account-bound reward session for this tap.
             if (runtime.rewardedPreloadPromise) {
-              await Promise.race([
-                runtime.rewardedPreloadPromise,
-                new Promise(resolve => window.setTimeout(resolve, 8000))
-              ]);
+              await withAdMobTimeout(runtime.rewardedPreloadPromise, 26000, 'Background rewarded ad preload');
             }
             const cached = runtime.rewardedPreload;
             if (cached && cached.uid === user.uid && cached.adId === adId
