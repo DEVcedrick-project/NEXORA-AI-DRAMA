@@ -75,6 +75,7 @@ assert(html.includes("String(session.userId) !== String(user.uid)") && html.incl
 assert(html.includes("+5 Bonus Coins") && html.includes("5 bonus coins were added"), "Rewarded ads must award exactly five coins in the viewer.");
 assert(html.includes("Never expire • Earned via Watch &amp; Ads"), "Earned bonus coins must be labelled as permanent and earned through Watch & Ads.");
 assert(html.includes("async function requestWatchEarn") && html.includes("function advanceWatchToEarnTimer(dt)") && html.includes("async function claimWteReward"), "Episode Watch-to-Earn must only advance during real active playback and claim through the server.");
+assert(html.includes("uid: runtime.fbAuth?.currentUser?.uid") && html.includes("runtime.wteSession.uid !== currentUid") && html.includes("result.earnedToday"), "Watch-to-Earn sessions and daily progress must stay bound to the active account.");
 assert(!html.includes("Watch-to-Earn rewards are temporarily paused") && !html.includes("ringText.textContent = 'PAUSED'"), "The episode Watch-to-Earn timer and claim controls must not remain hard-disabled.");
 const watchEarnMigration = fs.readFileSync("supabase/migrations/20261201052000_enable_server_watch_to_earn.sql", "utf8");
 assert(watchEarnMigration.includes("nexora_start_watch_earn") && watchEarnMigration.includes("nexora_claim_watch_earn") && watchEarnMigration.includes("Asia/Manila") && watchEarnMigration.includes("interval '15 seconds'"), "Watch-to-Earn must be server-timed, account-bound, and daily-limited.");
