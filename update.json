@@ -1,7 +1,7 @@
 {
-  "version": "2.6.84",
-  "title": "NEXORA AI DRAMA v2.6.84",
-  "notes": "Improves AdMob rewarded ads and account-based coin rewards, adds server-verified five-coin credits with a daily limit, and shows interstitials only at safe feed transitions.",
-  "sha256": "ba9101a3e0a99e5911c5be17d5097cf1f1edbe6f95a19da87759c07ffcee40ef",
-  "downloadUrl": "https://github.com/DEVcedrick-project/NEXORA-AI-DRAMA/releases/download/v2.6.84/NEXORA-AI-DRAMA-release.apk"
+  "version": "2.6.85",
+  "title": "NEXORA AI DRAMA v2.6.85",
+  "notes": "Hardens rewarded-ad listener cleanup, retries delayed server-side reward verification, prevents stale account callbacks, and preserves server-only five-coin credits.",
+  "sha256": "ebd1a27bc8d2cf7e310b5ff4ea124d5137c1c18cef4eada82c0e56d5b0693154",
+  "downloadUrl": "https://github.com/DEVcedrick-project/NEXORA-AI-DRAMA/releases/download/v2.6.85/NEXORA-AI-DRAMA-release.apk"
 }
