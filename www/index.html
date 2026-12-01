@@ -5913,7 +5913,7 @@ import { initializeApp, getApps, deleteApp } from "/vendor/firebase.js";
         // These three independent operations used to run one after another.
         // Run them concurrently to remove avoidable network/consent wait time.
         showToast('Preparing your secure reward and Google ad…');
-        const [walletReady, readyAdmob, preloadOrSession] = await Promise.all([
+        const [walletReady, readyAdmob, session] = await Promise.all([
           pullWalletAndUnlocksFromSupabase(),
           ensureAdMobReady(),
           (async () => {
@@ -5938,7 +5938,6 @@ import { initializeApp, getApps, deleteApp } from "/vendor/firebase.js";
             return payload;
           })()
         ]);
-        const session = preloadOrSession;
         const preloaded = session.__preloaded || null;
         delete session.__preloaded;
         if (runtime.adAttemptId !== adAttemptId) return;
