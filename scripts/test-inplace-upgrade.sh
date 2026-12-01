@@ -98,7 +98,7 @@ wait_for_android() {
     if [[ "$state" == "device" ]]; then
       booted="$(adb -s emulator-5554 shell getprop sys.boot_completed 2>/dev/null | tr -d '\r' || true)"
       if [[ "$booted" == "1" ]]; then
-        echo "Android emulator is online and fully booted."
+        echo "Android emulator is online and fully booted." >&2
         return 0
       fi
     fi
