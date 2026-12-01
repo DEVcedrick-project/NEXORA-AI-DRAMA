@@ -6139,8 +6139,10 @@ import { initializeApp, getApps, deleteApp } from "/vendor/firebase.js";
         if (badge) badge.textContent = `Day ${state.dailyCheckIn.streakDay} Streak`;
         setDailyCheckInButton(!state.dailyCheckIn.claimedToday, state.dailyCheckIn.claimedToday ? '✓ Daily Reward Claimed' : `Claim +${Number(result.nextRewardCoins) || 15} Coins`);
       } catch (error) {
-        console.warn('[NEXORA Wallet] Daily check-in status unavailable:', error);
-        setDailyCheckInButton(false, 'Daily Check-In temporarily unavailable');
+        if (runtime.dailyCheckInStatusRequestId === requestId && runtime.fbAuth?.currentUser?.uid === user.uid) {
+          console.warn('[NEXORA Wallet] Daily check-in status unavailable:', error);
+          setDailyCheckInButton(false, 'Daily Check-In temporarily unavailable');
+        }
       } finally {
         if (runtime.dailyCheckInStatusRequestId === requestId) {
           runtime.dailyCheckInStatusInFlight = false;
