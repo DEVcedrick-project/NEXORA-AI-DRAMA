@@ -27,6 +27,9 @@ assert(/function getCapacitorAdMobPlugin\s*\(\)[\s\S]{0,700}AdMob\.initialize/.t
 assert(html.includes("await admob.requestConsentInfo()") && html.includes("await admob.initialize();")
   && !html.includes("admob.initialize({ initializeForTesting"),
   "Ad requests must wait for the consent flow and SDK initialization.");
+assert(html.includes("privacyOptionsRequirementStatus") && html.includes("updateAdPrivacyOptionsEntryPoint")
+  && html.includes('id="ad-privacy-options-button"') && html.includes("await admob.showPrivacyOptionsForm()"),
+  "UMP privacy options must be shown in the profile only when Google requires an in-app entry point.");
 assert(html.includes("androidRewardedId: \"ca-app-pub-4497851143738030/9184937369\""),
   "Production Android rewarded ad unit must be configured.");
 assert(html.includes("androidInterstitialId: \"ca-app-pub-4497851143738030/8898282310\""),
