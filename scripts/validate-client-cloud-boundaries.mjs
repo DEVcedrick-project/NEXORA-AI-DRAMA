@@ -244,5 +244,5 @@ assert(ownerPreviewSource.includes("accounts:lookup")
   && ownerPreviewSource.includes("OWNER_EMAIL")
   && ownerPreviewSource.includes("user.disabled === true")
   && ownerPreviewSource.includes("Owner-only draft preview.")
-  && ownerPreviewSource.includes(".eq('status', 'draft')"),
+  && ownerPreviewSource.includes('.eq("status", "draft")'),
   "Owner catalog preview must remain source-controlled and restricted to the verified owner account.");
