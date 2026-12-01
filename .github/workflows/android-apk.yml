@@ -68,6 +68,8 @@ jobs:
         with:
           node-version: '22'
 
+      - name: Verify secure daily check-in and episode share links
+        run: npm run test:daily-checkin-share
       - name: Verify playback, memory and ad continuity safeguards
         run: npm run test:playback-performance
       - name: Verify native AdMob plugin registration and placements
