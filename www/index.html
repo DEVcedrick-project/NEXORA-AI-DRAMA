@@ -948,7 +948,6 @@ import { initializeApp, getApps, deleteApp } from "/vendor/firebase.js";
     const STORAGE_KEY = 'nexora_ai_drama_cloud_v6';
     const FB_CONFIG_STORAGE_KEY = 'nexora_firebase_rtdb_config_v1';
     const SB_CONFIG_STORAGE_KEY = 'nexora_supabase_config_v1';
-    const ADMOB_CONFIG_STORAGE_KEY = 'nexora_admob_config_v1';
     const LOCAL_ACCOUNTS_STORAGE_KEY = 'nexora_local_accounts_v1';
     const AVATAR_CHOICES = ['🎬', '👑', '🦊', '💎', '🔥', '🎭'];
 
@@ -3110,18 +3109,12 @@ import { initializeApp, getApps, deleteApp } from "/vendor/firebase.js";
     }
 
     async function initCapacitorAdMobBridge() {
-      try {
-        const saved = window.localStorage.getItem(ADMOB_CONFIG_STORAGE_KEY);
-        if (saved) {
-          const parsed = JSON.parse(saved);
-          if (parsed && typeof parsed === 'object') {
-            if (parsed.androidRewardedId && isNexoraAdUnitId(parsed.androidRewardedId)) state.admob.androidRewardedId = parsed.androidRewardedId;
-            if (parsed.androidInterstitialId && isNexoraAdUnitId(parsed.androidInterstitialId)) state.admob.androidInterstitialId = parsed.androidInterstitialId;
-            if (parsed.iosRewardedId) state.admob.iosRewardedId = parsed.iosRewardedId;
-            if (parsed.iosInterstitialId) state.admob.iosInterstitialId = parsed.iosInterstitialId;
-          }
-        }
-      } catch (error) { console.warn('[NEXORA ads] Saved ad configuration could not be read:', error); }
+      // Use the reviewed production placements as the single source of truth.
+      // Do not let stale localStorage values from older APKs silently replace
+      // working ad units with retired or mismatched placements.
+      state.admob.androidRewardedId = NEXORA_DEFAULT_CONFIG.admob.androidRewardedId;
+      state.admob.androidInterstitialId = NEXORA_DEFAULT_CONFIG.admob.androidInterstitialId;
+      state.admob.isTesting = false;
 
       const admob = getCapacitorAdMobPlugin();
       const isNative = Boolean(window.Capacitor && typeof window.Capacitor.isNativePlatform === 'function' && window.Capacitor.isNativePlatform());
@@ -3286,24 +3279,14 @@ import { initializeApp, getApps, deleteApp } from "/vendor/firebase.js";
 
     function handleSaveAdmobConfig(event) {
       event.preventDefault();
-      const androidId = document.getElementById('admob-android-input').value.trim();
-      const iosId = document.getElementById('admob-ios-input').value.trim();
-      if (androidId && !isNexoraAdUnitId(androidId)) {
-        showToast('Invalid Android rewarded ad unit. It must belong to NEXORA publisher 4497851143738030.');
-        return;
-      }
-      if (androidId) state.admob.androidRewardedId = androidId;
-      if (iosId) state.admob.iosRewardedId = iosId;
-      try {
-        window.localStorage.setItem(ADMOB_CONFIG_STORAGE_KEY, JSON.stringify({
-          androidRewardedId: state.admob.androidRewardedId,
-          androidInterstitialId: state.admob.androidInterstitialId,
-          iosRewardedId: state.admob.iosRewardedId,
-          iosInterstitialId: state.admob.iosInterstitialId
-        }));
-      } catch (_e) {}
+      // Production ad placements are release configuration, not user-editable
+      // settings. Keeping one reviewed source prevents stale IDs from breaking
+      // every rewarded/interstitial request on the next launch.
+      state.admob.androidRewardedId = NEXORA_DEFAULT_CONFIG.admob.androidRewardedId;
+      state.admob.androidInterstitialId = NEXORA_DEFAULT_CONFIG.admob.androidInterstitialId;
+      state.admob.isTesting = false;
       renderRtdbSchemaInspector();
-      showToast('📱 Saved AdMob Rewarded Ad Unit IDs!');
+      showToast('NEXORA production AdMob placements are locked and active.');
     }
 
     async function pushLocalStateToFirebaseNow() {
