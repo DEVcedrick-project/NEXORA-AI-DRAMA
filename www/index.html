@@ -940,7 +940,7 @@ import { initializeApp, getApps, deleteApp } from "/vendor/firebase.js";
       }
     };
 
-    const APP_CURRENT_VERSION = 'v2.6.91';
+    const APP_CURRENT_VERSION = 'v2.6.92';
     const APP_UPDATE_MANIFEST_URL = 'https://raw.githubusercontent.com/DEVcedrick-project/NEXORA-AI-DRAMA/main/update.json';
     const APP_UPDATE_CHECK_INTERVAL_MS = 30 * 60 * 1000;
     let updateCheckInFlight = null;
@@ -1047,6 +1047,7 @@ import { initializeApp, getApps, deleteApp } from "/vendor/firebase.js";
 
     const runtime = {
       isPaused: false,
+      wasPlayingBeforeBackground: false,
       isBuffering: false,
       isMuted: false,
       playbackSpeed: 1.0,
@@ -5109,9 +5110,62 @@ import { initializeApp, getApps, deleteApp } from "/vendor/firebase.js";
       runtime.rafId = requestAnimationFrame(tick);
     }
 
-    // Stop the render loop while the app is backgrounded; resume on return.
-    document.addEventListener('visibilitychange', () => {
-      if (!document.hidden && !runtime.rafId) startMainAnimationLoop();
+    // Pause every media element and persist the active episode position when
+    // Android backgrounds the WebView. Resume only the feed video that was
+    // genuinely playing before backgrounding; never restart a user-paused video.
+    function handleNexoraAppVisibilityChange() {
+      if (document.hidden) {
+        const activeId = state.activeSeriesId;
+        const activeVideo = activeId ? document.getElementById(`video-${activeId}`) : null;
+        runtime.wasPlayingBeforeBackground = Boolean(
+          activeVideo && !activeVideo.paused && !runtime.isPaused &&
+          state.activeMainTab === 'foryou' && !runtime.isSheetOpen
+        );
+        if (activeVideo && activeVideo.currentTime > 0 &&
+            Number.isFinite(activeVideo.duration) && activeVideo.duration > 0) {
+          const epNum = state.activeEpisodeBySeries[activeId] || 1;
+          recordContinueWatchingProgress(activeId, epNum,
+            (activeVideo.currentTime / activeVideo.duration) * 100);
+        }
+        document.querySelectorAll('video').forEach(video => {
+          if (!video.paused) video.pause();
+        });
+        if (runtime.wasPlayingBeforeBackground) {
+          runtime.isPaused = true;
+          const pauseIndicator = document.getElementById(`pause-indicator-${activeId}`);
+          if (pauseIndicator) pauseIndicator.classList.remove('hidden');
+        }
+        saveAppState();
+        if (runtime.rafId) {
+          cancelAnimationFrame(runtime.rafId);
+          runtime.rafId = 0;
+        }
+        return;
+      }
+
+      if (!runtime.rafId) startMainAnimationLoop();
+      if (!runtime.wasPlayingBeforeBackground) return;
+      runtime.wasPlayingBeforeBackground = false;
+      const activeId = state.activeSeriesId;
+      const activeVideo = activeId ? document.getElementById(`video-${activeId}`) : null;
+      if (!activeVideo || state.activeMainTab !== 'foryou' || runtime.isSheetOpen ||
+          activeVideo.classList.contains('hidden')) {
+        runtime.isPaused = true;
+        return;
+      }
+      runtime.isPaused = false;
+      const pauseIndicator = document.getElementById(`pause-indicator-${activeId}`);
+      if (pauseIndicator) pauseIndicator.classList.add('hidden');
+      activeVideo.play().catch(error => {
+        runtime.isPaused = true;
+        if (pauseIndicator) pauseIndicator.classList.remove('hidden');
+        recordRuntimeError('background-playback-resume', error, { seriesId: activeId });
+      });
+    }
+
+    document.addEventListener('visibilitychange', handleNexoraAppVisibilityChange);
+    window.addEventListener('pagehide', () => {
+      if (!document.hidden) handleNexoraAppVisibilityChange();
     });
 
     // =========================================================================
