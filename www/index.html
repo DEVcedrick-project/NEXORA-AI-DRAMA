@@ -254,7 +254,7 @@
     <!-- ===================================================================== -->
     <!-- MAIN TAB VIEWS CONTAINER                                              -->
     <!-- ===================================================================== -->
-    <div class="relative flex-1 overflow-hidden">
+    <div class="relative flex-1 min-h-0 overflow-hidden">
 
       <!-- ------------------------------------------------------------------- -->
       <!-- TAB 1: FOR YOU (TIKTOK-STYLE 9:16 VERTICAL SCROLL-SNAP FEED)        -->
@@ -369,7 +369,7 @@
       <!-- ------------------------------------------------------------------- -->
       <!-- TAB 4: PROFILE                                                      -->
       <!-- ------------------------------------------------------------------- -->
-      <section id="tab-view-profile" class="tab-panel hidden w-full h-full overflow-y-auto no-scrollbar px-4 pb-8 space-y-4">
+      <section id="tab-view-profile" class="tab-panel hidden w-full h-full min-h-0 overflow-y-auto overscroll-contain scroll-smooth no-scrollbar px-4 pt-1 pb-12 space-y-4" style="-webkit-overflow-scrolling:touch; scrollbar-gutter:stable;">
         <div id="profile-guest-auth-card" class="mt-1 p-4 rounded-3xl bg-gradient-to-br from-[#1b1628] via-[#13131c] to-[#0e0e14] border border-amber-500/35 space-y-3.5 shadow-lg">
           <div class="flex items-center justify-between gap-3">
             <div class="flex items-center gap-3 min-w-0">
@@ -445,7 +445,7 @@
           </div>
         </div>
 
-        <button type="button" onclick="document.getElementById('owner-report-card')?.scrollIntoView({behavior:'smooth',block:'center'})" class="w-full p-3 rounded-2xl bg-violet-500/10 border border-violet-400/30 text-left flex items-center justify-between gap-3 active:scale-[.99] transition">
+        <button type="button" onclick="jumpToProfileSection('report', event)" class="w-full p-3 rounded-2xl bg-violet-500/10 border border-violet-400/30 text-left flex items-center justify-between gap-3 active:scale-[.99] transition">
           <span class="flex items-center gap-2"><i data-lucide="message-square-warning" class="w-4 h-4 text-violet-300"></i><span><strong class="block text-xs text-white">Report a problem</strong><span class="block text-[10px] text-zinc-400">Message the NEXORA owner</span></span></span>
           <i data-lucide="chevron-right" class="w-4 h-4 text-violet-300"></i>
         </button>
@@ -3514,8 +3514,8 @@ import { initializeApp, getApps, deleteApp } from "/vendor/firebase.js";
       }
     }
 
-    function jumpToStoreSection(section = 'coins', event) {
-      // Keep the wallet action isolated from adjacent header controls and stale drawers.
+    function jumpToProfileSection(section = 'coins', event) {
+      // Scroll the Profile tab itself, not the document or the clipped app shell.
       event?.preventDefault?.();
       event?.stopPropagation?.();
       closeAllSheets();
@@ -3526,10 +3526,20 @@ import { initializeApp, getApps, deleteApp } from "/vendor/firebase.js";
         notifications.setAttribute('inert', '');
       }
       switchMainTab('profile');
-      requestAnimationFrame(() => {
-        const target = document.getElementById(section === 'coins' ? 'store-coins-section' : 'store-coins-section');
-        target?.scrollIntoView({ behavior: 'smooth', block: 'start' });
-      });
+      requestAnimationFrame(() => requestAnimationFrame(() => {
+        const panel = document.getElementById('tab-view-profile');
+        const targetId = section === 'report' ? 'owner-report-card' : 'store-coins-section';
+        const target = document.getElementById(targetId);
+        if (!panel || !target) return;
+        const panelRect = panel.getBoundingClientRect();
+        const targetRect = target.getBoundingClientRect();
+        const top = panel.scrollTop + targetRect.top - panelRect.top - 12;
+        panel.scrollTo({ top: Math.max(0, top), behavior: 'smooth' });
+      }));
+    }
+
+    function jumpToStoreSection(section = 'coins', event) {
+      jumpToProfileSection(section, event);
     }
 
     function closeAllSheets() {
