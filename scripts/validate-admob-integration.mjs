@@ -164,3 +164,10 @@ assert(pollBlock.includes("runtime.fbAuth?.currentUser?.uid !== user.uid")
 assert(html.includes("Background reward verification failed")
   && html.includes("runtime.adAttemptId !== adAttemptId"),
   "Late verification errors must not overwrite a newer ad attempt's UI or native listeners.");
+
+
+assert(html.includes("const rewardedPreparationDeadline = Date.now() + 30000")
+  && html.includes("const remainingPreparationMs = Math.max(1000, Math.min(15000, rewardedPreparationDeadline - Date.now()))")
+  && html.includes("Google rewarded ad preparation")
+  && html.includes("12000"),
+  "Preserve PR #68's bounded tap-time preparation and account-matched preload wait so Watch cannot wait indefinitely for a background preload.");
