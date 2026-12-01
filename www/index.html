@@ -4438,15 +4438,42 @@ import { initializeApp, getApps, deleteApp } from "/vendor/firebase.js";
       const user = runtime.fbAuth?.currentUser;
       if (!user || (user.isAnonymous && action !== 'read')) throw new Error('Sign in to like, comment or save posts.');
       const cfg = NEXORA_DEFAULT_CONFIG.aiDramaBackend;
-      const token = await user.getIdToken();
-      const response = await fetch(`${cfg.url}/functions/v1/nexora-social`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json', 'apikey': cfg.publishableKey, 'Authorization': `Bearer ${token}` },
-        body: JSON.stringify({ action, seriesId, displayName: user.displayName || state.user.name, ...extra })
-      });
-      const result = await response.json().catch(() => ({}));
-      if (!response.ok) throw new Error(result.error || 'Social action failed.');
-      return result;
+      const endpoint = `${cfg.url}/functions/v1/nexora-social`;
+      const nativeApp = Boolean(window.Capacitor?.isNativePlatform?.());
+      const readAppCheckToken = async (forceRefresh = false) => {
+        if (!nativeApp) return '';
+        try {
+          const { FirebaseAppCheck } = await import('./vendor/nexora-native-plugins.js');
+          const tokenResult = await FirebaseAppCheck.getToken({ forceRefresh });
+          return String(tokenResult?.token || '').trim();
+        } catch (error) {
+          console.warn('[NEXORA social] App Check token unavailable:', error);
+          return '';
+        }
+      };
+      let token = await user.getIdToken();
+      let appCheckToken = await readAppCheckToken(false);
+      for (let attempt = 0; attempt < 2; attempt++) {
+        const response = await fetch(endpoint, {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            'apikey': cfg.publishableKey,
+            'Authorization': `Bearer ${token}`,
+            ...(appCheckToken ? { 'x-firebase-appcheck': appCheckToken } : {})
+          },
+          body: JSON.stringify({ action, seriesId, displayName: user.displayName || state.user.name, ...extra })
+        });
+        if (response.status === 401 && attempt === 0) {
+          token = await user.getIdToken(true);
+          appCheckToken = await readAppCheckToken(true);
+          continue;
+        }
+        const result = await response.json().catch(() => ({}));
+        if (!response.ok) throw new Error(result.error || 'Social action failed.');
+        return result;
+      }
+      throw new Error('Social request authentication could not be refreshed. Please try again.');
     }
 
     function applyNexoraSocialSnapshot(result, appendComments = false) {
