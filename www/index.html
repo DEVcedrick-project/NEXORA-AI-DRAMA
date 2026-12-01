@@ -941,7 +941,7 @@ import { initializeApp, getApps, deleteApp } from "/vendor/firebase.js";
       }
     };
 
-    const APP_CURRENT_VERSION = 'v2.6.83';
+    const APP_CURRENT_VERSION = 'v2.6.84';
     const APP_UPDATE_MANIFEST_URL = 'https://raw.githubusercontent.com/DEVcedrick-project/NEXORA-AI-DRAMA/main/update.json';
     const APP_UPDATE_CHECK_INTERVAL_MS = 30 * 60 * 1000;
     let updateCheckInFlight = null;
@@ -3658,7 +3658,7 @@ import { initializeApp, getApps, deleteApp } from "/vendor/firebase.js";
     }
 
     async function startWatchEarnSession() {
-      if (runtime.wteSession || runtime.wteStartInFlight || state.wte.cycle > state.wte.maxCycles) return;
+      if (runtime.wteSession || runtime.wteStartInFlight) return;
       runtime.wteStartInFlight = true;
       try {
         const result = await requestWatchEarn('watch_start');
