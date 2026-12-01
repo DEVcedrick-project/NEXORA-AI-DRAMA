@@ -6640,6 +6640,9 @@ import { initializeApp, getApps, deleteApp } from "/vendor/firebase.js";
               signal: AbortSignal.timeout ? AbortSignal.timeout(10000) : undefined
             });
             const statusPayload = await statusResponse.json().catch(() => ({}));
+            // The user may switch accounts while the status request is in flight.
+            // Never apply an old account's result to the newly active wallet.
+            if (runtime.fbAuth?.currentUser?.uid !== user.uid) return;
             if (!statusResponse.ok) {
               if (statusResponse.status === 401 && !refreshedAfter401) {
                 statusToken = await user.getIdToken(true);
