@@ -194,3 +194,13 @@ assert(source.includes("void loadNexoraSavedSeries();")
 assert(source.includes('content="width=device-width, initial-scale=1.0, viewport-fit=cover"')
   && !source.includes("user-scalable=no"),
   "The viewer must allow Android accessibility text zoom and pinch zoom.");
+
+
+// Accessibility sanity: preserve zoom and give small icon-only controls readable names
+// and minimum 44px touch targets where they are most frequently used.
+assert(source.includes('id="header-notif-btn"') && source.includes('aria-label="Open notifications and updates"')
+  && source.includes('id="hud-mute-btn"') && source.includes('aria-label="Toggle video sound"')
+  && source.includes('min-w-[44px] min-h-[44px]'),
+  "Primary icon-only navigation and playback controls must have accessible names and 44px touch targets.");
+assert((source.match(/aria-label="Close dialog"/g) || []).length >= 3,
+  "Sheet close controls must expose a screen-reader label and minimum touch target.");
