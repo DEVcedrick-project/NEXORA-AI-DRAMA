@@ -502,7 +502,7 @@
               </div>
               <p class="text-[10px] text-zinc-400">Earn <span class="text-amber-300 font-bold">+5 Bonus Coins</span> • <span id="ads-remaining-label">5/5</span> left today</p>
             </div>
-            <button id="rewarded-ad-button" type="button" class="px-3 py-1.5 rounded-xl bg-amber-500/20 hover:bg-amber-500/30 border border-amber-500/40 text-amber-300 font-extrabold text-[11px] shrink-0 transition">
+            <button id="rewarded-ad-button" type="button" data-idle-label="▶ Watch" data-busy-label="Preparing…" class="rewarded-ad-trigger px-3 py-1.5 rounded-xl bg-amber-500/20 hover:bg-amber-500/30 border border-amber-500/40 text-amber-300 font-extrabold text-[11px] shrink-0 transition">
               ▶ Watch
             </button>
           </div>
@@ -940,7 +940,7 @@ import { initializeApp, getApps, deleteApp } from "/vendor/firebase.js";
       }
     };
 
-    const APP_CURRENT_VERSION = 'v2.6.92';
+    const APP_CURRENT_VERSION = 'v2.6.93';
     const APP_UPDATE_MANIFEST_URL = 'https://raw.githubusercontent.com/DEVcedrick-project/NEXORA-AI-DRAMA/main/update.json';
     const APP_UPDATE_CHECK_INTERVAL_MS = 30 * 60 * 1000;
     let updateCheckInFlight = null;
@@ -1078,6 +1078,7 @@ import { initializeApp, getApps, deleteApp } from "/vendor/firebase.js";
       lastRewardedAdError: null,
       rewardedPreload: null,
       rewardedPreloadPromise: null,
+      rewardedPreloadInFlight: false,
       splashProgress: 0,
       splashReady: false,
       interstitialInFlight: false,
@@ -1089,6 +1090,7 @@ import { initializeApp, getApps, deleteApp } from "/vendor/firebase.js";
       discoverPreviewObserver: null,
       discoverPreviewHls: null,
       feedSwipeCount: 0,
+      feedAdPending: false,
       lastSettledFeedSeriesId: '',
       rafId: null,
       lastFrameTime: 0,
@@ -3614,9 +3616,9 @@ import { initializeApp, getApps, deleteApp } from "/vendor/firebase.js";
         }
       });
 
-      // Closing navigation must also cancel pending rewarded-ad UI, timers,
-      // listeners, and unlock targets so no stale layer can intercept touches.
-      cancelActiveRewardedAd();
+      // Closing navigation cancels an active ad presentation, but preserves an
+      // idle sign-in preload so the user's next Watch tap can use the ready ad.
+      if (runtime.adInFlight) cancelActiveRewardedAd();
     }
 
     function redrawActiveCanvasNow() {
@@ -4391,7 +4393,7 @@ import { initializeApp, getApps, deleteApp } from "/vendor/firebase.js";
                   <button onclick="unlockEpisodeWithCoins('${series.id}', ${ep.num})" class="w-full py-2.5 px-4 rounded-2xl bg-gradient-to-r from-[#ff2e63] to-violet-600 text-white font-black text-xs shadow-lg">
                     🪙 Unlock with 30 Coins (Bal: ${getTotalCoins()})
                   </button>
-                  <button onclick="triggerRewardedAd()" class="w-full py-2.5 px-4 rounded-2xl bg-zinc-900 hover:bg-zinc-800 border border-amber-500/40 text-amber-300 font-extrabold text-xs">
+                  <button onclick="triggerRewardedAd()" data-idle-label="▶ Watch Ad to Earn 5 Coins" data-busy-label="Preparing Google Ad…" class="rewarded-ad-trigger w-full py-2.5 px-4 rounded-2xl bg-zinc-900 hover:bg-zinc-800 border border-amber-500/40 text-amber-300 font-extrabold text-xs">
                     ▶ Watch Ad to Earn 5 Coins
                   </button>
                 </div>
@@ -4682,17 +4684,19 @@ import { initializeApp, getApps, deleteApp } from "/vendor/firebase.js";
         if (previousId && previousId !== newId) runtime.feedSwipeCount = (runtime.feedSwipeCount || 0) + 1;
         runtime.isPaused = false;
         const shouldShowFeedAd = runtime.feedSwipeCount > 0 && runtime.feedSwipeCount % 2 === 0;
-        // Show a ready interstitial only at the settled-slide boundary, before
-        // the next video starts. This avoids interrupting an episode mid-play.
+        if (shouldShowFeedAd) runtime.feedAdPending = true;
+        // A no-fill or late preload must not silently consume the two-swipe
+        // ad slot. Keep it pending until a later eligible settled boundary.
         if (runtime.interstitialInFlight) {
           runtime.pendingFeedActivationId = newId;
           return;
         }
-        if (shouldShowFeedAd && runtime.interstitialReady && !runtime.adInFlight) {
+        if (runtime.feedAdPending && runtime.interstitialReady && !runtime.adInFlight) {
           const outgoingVideo = previousId ? document.getElementById(`video-${previousId}`) : null;
           if (outgoingVideo && !outgoingVideo.paused) outgoingVideo.pause();
           runtime.pendingFeedActivationId = newId;
-          void showInterstitialIfReady('feed-swipe').then(() => {
+          void showInterstitialIfReady('feed-swipe').then(shown => {
+            if (shown) runtime.feedAdPending = false;
             if (!runtime.pendingFeedActivationId) return;
             const latestId = state.activeSeriesId || runtime.pendingFeedActivationId;
             runtime.pendingFeedActivationId = '';
@@ -6093,7 +6097,8 @@ import { initializeApp, getApps, deleteApp } from "/vendor/firebase.js";
           const handle = await admob.addListener(eventName, callback);
           // A screen close/account switch can happen while addListener is pending.
           // Immediately detach late handles instead of leaking callbacks into the next attempt.
-          if (handle && generation === runtime.admobListenerGeneration && runtime.adInFlight) {
+          if (handle && generation === runtime.admobListenerGeneration
+            && (runtime.adInFlight || runtime.rewardedPreloadInFlight)) {
             runtime.admobListeners.push(handle);
           } else if (handle && typeof handle.remove === 'function') {
             await handle.remove();
@@ -6158,7 +6163,7 @@ import { initializeApp, getApps, deleteApp } from "/vendor/firebase.js";
             () => { if (runtime.rewardedNativeLoadPromise === nativeLoad) runtime.rewardedNativeLoadPromise = null; },
             () => { if (runtime.rewardedNativeLoadPromise === nativeLoad) runtime.rewardedNativeLoadPromise = null; }
           );
-          const loaded = await withAdMobTimeout(nativeLoad, 25000, 'Google rewarded ad load');
+          const loaded = await withAdMobTimeout(nativeLoad, 15000, 'Google rewarded ad load');
           runtime.lastRewardedAdError = null;
           state.admob.lastAdError = '';
           state.admob.lastAdErrorCode = '';
@@ -6208,6 +6213,7 @@ import { initializeApp, getApps, deleteApp } from "/vendor/firebase.js";
       }
 
       runtime.rewardedPreloadUid = user.uid;
+      runtime.rewardedPreloadInFlight = true;
       runtime.rewardedPreloadPromise = (async () => {
         try {
           const cfg = NEXORA_DEFAULT_CONFIG.aiDramaBackend;
@@ -6255,10 +6261,13 @@ import { initializeApp, getApps, deleteApp } from "/vendor/firebase.js";
           return result;
         } catch (error) {
           runtime.rewardedPreload = null;
+          cleanupAdMobListeners();
           recordRuntimeError('admob-rewarded-preload', error);
           console.warn('[NEXORA ads] Background rewarded preload failed; the Watch button can retry:', error);
           return null;
         } finally {
+          runtime.rewardedPreloadInFlight = false;
+          if (runtime.fbAuth?.currentUser?.uid !== user.uid) cleanupAdMobListeners();
           if (runtime.rewardedPreloadUid === user.uid) {
             runtime.rewardedPreloadPromise = null;
             runtime.rewardedPreloadUid = null;
@@ -6268,12 +6277,11 @@ import { initializeApp, getApps, deleteApp } from "/vendor/firebase.js";
       return runtime.rewardedPreloadPromise;
     }
 
-    function setRewardedAdButtonsBusy(busy) {
-      const buttons = [
-        { element: document.getElementById('rewarded-ad-button'), idle: '▶ Watch', loading: 'Loading…' }
-      ];
-      buttons.forEach(({ element, idle, loading }) => {
-        if (!element) return;
+    function setRewardedAdButtonsBusy(busy, busyLabel = '') {
+      const buttons = Array.from(document.querySelectorAll('.rewarded-ad-trigger'));
+      buttons.forEach(element => {
+        const idle = element.dataset.idleLabel || '▶ Watch';
+        const loading = busyLabel || element.dataset.busyLabel || 'Preparing…';
         element.disabled = Boolean(busy);
         element.setAttribute('aria-busy', String(Boolean(busy)));
         element.classList.toggle('opacity-60', Boolean(busy));
@@ -6349,18 +6357,19 @@ import { initializeApp, getApps, deleteApp } from "/vendor/firebase.js";
             // The preload has its own bounded consent, network, and SDK waits.
             const pendingPreload = runtime.rewardedPreloadPromise;
             if (pendingPreload) {
-              let pending = await pendingPreload;
+              let pending = await withAdMobTimeout(pendingPreload, 12000, 'Google rewarded ad preparation');
               if ((!pending || pending.uid !== user.uid || pending.adId !== adId)
-                && runtime.fbAuth?.currentUser?.uid === user.uid) {
-                // The pending request may belong to the account that just signed
-                // out. Once it settles, queue this account's own SSV-bound ad.
-                pending = await preloadRewardedAdForUser(user);
+                && runtime.fbAuth?.currentUser?.uid === user.uid
+                && !runtime.rewardedNativeLoadPromise) {
+                // If the sign-in preload failed cleanly, retry once for the active
+                // account. Never overlap an unresolved native Android load.
+                pending = await withAdMobTimeout(preloadRewardedAdForUser(user), 12000, 'Google rewarded ad retry');
               }
               if (pending && pending.uid === user.uid && pending.adId === adId
                 && Date.now() - pending.createdAt < 50 * 60 * 1000) {
                 return { ...pending.session, __preloaded: pending };
               }
-              throw new Error('The Google rewarded ad preload did not finish successfully. Please wait a moment and tap Watch again.');
+              throw new Error('Google has not finished preparing a rewarded ad. Your Watch button is ready to retry; no coins were charged.');
             }
             const cached = runtime.rewardedPreload;
             if (cached && cached.uid === user.uid && cached.adId === adId
@@ -6396,13 +6405,11 @@ import { initializeApp, getApps, deleteApp } from "/vendor/firebase.js";
         if (!readyAdmob || !state.admob.canRequestAds) throw new Error('Google ads are not ready yet. Please try again shortly.');
         if (String(session.userId) !== String(user.uid)) throw new Error('Secure reward session account mismatch.');
 
-        if (!preloaded) {
-          await setupRewardedAdListeners(admob);
-          if (runtime.adAttemptId !== adAttemptId) return;
-          showToast('Loading your Google rewarded video…');
-        } else {
-          showToast('Your Google rewarded video is ready…');
-        }
+        // Preload listeners are retained while the native ad is being prepared.
+        // For a cold tap, attach listeners now before calling the SDK load method.
+        if (!preloaded) await setupRewardedAdListeners(admob);
+        if (runtime.adAttemptId !== adAttemptId) return;
+        showToast(preloaded ? 'Your Google rewarded video is ready…' : 'Loading your Google rewarded video…');
         const preparedAd = preloaded?.preparedAd || await prepareRewardedAdWithRetry(admob, {
           adId, isTesting: Boolean(state.admob.isTesting),
           ssv: { userId: session.userId, customData: session.customData }
@@ -6419,6 +6426,7 @@ import { initializeApp, getApps, deleteApp } from "/vendor/firebase.js";
           throw new Error('Google did not return a valid earned-reward result. No coins were added.');
         }
         runtime.adRewardClaimed = true;
+        setRewardedAdButtonsBusy(true, 'Verifying +5…');
         console.info('[NEXORA ads] Native rewarded-ad promise resolved with an earned reward.', {
           amount: Number(earnedReward.amount),
           type: String(earnedReward.type || ''),
@@ -6539,6 +6547,16 @@ import { initializeApp, getApps, deleteApp } from "/vendor/firebase.js";
           showToast('AdMob ad-unit setup error: check the rewarded unit format and publisher settings. No coins were added.');
         } else {
           showToast('Rewarded ad failed' + errorCode + ': ' + errorMessage + '. No coins were added.');
+        }
+      } finally {
+        // Every completed or failed attempt must release the visible button state.
+        // Cancellation increments the attempt id and already performs this cleanup.
+        if (runtime.adAttemptId === adAttemptId && runtime.adInFlight) {
+          runtime.adInFlight = false;
+          runtime.adRewardClaimed = false;
+          runtime.isSheetOpen = false;
+          syncWalletUI();
+          setRewardedAdButtonsBusy(false);
         }
       }
     }
