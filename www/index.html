@@ -603,8 +603,8 @@
       <div class="w-10 h-1 bg-zinc-700 rounded-full mx-auto"></div>
       <div class="flex items-start justify-between">
         <div>
-          <span class="text-[10px] font-black uppercase tracking-wider text-amber-400">Watch-to-Earn Temporarily Paused</span>
-          <h3 class="text-base font-black text-white mt-0.5">Coin rewards are being secured</h3>
+          <span class="text-[10px] font-black uppercase tracking-wider text-amber-400">Watch Episodes • Earn Coins</span>
+          <h3 class="text-base font-black text-white mt-0.5">Earn permanent bonus coins while watching</h3>
         </div>
         <button onclick="closeAllSheets()" class="p-1.5 rounded-full bg-zinc-800 text-zinc-300">
           <i data-lucide="x" class="w-4 h-4"></i>
@@ -630,9 +630,9 @@
       <div class="p-3.5 rounded-2xl bg-[#181822] border border-zinc-800 flex items-center justify-between">
         <div>
           <p class="text-xs font-extrabold text-white">Auto-Claim Cycle Rewards</p>
-          <p class="text-[10px] text-zinc-400">Automatically credit coins as soon as each 15s ring completes</p>
+          <p class="text-[10px] text-zinc-400">Automatically credit verified cycle rewards after 15 seconds of active episode playback</p>
         </div>
-        <input id="wte-autoclaim-checkbox" type="checkbox" disabled aria-disabled="true" onchange="toggleWteAutoClaim(this.checked)" class="w-4 h-4 accent-amber-400 rounded cursor-pointer" />
+        <input id="wte-autoclaim-checkbox" type="checkbox" onchange="toggleWteAutoClaim(this.checked)" class="w-4 h-4 accent-amber-400 rounded cursor-pointer" />
       </div>
 
       <div class="space-y-2">
@@ -1094,6 +1094,8 @@ import { initializeApp, getApps, deleteApp } from "/vendor/firebase.js";
       lastFrameTime: 0,
       observer: null,
       isClaimingWte: false,
+      wteSession: null,
+      wteStartInFlight: false,
       fbApp: null,
       fbAuth: null,
       fbDb: null,
@@ -3600,16 +3602,17 @@ import { initializeApp, getApps, deleteApp } from "/vendor/firebase.js";
         arc.style.strokeDashoffset = String(circumference * (1 - ratio));
       }
       if (cycleHud) {
-        cycleHud.textContent = `${state.wte.cycle}/${state.wte.maxCycles}`;
+        cycleHud.textContent = `${Math.min(state.wte.cycle, state.wte.maxCycles)}/${state.wte.maxCycles}`;
       }
 
+      const complete = state.wte.cycle > state.wte.maxCycles;
       if (ringText) {
-        ringText.textContent = 'PAUSED';
-        ringBtn?.classList.remove('animate-ring-claim');
+        ringText.textContent = complete ? 'DONE' : (state.wte.readyToClaim ? 'CLAIM' : Math.max(0, Math.ceil(state.wte.targetSec - state.wte.elapsedSec)) + 's');
+        ringBtn?.classList.toggle('animate-ring-claim', Boolean(state.wte.readyToClaim));
         if (ringBtn) {
-          ringBtn.disabled = true;
-          ringBtn.setAttribute('aria-disabled', 'true');
-          ringBtn.title = 'Watch-to-Earn rewards are temporarily paused';
+          ringBtn.disabled = complete;
+          ringBtn.setAttribute('aria-disabled', String(complete));
+          ringBtn.title = complete ? 'You completed today’s Watch-to-Earn track' : 'Watch an episode to earn permanent coins';
         }
       }
 
@@ -3620,24 +3623,118 @@ import { initializeApp, getApps, deleteApp } from "/vendor/firebase.js";
       const sheetClaimBtn = document.getElementById('wte-sheet-claim-btn');
 
       if (sheetCycle) sheetCycle.textContent = `${state.wte.cycle} / ${state.wte.maxCycles}`;
-      if (sheetTimer) sheetTimer.textContent = 'Rewards temporarily paused';
+      if (sheetTimer) sheetTimer.textContent = complete ? 'Daily track completed' : (state.wte.readyToClaim ? 'Reward ready to claim' : Math.max(0, state.wte.targetSec - state.wte.elapsedSec).toFixed(1) + 's of active playback');
       if (sheetBar) sheetBar.style.width = `${Math.round(ratio * 100)}%`;
       if (sheetEarned) sheetEarned.textContent = `${state.wte.earnedToday} Coins`;
       if (sheetClaimBtn) {
-        sheetClaimBtn.classList.add('hidden');
-        sheetClaimBtn.disabled = true;
-        sheetClaimBtn.setAttribute('aria-disabled', 'true');
+        sheetClaimBtn.classList.toggle('hidden', !state.wte.readyToClaim || !runtime.wteSession);
+        sheetClaimBtn.disabled = !state.wte.readyToClaim || runtime.isClaimingWte;
+        sheetClaimBtn.setAttribute('aria-disabled', String(sheetClaimBtn.disabled));
+        sheetClaimBtn.textContent = runtime.wteSession ? 'Claim +' + (runtime.wteSession.reward || 10) + ' Coins' : 'Keep Watching';
+      }
+      const autoCb = document.getElementById('wte-autoclaim-checkbox');
+      if (autoCb) {
+        autoCb.disabled = false;
+        autoCb.checked = Boolean(state.wte.autoClaim);
+        autoCb.setAttribute('aria-disabled', 'false');
       }
     }
 
-    function advanceWatchToEarnTimer(_dt) {
-      // This local-only reward is paused; never animate a false claim countdown.
-      state.wte.readyToClaim = false;
-      state.wte.elapsedSec = 0;
+    async function requestWatchEarn(action, sessionId = '') {
+      const user = runtime.fbAuth?.currentUser;
+      if (!user || user.isAnonymous) throw new Error('Sign in to a permanent NEXORA account to earn episode coins.');
+      const cfg = NEXORA_DEFAULT_CONFIG.aiDramaBackend;
+      const endpoint = String(cfg?.url || '').replace(/\\/$/, '') + '/functions/v1/nexora-admob-ssv';
+      if (!cfg?.publishableKey || !endpoint.startsWith('https://')) throw new Error('Secure Watch-to-Earn service is not configured.');
+      const idToken = await user.getIdToken();
+      const response = await fetch(endpoint, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'apikey': cfg.publishableKey, 'Authorization': 'Bearer ' + idToken },
+        body: JSON.stringify(action === 'watch_start' ? { action: action } : { action: action, sessionId: sessionId })
+      });
+      const payload = await response.json().catch(() => ({}));
+      if (!response.ok) throw new Error(payload.error || 'Watch-to-Earn service is unavailable.');
+      return payload;
     }
 
-    function claimWteReward() {
-      showToast('Watch-to-Earn rewards are temporarily paused. Earn coins with verified ads instead.');
+    async function startWatchEarnSession() {
+      if (runtime.wteSession || runtime.wteStartInFlight || state.wte.cycle > state.wte.maxCycles) return;
+      runtime.wteStartInFlight = true;
+      try {
+        const result = await requestWatchEarn('watch_start');
+        if (result.code === 'DAILY_LIMIT_REACHED') {
+          state.wte.cycle = state.wte.maxCycles + 1;
+          state.wte.readyToClaim = false;
+          syncWteHud();
+          return;
+        }
+        if (!result.ok || !result.sessionId) throw new Error('Could not start a secure episode reward session.');
+        runtime.wteSession = { id: result.sessionId, cycle: Number(result.cycle) || 1, reward: Number(result.reward) || 10 };
+        state.wte.cycle = runtime.wteSession.cycle;
+        state.wte.elapsedSec = 0;
+        state.wte.readyToClaim = false;
+        renderWteCyclesGrid();
+        syncWteHud();
+      } catch (error) {
+        console.warn('[NEXORA Watch-to-Earn] Session start failed:', error);
+        showToast(error.message || 'Episode rewards could not start. Please try again.');
+      } finally {
+        runtime.wteStartInFlight = false;
+      }
+    }
+
+    function advanceWatchToEarnTimer(dt) {
+      if (!runtime.wteSession) {
+        void startWatchEarnSession();
+        return;
+      }
+      if (state.wte.readyToClaim || runtime.isClaimingWte) return;
+      state.wte.elapsedSec = Math.min(state.wte.targetSec, state.wte.elapsedSec + Math.max(0, Number(dt) || 0));
+      if (state.wte.elapsedSec >= state.wte.targetSec) {
+        state.wte.readyToClaim = true;
+        syncWteHud();
+        if (state.wte.autoClaim) void claimWteReward();
+      } else {
+        syncWteHud();
+      }
+    }
+
+    async function claimWteReward() {
+      if (!runtime.wteSession || !state.wte.readyToClaim || runtime.isClaimingWte) return;
+      runtime.isClaimingWte = true;
+      syncWteHud();
+      try {
+        const result = await requestWatchEarn('watch_claim', runtime.wteSession.id);
+        if (result.code === 'TOO_EARLY') {
+          showToast('Keep watching the episode until the reward timer completes.');
+          return;
+        }
+        if (result.code === 'DAILY_LIMIT_REACHED' || result.code === 'SESSION_EXPIRED') {
+          runtime.wteSession = null;
+          state.wte.elapsedSec = 0;
+          state.wte.readyToClaim = false;
+          if (result.code === 'DAILY_LIMIT_REACHED') state.wte.cycle = state.wte.maxCycles + 1;
+          showToast(result.code === 'DAILY_LIMIT_REACHED' ? 'You completed today’s Watch-to-Earn limit.' : 'This reward session expired. Keep watching to start a new one.');
+          return;
+        }
+        if (!result.ok) throw new Error(result.code || 'The episode reward was not credited.');
+        const credited = Math.max(0, Number(result.credited) || 0);
+        state.wte.earnedToday += credited;
+        state.wte.cycle = Math.min(state.wte.maxCycles + 1, (Number(result.completedCycles) || Number(result.cycle) || state.wte.cycle) + 1);
+        runtime.wteSession = null;
+        state.wte.elapsedSec = 0;
+        state.wte.readyToClaim = false;
+        saveAppState();
+        await pullWalletAndUnlocksFromSupabase();
+        renderWteCyclesGrid();
+        showToast('✓ ' + credited + ' permanent bonus coins added for watching an episode.');
+      } catch (error) {
+        console.warn('[NEXORA Watch-to-Earn] Claim failed:', error);
+        showToast(error.message || 'Episode reward could not be confirmed. Your balance was not changed.');
+      } finally {
+        runtime.isClaimingWte = false;
+        syncWteHud();
+      }
     }
 
     function renderWteCyclesGrid() {
@@ -3668,9 +3765,9 @@ import { initializeApp, getApps, deleteApp } from "/vendor/firebase.js";
       closeAllSheets();
       const autoCb = document.getElementById('wte-autoclaim-checkbox');
       if (autoCb) {
-        autoCb.checked = false;
-        autoCb.disabled = true;
-        autoCb.setAttribute('aria-disabled', 'true');
+        autoCb.checked = Boolean(state.wte.autoClaim);
+        autoCb.disabled = false;
+        autoCb.setAttribute('aria-disabled', 'false');
       }
       renderWteCyclesGrid();
       syncWteHud();
@@ -3682,9 +3779,8 @@ import { initializeApp, getApps, deleteApp } from "/vendor/firebase.js";
     function toggleWteAutoClaim(checked) {
       state.wte.autoClaim = Boolean(checked);
       saveAppState();
-      if (state.wte.autoClaim && state.wte.readyToClaim) {
-        claimWteReward();
-      }
+      if (state.wte.autoClaim && state.wte.readyToClaim) void claimWteReward();
+      syncWteHud();
     }
 
     // =========================================================================
