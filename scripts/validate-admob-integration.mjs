@@ -36,7 +36,7 @@ assert(html.includes("androidInterstitialId: \"ca-app-pub-4497851143738030/88982
   "Production Android interstitial ad unit must be configured.");
 assert(html.includes("prepareRewardVideoAd") && html.includes("showRewardVideoAd"),
   "Rewarded ad prepare/show flow must remain connected.");
-assert(html.includes("setupRewardedAdListeners") && html.includes("onRewardedVideoAdFailedToLoad") && html.includes("onRewardedVideoAdFailedToShow"),
+assert(html.includes("setupRewardedAdListeners") && html.includes("onRewardedVideoAdFailedToLoad") && html.includes("onRewardedVideoAdFailedToShow") && html.includes("onRewardedVideoAdReward") && html.includes("onRewardedVideoAdDismissed"),
   "Rewarded ad load/show failures must be captured from native AdMob events.");
 assert(html.includes("Math.min(5000, 2000 + attempt * 500)") && html.includes("attempt < 12"),
   "Reward verification must tolerate delayed Google SSV callbacks with bounded backoff.");
