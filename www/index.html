@@ -5943,29 +5943,29 @@ import { initializeApp, getApps, deleteApp } from "/vendor/firebase.js";
         field?.focus();
         return;
       }
-      const client = runtime.catalogClient;
-      if (!client?.auth?.getSession) {
-        showToast('Report service is not ready. Please sign in again and retry.');
+      const firebaseUser = runtime.fbAuth?.currentUser;
+      if (!firebaseUser || firebaseUser.isAnonymous) {
+        showToast('Please sign in to NEXORA AI DRAMA before submitting a report.');
+        openAuthModal('login');
         return;
       }
-      const button = event?.submitter || document.querySelector('#owner-report-message')?.closest('form')?.querySelector('button[type="submit"]');
+      const button = event?.submitter || field?.closest('form')?.querySelector('button[type="submit"]');
       if (button) { button.disabled = true; button.dataset.originalText = button.textContent || ''; button.textContent = 'Sending…'; }
       try {
-        const { data: sessionData, error: sessionError } = await client.auth.getSession();
-        const accessToken = sessionData?.session?.access_token;
-        if (sessionError || !accessToken) throw new Error('Please sign in to NEXORA AI DRAMA before submitting a report.');
+        const idToken = await firebaseUser.getIdToken();
         const response = await fetch('https://gbpjixlubrmgzqflbkwz.supabase.co/functions/v1/ai-drama-report', {
           method: 'POST',
           headers: {
             'Content-Type': 'application/json',
-            'apikey': 'sb_publishable_aTvIirLiL64wiEFekuF-YQ_4TXy-Zty',
-            'Authorization': 'Bearer ' + accessToken
+            'apikey': NEXORA_DEFAULT_CONFIG.aiDramaBackend.publishableKey,
+            'Authorization': 'Bearer ' + idToken,
+            'x-nexora-app-id': 'com.devcedrick.nexoraaidrama'
           },
           body: JSON.stringify({
             subject: 'User report from NEXORA AI DRAMA',
             message,
             category: 'general',
-            reporter_name: String(state.user?.name || '').trim(),
+            reporter_name: String(firebaseUser.displayName || state.user?.name || '').trim(),
             app_version: String(state.appVersion || '')
           })
         });
