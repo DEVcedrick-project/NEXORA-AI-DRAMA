@@ -145,3 +145,19 @@ assert(appCheckTests.includes('const ANDROID_APP_ID = "1:201389649043:android:4d
   "App Check tests must use the registered NEXORA AI DRAMA Android Firebase App ID.");
 
 console.log("PASS: Profile-only cloud sync, server-owned wallet boundaries authenticated FCM device registration, and published-only social access are enforced.");
+
+
+// Second-pass regression coverage: account-scoped wallet refresh and bounded cloud requests.
+const walletApi = block("async function callNexoraWalletApi(", "async function syncStateToSupabaseNow(");
+assert(walletApi.includes("new AbortController()") && walletApi.includes("controller.abort(), 12000")
+  && walletApi.includes("signal: controller.signal") && walletApi.includes("WALLET_API_TIMEOUT"),
+  "Secure wallet requests must abort after 12 seconds and surface a stable timeout error.");
+assert(walletApi.includes("userOverride = null") && walletApi.includes("callNexoraWalletApi('wallet', {}, user)")
+  && walletApi.includes("const requestUid = user && !user.isAnonymous ? user.uid : null")
+  && walletApi.includes("runtime.fbAuth?.currentUser?.uid !== requestUid"),
+  "Wallet refresh must be bound to the initiating Firebase account and discard stale success/failure results.");
+const catalogRefresh = block("async function refreshPublishedDramaCatalog(", "async function initPublishedDramaCatalog(");
+assert(catalogRefresh.includes("ownerController.abort(), 12000")
+  && catalogRefresh.includes("signal: ownerController.signal")
+  && catalogRefresh.includes("runtime.fbAuth?.currentUser?.uid !== ownerUser.uid"),
+  "Private owner draft preview must time out and never apply after sign-out or account switch.");
