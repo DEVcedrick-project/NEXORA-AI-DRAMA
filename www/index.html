@@ -5832,7 +5832,7 @@ import { initializeApp, getApps, deleteApp } from "/vendor/firebase.js";
             : (state.admob.androidRewardedId || NEXORA_DEFAULT_CONFIG.admob.androidRewardedId);
           if (!adId || (platform === 'android' && !isNexoraAdUnitId(adId))) return null;
           const cfg = NEXORA_DEFAULT_CONFIG.aiDramaBackend;
-          const endpoint = String(cfg?.url || '').replace(/\\/$/, '') + '/functions/v1/nexora-admob-ssv';
+          const endpoint = String(cfg?.url || '').replace(/\/$/, '') + '/functions/v1/nexora-admob-ssv';
           if (!cfg?.publishableKey || !endpoint.startsWith('https://')) return null;
           const idToken = await user.getIdToken();
           const response = await fetch(endpoint, {
