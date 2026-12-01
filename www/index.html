@@ -940,7 +940,7 @@ import { initializeApp, getApps, deleteApp } from "/vendor/firebase.js";
       }
     };
 
-    const APP_CURRENT_VERSION = 'v2.6.87';
+    const APP_CURRENT_VERSION = 'v2.6.88';
     const APP_UPDATE_MANIFEST_URL = 'https://raw.githubusercontent.com/DEVcedrick-project/NEXORA-AI-DRAMA/main/update.json';
     const APP_UPDATE_CHECK_INTERVAL_MS = 30 * 60 * 1000;
     let updateCheckInFlight = null;
@@ -2724,20 +2724,34 @@ import { initializeApp, getApps, deleteApp } from "/vendor/firebase.js";
             String(ownerUser.email || '').toLowerCase() === 'cedrickdavebausin@gmail.com') {
           try {
             const ownerToken = await ownerUser.getIdToken();
-            const previewResponse = await fetch(
-              cfg.url.replace(/\/$/, '') + '/functions/v1/nexora-owner-catalog-preview',
-              {
-                method: 'POST',
-                headers: {
-                  'Authorization': 'Bearer ' + ownerToken,
-                  'apikey': cfg.publishableKey,
-                  'Content-Type': 'application/json'
-                },
-                body: JSON.stringify({ action: 'list-drafts' })
-              }
-            );
-            if (previewResponse.ok) {
+            const ownerController = new AbortController();
+            const ownerTimeoutId = window.setTimeout(() => ownerController.abort(), 12000);
+            let previewResponse;
+            try {
+              previewResponse = await fetch(
+                cfg.url.replace(/\/$/, '') + '/functions/v1/nexora-owner-catalog-preview',
+                {
+                  method: 'POST',
+                  headers: {
+                    'Authorization': 'Bearer ' + ownerToken,
+                    'apikey': cfg.publishableKey,
+                    'Content-Type': 'application/json'
+                  },
+                  body: JSON.stringify({ action: 'list-drafts' }),
+                  signal: ownerController.signal
+                }
+              );
+            } finally {
+              window.clearTimeout(ownerTimeoutId);
+            }
+            // Owner-only drafts must never be appended after that owner signs out
+            // or another account takes over while the preview request is pending.
+            if (runtime.fbAuth?.currentUser?.uid !== ownerUser.uid) {
+              previewResponse = null;
+            }
+            if (previewResponse?.ok && runtime.fbAuth?.currentUser?.uid === ownerUser.uid) {
               const preview = await previewResponse.json();
+              if (runtime.fbAuth?.currentUser?.uid !== ownerUser.uid) return false;
               const previewDramas = Array.isArray(preview.dramas) ? preview.dramas : [];
               const previewEpisodes = Array.isArray(preview.episodes) ? preview.episodes : [];
               const knownDramaIds = new Set(publicDramas.map(drama => String(drama.id)));
@@ -2875,32 +2889,46 @@ import { initializeApp, getApps, deleteApp } from "/vendor/firebase.js";
       return false;
     }
 
-    async function callNexoraWalletApi(action, payload = {}) {
-      const user = runtime.fbAuth?.currentUser;
+    async function callNexoraWalletApi(action, payload = {}, userOverride = null) {
+      const user = userOverride || runtime.fbAuth?.currentUser;
       if (!user || user.isAnonymous) throw new Error('PERMANENT_ACCOUNT_REQUIRED');
       const cfg = NEXORA_DEFAULT_CONFIG.aiDramaBackend;
       const baseUrl = String(cfg?.url || '');
       const endpoint = (baseUrl.endsWith('/') ? baseUrl.slice(0, -1) : baseUrl) + '/functions/v1/nexora-wallet';
       if (!cfg?.publishableKey || !endpoint.startsWith('https://')) throw new Error('WALLET_API_NOT_CONFIGURED');
       const idToken = await user.getIdToken();
-      const response = await fetch(endpoint, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json', 'apikey': cfg.publishableKey, 'Authorization': 'Bearer ' + idToken },
-        body: JSON.stringify({ action, ...payload })
-      });
+      const controller = new AbortController();
+      const timeoutId = window.setTimeout(() => controller.abort(), 12000);
+      let response;
+      try {
+        response = await fetch(endpoint, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', 'apikey': cfg.publishableKey, 'Authorization': 'Bearer ' + idToken },
+          body: JSON.stringify({ action, ...payload }),
+          signal: controller.signal
+        });
+      } catch (error) {
+        if (error?.name === 'AbortError') throw new Error('WALLET_API_TIMEOUT');
+        throw error;
+      } finally {
+        window.clearTimeout(timeoutId);
+      }
       const result = await response.json().catch(() => ({}));
       if (!response.ok) throw new Error(result.error || 'WALLET_API_REQUEST_FAILED');
       return result;
     }
 
     async function pullWalletAndUnlocksFromSupabase() {
+      const user = runtime.fbAuth?.currentUser;
+      const requestUid = user && !user.isAnonymous ? user.uid : null;
+      if (!requestUid) {
+        state.supabase.connected = false;
+        updateFirebaseSyncBadges();
+        return false;
+      }
       try {
-        if (!runtime.fbAuth?.currentUser || runtime.fbAuth.currentUser.isAnonymous) {
-          state.supabase.connected = false;
-          updateFirebaseSyncBadges();
-          return false;
-        }
-        const result = await callNexoraWalletApi('wallet');
+        const result = await callNexoraWalletApi('wallet', {}, user);
+        if (runtime.fbAuth?.currentUser?.uid !== requestUid) return false;
         const wallet = result.wallet || {};
         state.purchasedCoins = Math.max(0, Math.floor(Number(wallet.purchasedCoins) || 0));
         state.bonusCoins = Math.max(0, Math.floor(Number(wallet.bonusCoins) || 0));
@@ -2917,6 +2945,7 @@ import { initializeApp, getApps, deleteApp } from "/vendor/firebase.js";
         updateFirebaseSyncBadges();
         return true;
       } catch (error) {
+        if (runtime.fbAuth?.currentUser?.uid !== requestUid) return false;
         state.supabase.connected = false;
         console.warn('[NEXORA Wallet] Secure cloud wallet refresh failed:', error);
         updateFirebaseSyncBadges();
