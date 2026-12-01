@@ -5864,23 +5864,31 @@ import { initializeApp, getApps, deleteApp } from "/vendor/firebase.js";
     // 14. CAPACITOR ADMOB REWARDED AD BRIDGE + 5-SECOND BROWSER FALLBACK
     // =========================================================================
     function cleanupAdMobListeners() {
-      if (!Array.isArray(runtime.admobListeners)) return;
-      runtime.admobListeners.forEach(handle => {
+      // Invalidate registrations that are still awaiting Capacitor's async addListener().
+      runtime.admobListenerGeneration = (runtime.admobListenerGeneration || 0) + 1;
+      const handles = Array.isArray(runtime.admobListeners) ? runtime.admobListeners.splice(0) : [];
+      handles.forEach(handle => {
         try {
-          if (handle && typeof handle.remove === 'function') handle.remove();
+          if (handle && typeof handle.remove === 'function') void handle.remove();
         } catch (_e) {}
       });
-      runtime.admobListeners = [];
     }
 
     async function setupRewardedAdListeners(admob) {
       cleanupAdMobListeners();
+      const generation = runtime.admobListenerGeneration;
       runtime.lastRewardedAdError = null;
       if (!admob || typeof admob.addListener !== 'function') return;
       const add = async (eventName, callback) => {
         try {
           const handle = await admob.addListener(eventName, callback);
-          if (handle) runtime.admobListeners.push(handle);
+          // A screen close/account switch can happen while addListener is pending.
+          // Immediately detach late handles instead of leaking callbacks into the next attempt.
+          if (handle && generation === runtime.admobListenerGeneration && runtime.adInFlight) {
+            runtime.admobListeners.push(handle);
+          } else if (handle && typeof handle.remove === 'function') {
+            await handle.remove();
+          }
         } catch (error) {
           console.warn('[NEXORA ads] Could not attach rewarded listener:', eventName, error);
         }
@@ -6211,29 +6219,66 @@ import { initializeApp, getApps, deleteApp } from "/vendor/firebase.js";
         showToast('Reward earned. Waiting for Google’s secure 5-coin confirmation…');
         let credited = false;
         let dailyLimitReached = false;
-        const idToken = await user.getIdToken();
-        for (let attempt = 0; attempt < 12; attempt++) {
-          if (runtime.adAttemptId !== adAttemptId) return;
-          await new Promise(resolve => setTimeout(resolve, Math.min(5000, 2000 + attempt * 500)));
-          const statusResponse = await fetch(endpoint, {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json', 'apikey': cfg.publishableKey, 'Authorization': 'Bearer ' + idToken },
-            body: JSON.stringify({ action: 'status', customData: session.customData })
-          });
-          const statusPayload = await statusResponse.json().catch(() => ({}));
-          if (!statusResponse.ok) throw new Error(statusPayload.error || 'Could not confirm the AdMob reward status.');
-          if (statusPayload.status === 'credited') {
-            credited = true;
-            await pullWalletAndUnlocksFromSupabase();
-            break;
+        let statusToken = await user.getIdToken();
+        let refreshedAfter401 = false;
+        let lastStatusError = null;
+        // SSV callbacks can arrive late. Poll for up to ~2 minutes and retry
+        // transient transport/5xx failures instead of abandoning a valid reward.
+        for (let attempt = 0; attempt < 24; attempt++) {
+          if (runtime.adAttemptId !== adAttemptId || runtime.fbAuth?.currentUser?.uid !== user.uid) return;
+          await new Promise(resolve => setTimeout(resolve, Math.min(5000, 2000 + attempt * 250)));
+          if (runtime.adAttemptId !== adAttemptId || runtime.fbAuth?.currentUser?.uid !== user.uid) return;
+          try {
+            const statusResponse = await fetch(endpoint, {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json', 'apikey': cfg.publishableKey, 'Authorization': 'Bearer ' + statusToken },
+              body: JSON.stringify({ action: 'status', customData: session.customData }),
+              signal: AbortSignal.timeout ? AbortSignal.timeout(10000) : undefined
+            });
+            const statusPayload = await statusResponse.json().catch(() => ({}));
+            if (!statusResponse.ok) {
+              if (statusResponse.status === 401 && !refreshedAfter401) {
+                statusToken = await user.getIdToken(true);
+                refreshedAfter401 = true;
+                lastStatusError = new Error('Reward status authentication refreshed; retrying.');
+                continue;
+              }
+              if (statusResponse.status >= 500 || statusResponse.status === 429) {
+                lastStatusError = new Error(statusPayload.error || 'Reward status service is temporarily unavailable.');
+                continue;
+              }
+              throw new Error(statusPayload.error || 'Could not confirm the AdMob reward status.');
+            }
+            lastStatusError = null;
+            if (statusPayload.status === 'credited') {
+              credited = true;
+              await pullWalletAndUnlocksFromSupabase();
+              break;
+            }
+            if (statusPayload.status === 'daily_limit_reached') {
+              dailyLimitReached = true;
+              state.adsWatchedToday = state.maxAdsPerDay;
+              syncWalletUI();
+              break;
+            }
+            if (statusPayload.status === 'expired' || statusPayload.status === 'not_credited') break;
+            if (statusPayload.status !== 'pending') {
+              lastStatusError = new Error('The reward server returned an unknown status. Waiting for a valid confirmation.');
+            }
+          } catch (statusError) {
+            if (statusError?.name === 'AbortError' || statusError?.name === 'TimeoutError' || !navigator.onLine) {
+              lastStatusError = statusError;
+              continue;
+            }
+            if (statusError instanceof TypeError) {
+              lastStatusError = statusError;
+              continue;
+            }
+            throw statusError;
           }
-          if (statusPayload.status === 'daily_limit_reached') {
-            dailyLimitReached = true;
-            state.adsWatchedToday = state.maxAdsPerDay;
-            syncWalletUI();
-            break;
-          }
-          if (statusPayload.status === 'expired' || statusPayload.status === 'not_credited') break;
+        }
+        if (!credited && !dailyLimitReached && lastStatusError) {
+          console.warn('[NEXORA ads] Reward status polling ended with a transient error; server reconciliation will continue on wallet refresh:', lastStatusError);
         }
         cleanupAdMobListeners();
         runtime.adAttemptId += 1;
