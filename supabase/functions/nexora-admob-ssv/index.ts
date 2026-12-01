@@ -1,4 +1,5 @@
 import { createClient } from "npm:@supabase/supabase-js@2";
+import { createPublicKey, createVerify } from "node:crypto";
 import { createRemoteJWKSet, jwtVerify } from "npm:jose@5";
 
 const PROJECT_ID = "nexora-ai-drama";
@@ -40,25 +41,8 @@ function decodeBase64(value: string) {
   const binary = atob(normalized + "=".repeat((4 - normalized.length % 4) % 4));
   return Uint8Array.from(binary, c => c.charCodeAt(0));
 }
-function derToP1363(der: Uint8Array) {
-  if (der[0] !== 0x30) throw new Error("Invalid DER signature");
-  let offset = 2;
-  if (der[1] & 0x80) offset = 2 + (der[1] & 0x7f);
-  if (der[offset++] !== 0x02) throw new Error("Invalid DER r");
-  const rLen = der[offset++];
-  let r = der.slice(offset, offset + rLen); offset += rLen;
-  if (der[offset++] !== 0x02) throw new Error("Invalid DER s");
-  const sLen = der[offset++];
-  let s = der.slice(offset, offset + sLen);
-  while (r.length > 32 && r[0] === 0) r = r.slice(1);
-  while (s.length > 32 && s[0] === 0) s = s.slice(1);
-  if (r.length > 32 || s.length > 32) throw new Error("Invalid ECDSA component");
-  const out = new Uint8Array(64);
-  out.set(r, 32 - r.length); out.set(s, 64 - s.length);
-  return out;
-}
-async function verifyCallback(url: URL) {
-  const query = url.search.startsWith("?") ? url.search.slice(1) : url.search;
+async function verifyCallback(rawQuery: string) {
+  const query = rawQuery.startsWith("?") ? rawQuery.slice(1) : rawQuery;
   const sigIndex = query.lastIndexOf("&signature=");
   const keyIndex = query.lastIndexOf("&key_id=");
   if (sigIndex < 0 || keyIndex <= sigIndex) throw new Error("Missing signature fields");
@@ -72,11 +56,13 @@ async function verifyCallback(url: URL) {
   const keySet = await keyResponse.json();
   const key = Array.isArray(keySet.keys) ? keySet.keys.find((entry: any) => Number(entry.keyId) === keyId) : null;
   if (!key?.base64) throw new Error("Unknown AdMob signing key");
-  // AdMob publishes base64-encoded X.509 SubjectPublicKeyInfo (SPKI) public keys.
-  // Import as SPKI; raw P-256 point import rejects the documented key encoding.
-  const publicKey = await crypto.subtle.importKey("spki", decodeBase64(key.base64), { name: "ECDSA", namedCurve: "P-256" }, false, ["verify"]);
-  const signature = derToP1363(decodeBase64(signatureText));
-  const valid = await crypto.subtle.verify({ name: "ECDSA", hash: "SHA-256" }, publicKey, signature, new TextEncoder().encode(signedContent));
+  // Google signs callbacks with ECDSA/SHA-256 and sends the signature in ASN.1 DER form.
+  // Node's verifier accepts DER directly, matching Google's documented EcdsaEncoding.DER.
+  const publicKey = createPublicKey({ key: decodeBase64(key.base64), format: "der", type: "spki" });
+  const verifier = createVerify("SHA256");
+  verifier.update(signedContent, "utf8");
+  verifier.end();
+  const valid = verifier.verify(publicKey, decodeBase64(signatureText));
   if (!valid) throw new Error("Invalid AdMob signature");
   return params;
 }
@@ -125,9 +111,9 @@ async function getRewardStatus(userId: string, nonce: string) {
   if (!ledger) return reply(200, { ok: true, status: "daily_limit_reached" });
   return reply(200, { ok: true, status: "credited", creditedCoins: Number(ledger.bonus_delta) || 5 });
 }
-async function handleSsv(url: URL) {
+async function handleSsv(rawQuery: string) {
   if (!ALLOWED_AD_UNIT_IDS.length) return reply(503, { error: "AdMob rewarded ad unit allowlist is not configured." });
-  const params = await verifyCallback(url);
+  const params = await verifyCallback(rawQuery);
   const userId = params.get("user_id") || "";
   const nonce = params.get("custom_data") || "";
   const transactionId = params.get("transaction_id") || "";
@@ -161,9 +147,11 @@ async function handleSsv(url: URL) {
 }
 Deno.serve(async req => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: cors });
+  const queryStart = req.url.indexOf("?");
+  const rawQuery = queryStart >= 0 ? req.url.slice(queryStart + 1) : "";
   const url = new URL(req.url);
   if (req.method === "GET" && (url.searchParams.has("signature") || url.searchParams.has("key_id"))) {
-    try { return await handleSsv(url); }
+    try { return await handleSsv(rawQuery); }
     catch (error) { console.error("[nexora-admob-ssv] verification failed", error); return reply(401, { error: "AdMob callback verification failed." }); }
   }
   if (req.method !== "POST") return reply(405, { error: "POST or signed GET callback required." });
