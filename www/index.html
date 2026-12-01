@@ -5354,7 +5354,7 @@ import { initializeApp, getApps, deleteApp } from "/vendor/firebase.js";
               <p class="text-[11px] font-bold text-white">Watch Mission</p>
               <p class="text-[10px] text-zinc-400">Watch a verified Google ad to earn <span class="font-bold text-amber-300">+5 coins</span></p>
             </div>
-            <button onclick="triggerRewardedAd()" class="px-3 py-1.5 rounded-lg text-[10px] font-extrabold bg-amber-500/20 border border-amber-400/40 text-amber-200 hover:bg-amber-500/30 active:scale-95 shrink-0">
+            <button id="watch-mission-ad-button" onclick="triggerRewardedAd()" class="px-3 py-1.5 rounded-lg text-[10px] font-extrabold bg-amber-500/20 border border-amber-400/40 text-amber-200 hover:bg-amber-500/30 active:scale-95 shrink-0">
               ▶ Watch Ad
             </button>
           </div>
@@ -5876,6 +5876,21 @@ import { initializeApp, getApps, deleteApp } from "/vendor/firebase.js";
       return runtime.rewardedPreloadPromise;
     }
 
+    function setRewardedAdButtonsBusy(busy) {
+      const buttons = [
+        { element: document.getElementById('rewarded-ad-button'), idle: '▶ Watch', loading: 'Loading…' },
+        { element: document.getElementById('watch-mission-ad-button'), idle: '▶ Watch Ad', loading: 'Preparing…' }
+      ];
+      buttons.forEach(({ element, idle, loading }) => {
+        if (!element) return;
+        element.disabled = Boolean(busy);
+        element.setAttribute('aria-busy', String(Boolean(busy)));
+        element.classList.toggle('opacity-60', Boolean(busy));
+        element.classList.toggle('cursor-wait', Boolean(busy));
+        element.textContent = busy ? loading : idle;
+      });
+    }
+
     async function triggerRewardedAd() {
       if (state.adsWatchedToday >= state.maxAdsPerDay) {
         showToast('Daily rewarded ad limit reached (5/5). Come back tomorrow!');
@@ -5911,6 +5926,7 @@ import { initializeApp, getApps, deleteApp } from "/vendor/firebase.js";
       runtime.admobRewardEventSeen = false;
       runtime.isSheetOpen = true;
       syncWalletUI();
+      setRewardedAdButtonsBusy(true);
 
       try {
         const platform = typeof window.Capacitor.getPlatform === 'function' ? window.Capacitor.getPlatform() : 'android';
@@ -5942,7 +5958,17 @@ import { initializeApp, getApps, deleteApp } from "/vendor/firebase.js";
             // hold the tap forever. If one is still running, wait briefly then make
             // a fresh, account-bound reward session for this tap.
             if (runtime.rewardedPreloadPromise) {
-              await withAdMobTimeout(runtime.rewardedPreloadPromise, 26000, 'Background rewarded ad preload');
+              try {
+                // Never leave a Watch tap waiting behind a stale startup preload.
+                // If the ad is still loading, release the UI; the background preload
+                // may finish and the viewer can retry without starting a second load.
+                await withAdMobTimeout(runtime.rewardedPreloadPromise, 8000, 'Background rewarded ad preload');
+              } catch (preloadError) {
+                if (String(preloadError?.message || '').includes('Background rewarded ad preload timed out')) {
+                  throw new Error('Google is still preparing your rewarded ad. Please tap Watch again in a few seconds. No coins were added.');
+                }
+                throw preloadError;
+              }
             }
             const cached = runtime.rewardedPreload;
             if (cached && cached.uid === user.uid && cached.adId === adId
@@ -6039,6 +6065,7 @@ import { initializeApp, getApps, deleteApp } from "/vendor/firebase.js";
         runtime.adRewardClaimed = false;
         runtime.isSheetOpen = false;
         syncWalletUI();
+        setRewardedAdButtonsBusy(false);
         if (credited) {
           saveAppState();
           syncWalletUI();
@@ -6056,6 +6083,7 @@ import { initializeApp, getApps, deleteApp } from "/vendor/firebase.js";
           runtime.adRewardClaimed = false;
           runtime.isSheetOpen = false;
           syncWalletUI();
+          setRewardedAdButtonsBusy(false);
         }
         cleanupAdMobListeners();
         const nativeError = runtime.lastRewardedAdError || error;
@@ -6085,6 +6113,7 @@ import { initializeApp, getApps, deleteApp } from "/vendor/firebase.js";
       cleanupAdMobListeners();
       runtime.isSheetOpen = false;
       syncWalletUI();
+      setRewardedAdButtonsBusy(false);
     }
     async function sendOwnerReport(event) {
       event?.preventDefault?.();
