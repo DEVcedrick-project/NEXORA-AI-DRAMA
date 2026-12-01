@@ -14,7 +14,9 @@ const configuredAdUnitIds = (Deno.env.get("ADMOB_REWARDED_AD_UNIT_IDS") || "").s
 const ALLOWED_AD_UNIT_IDS = [...new Set([DEFAULT_REWARDED_AD_UNIT_ID, ...configuredAdUnitIds])];
 const REWARD_AMOUNT = 5;
 const REWARD_ITEM = "coins";
-// Production callbacks must be verified only with production keys. The AdMob\n// Console synthetic verification probe is handled separately as a no-credit no-op.\nconst KEY_URLS = ["https://www.gstatic.com/admob/reward/verifier-keys.json"];
+// Production callbacks must be verified only with production keys. The AdMob
+// Console synthetic verification probe is handled separately as a no-credit no-op.
+const KEY_URLS = ["https://www.gstatic.com/admob/reward/verifier-keys.json"];
 
 const cors = {
   "Access-Control-Allow-Origin": "*",
