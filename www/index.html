@@ -6219,15 +6219,18 @@ import { initializeApp, getApps, deleteApp } from "/vendor/firebase.js";
         showToast('Reward earned. Waiting for Google’s secure 5-coin confirmation…');
         let credited = false;
         let dailyLimitReached = false;
+        let rewardRejected = false;
         let statusToken = await user.getIdToken();
         let refreshedAfter401 = false;
         let lastStatusError = null;
         // SSV callbacks can arrive late. Poll for up to ~2 minutes and retry
         // transient transport/5xx failures instead of abandoning a valid reward.
         for (let attempt = 0; attempt < 24; attempt++) {
-          if (runtime.adAttemptId !== adAttemptId || runtime.fbAuth?.currentUser?.uid !== user.uid) return;
+          if (runtime.adAttemptId !== adAttemptId) return;
+          if (runtime.fbAuth?.currentUser?.uid !== user.uid) { cancelActiveRewardedAd(); return; }
           await new Promise(resolve => setTimeout(resolve, Math.min(5000, 2000 + attempt * 250)));
-          if (runtime.adAttemptId !== adAttemptId || runtime.fbAuth?.currentUser?.uid !== user.uid) return;
+          if (runtime.adAttemptId !== adAttemptId) return;
+          if (runtime.fbAuth?.currentUser?.uid !== user.uid) { cancelActiveRewardedAd(); return; }
           try {
             const statusResponse = await fetch(endpoint, {
               method: 'POST',
@@ -6261,7 +6264,10 @@ import { initializeApp, getApps, deleteApp } from "/vendor/firebase.js";
               syncWalletUI();
               break;
             }
-            if (statusPayload.status === 'expired' || statusPayload.status === 'not_credited') break;
+            if (statusPayload.status === 'expired' || statusPayload.status === 'not_credited') {
+              rewardRejected = true;
+              break;
+            }
             if (statusPayload.status !== 'pending') {
               lastStatusError = new Error('The reward server returned an unknown status. Waiting for a valid confirmation.');
             }
@@ -6293,6 +6299,9 @@ import { initializeApp, getApps, deleteApp } from "/vendor/firebase.js";
           showToast('✓ Google verified your ad. 5 bonus coins were added to your cloud wallet.');
         } else if (dailyLimitReached) {
           showToast('You have reached today’s 5 rewarded-ad limit. Your wallet is safe.');
+        } else if (rewardRejected) {
+          showToast('Google did not verify this rewarded ad. No coins were added.');
+          void pullWalletAndUnlocksFromSupabase();
         } else {
           void pullWalletAndUnlocksFromSupabase();
           showToast('Your ad was watched. Google’s secure reward confirmation is still pending; your wallet will update automatically.');
