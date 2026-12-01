@@ -9,7 +9,8 @@
     "build-native-plugins": "node scripts/build-native-plugins.mjs",
     "test:app-check": "node --experimental-strip-types --test scripts/test-app-check-enforcement.mjs",
     "test:playback-performance": "node scripts/validate-playback-performance.mjs",
-    "test:admob-integration": "node scripts/validate-admob-integration.mjs"
+    "test:admob-integration": "node scripts/validate-admob-integration.mjs",
+    "test:daily-checkin-share": "node scripts/validate-daily-checkin-share.mjs"
   },
   "dependencies": {
     "@capacitor-community/admob": "8.2.0",
