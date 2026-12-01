@@ -142,3 +142,25 @@ assert(html.includes("SDK READY · AD NOT LOADED") && html.includes("REWARDED AD
 assert(html.includes('if (!runtime.admobRewardEventSeen) throw new Error('), "A reward cannot proceed to server verification unless the native reward-earned event fired.");
 assert(html.includes("function isAdOrInteractiveGestureTarget(event)") && html.includes('[data-no-swipe="true"]') && html.includes("isAdOrInteractiveGestureTarget(event) || event.pointerType"), "Interactive controls and lock overlay must be excluded from video gesture handling.");
 assert(html.includes('data-no-swipe="true"') && html.includes("event.stopPropagation(); triggerRewardedAd(event)"), "Lock overlay Watch button must stop propagation and identify itself as non-gesture UI.");
+
+
+ // Regression coverage: native completion releases the foreground UI while
+ // account-bound SSV verification continues independently.
+const earnedBlockStart = html.indexOf("runtime.adRewardClaimed = true;");
+const earnedBlockEnd = html.indexOf("let credited = false;", earnedBlockStart);
+const earnedBlock = html.slice(earnedBlockStart, earnedBlockEnd);
+assert(earnedBlock.includes("cleanupAdMobListeners()")
+  && earnedBlock.includes("runtime.adInFlight = false")
+  && earnedBlock.includes("setRewardedAdButtonsBusy(false)")
+  && earnedBlock.includes("void preloadRewardedAdForUser(user)"),
+  "After native reward completion, release the UI immediately and warm the next ad while SSV verification continues.");
+const pollStart = html.indexOf("// SSV callbacks can arrive late.");
+const pollEnd = html.indexOf("if (!credited && !dailyLimitReached && lastStatusError)", pollStart);
+const pollBlock = html.slice(pollStart, pollEnd);
+assert(pollBlock.includes("runtime.fbAuth?.currentUser?.uid !== user.uid")
+  && !pollBlock.includes("runtime.adAttemptId !== adAttemptId")
+  && !pollBlock.includes("cancelActiveRewardedAd()"),
+  "Background SSV polling must remain bound to its original account without cancelling or blocking a newer ad attempt.");
+assert(html.includes("Background reward verification failed")
+  && html.includes("runtime.adAttemptId !== adAttemptId"),
+  "Late verification errors must not overwrite a newer ad attempt's UI or native listeners.");
