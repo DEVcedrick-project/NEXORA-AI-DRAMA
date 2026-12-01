@@ -450,6 +450,11 @@
           <i data-lucide="chevron-right" class="w-4 h-4 text-violet-300"></i>
         </button>
 
+        <button id="ad-privacy-options-button" type="button" onclick="showAdPrivacyOptions()" aria-hidden="true" disabled class="hidden w-full p-3 rounded-2xl bg-sky-500/10 border border-sky-400/30 text-left items-center justify-between gap-3 active:scale-[.99] transition">
+          <span class="flex items-center gap-2"><i data-lucide="shield-check" class="w-4 h-4 text-sky-300"></i><span><strong class="block text-xs text-white">Advertising privacy choices</strong><span class="block text-[10px] text-zinc-400">Review or change your Google ad consent</span></span></span>
+          <i data-lucide="chevron-right" class="w-4 h-4 text-sky-300"></i>
+        </button>
+
         <div class="p-4 rounded-3xl bg-gradient-to-br from-[#191624] via-[#13131c] to-[#0e0e14] border border-amber-500/30 space-y-3">
           <div class="flex items-center justify-between">
             <div>
@@ -1027,6 +1032,7 @@ import { initializeApp, getApps, deleteApp } from "/vendor/firebase.js";
         nativeAvailable: false,
         initialized: false,
         canRequestAds: false,
+        privacyOptionsRequired: false,
         lastInitError: '',
         lastConsentStatus: '',
         lastAdError: '',
@@ -2994,10 +3000,16 @@ import { initializeApp, getApps, deleteApp } from "/vendor/firebase.js";
           // UMP consent information must be refreshed on every cold app launch.
           let consent = await admob.requestConsentInfo();
           state.admob.lastConsentStatus = String(consent?.status || 'unknown');
+          updateAdPrivacyOptionsEntryPoint(
+            String(consent?.privacyOptionsRequirementStatus || '').toLowerCase() === 'required'
+          );
           const consentStatus = state.admob.lastConsentStatus.toLowerCase();
           if (consent?.isConsentFormAvailable && consentStatus === 'required') {
             consent = await admob.showConsentForm();
             state.admob.lastConsentStatus = String(consent?.status || state.admob.lastConsentStatus);
+            updateAdPrivacyOptionsEntryPoint(
+              String(consent?.privacyOptionsRequirementStatus || '').toLowerCase() === 'required'
+            );
           }
           state.admob.canRequestAds = Boolean(consent?.canRequestAds);
           if (!state.admob.canRequestAds) {
@@ -3026,8 +3038,23 @@ import { initializeApp, getApps, deleteApp } from "/vendor/firebase.js";
       return runtime.admobInitInFlight;
     }
 
+    function updateAdPrivacyOptionsEntryPoint(required) {
+      state.admob.privacyOptionsRequired = Boolean(required);
+      const button = document.getElementById('ad-privacy-options-button');
+      if (!button) return;
+      const visible = Boolean(required) && state.admob.nativeAvailable;
+      button.classList.toggle('hidden', !visible);
+      button.classList.toggle('flex', visible);
+      button.disabled = !visible;
+      button.setAttribute('aria-hidden', String(!visible));
+    }
+
     async function showAdPrivacyOptions() {
       const admob = getCapacitorAdMobPlugin();
+      if (!state.admob.privacyOptionsRequired) {
+        showToast('Google does not currently require a privacy-options form for this device.');
+        return false;
+      }
       if (!admob || typeof admob.showPrivacyOptionsForm !== 'function') {
         showToast('Google privacy options are not available on this app version.');
         return false;
