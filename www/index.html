@@ -940,7 +940,7 @@ import { initializeApp, getApps, deleteApp } from "/vendor/firebase.js";
       }
     };
 
-    const APP_CURRENT_VERSION = 'v2.6.89';
+    const APP_CURRENT_VERSION = 'v2.6.90';
     const APP_UPDATE_MANIFEST_URL = 'https://raw.githubusercontent.com/DEVcedrick-project/NEXORA-AI-DRAMA/main/update.json';
     const APP_UPDATE_CHECK_INTERVAL_MS = 30 * 60 * 1000;
     let updateCheckInFlight = null;
@@ -1341,14 +1341,15 @@ import { initializeApp, getApps, deleteApp } from "/vendor/firebase.js";
       }, 'image/png');
     }
 
-    function copyCapacitorSplashConfig() {
+    async function copyCapacitorSplashConfig() {
       const text = document.getElementById('capacitor-splash-snippet')?.textContent || '';
       try {
-        if (navigator.clipboard && navigator.clipboard.writeText) {
-          navigator.clipboard.writeText(text).catch(() => {});
-        }
-      } catch (_e) {}
-      showToast('📋 Copied capacitor.config.json!');
+        await copyTextToClipboard(text);
+        showToast('📋 Capacitor splash configuration copied.');
+      } catch (error) {
+        console.warn('[NEXORA clipboard] Could not copy splash configuration:', error);
+        showToast('Could not copy the configuration. Please try again.');
+      }
     }
 
     // =========================================================================
@@ -5962,7 +5963,46 @@ import { initializeApp, getApps, deleteApp } from "/vendor/firebase.js";
       showToast('Display name updated!');
     }
 
-    function copyUserUid() {
+    async function copyTextToClipboard(value) {
+      const text = String(value ?? '');
+      if (!text) throw new Error('Nothing to copy.');
+      if (window.Capacitor?.isNativePlatform?.()) {
+        try {
+          const { Clipboard } = await import('./vendor/nexora-native-plugins.js');
+          if (Clipboard?.write) {
+            await Clipboard.write({ string: text });
+            return true;
+          }
+        } catch (error) {
+          console.warn('[NEXORA clipboard] Native clipboard unavailable; trying browser fallback.', error);
+        }
+      }
+      if (navigator.clipboard?.writeText) {
+        await navigator.clipboard.writeText(text);
+        return true;
+      }
+      const field = document.createElement('textarea');
+      field.value = text;
+      field.setAttribute('readonly', '');
+      field.style.position = 'fixed';
+      field.style.opacity = '0';
+      document.body.appendChild(field);
+      field.select();
+      const copied = document.execCommand('copy');
+      field.remove();
+      if (!copied) throw new Error('Clipboard access is unavailable.');
+      return true;
+    }
+
+    async function copyUserUid() {
+      try {
+        await copyTextToClipboard(state.user.uid);
+        showToast('UID copied to clipboard.');
+      } catch (error) {
+        console.warn('[NEXORA clipboard] Could not copy account UID:', error);
+        showToast('Could not copy UID. Please try again or copy it manually.');
+      }
+    }
       try {
         if (navigator.clipboard && navigator.clipboard.writeText) {
           navigator.clipboard.writeText(state.user.uid).catch(() => {});
