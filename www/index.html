@@ -5941,7 +5941,13 @@ import { initializeApp, getApps, deleteApp } from "/vendor/firebase.js";
         console.info('[NEXORA ads] Native SDK reported an earned reward; waiting for server-side verification.', reward || {});
       });
       await add('onRewardedVideoAdDismissed', () => {
-        console.info('[NEXORA ads] Rewarded video dismissed.', { rewardEventSeen: Boolean(runtime.admobRewardEventSeen) });
+        const earned = Boolean(runtime.admobRewardEventSeen);
+        console.info('[NEXORA ads] Rewarded video dismissed.', { rewardEventSeen: earned });
+        // A pre-reward dismissal must settle the show flow immediately. Never
+        // treat dismissal as an earned reward or leave the Watch buttons locked.
+        if (!earned && typeof runtime.adRewardDismissResolve === 'function') {
+          runtime.adRewardDismissResolve({ __dismissedBeforeReward: true });
+        }
       });
       await add('onRewardedVideoAdFailedToLoad', error => {
         runtime.lastRewardedAdError = error || new Error('Google could not fill the rewarded ad request.');
@@ -6131,7 +6137,22 @@ import { initializeApp, getApps, deleteApp } from "/vendor/firebase.js";
         }
         if (runtime.adAttemptId !== adAttemptId) return;
 
-        const earnedReward = await admob.showRewardVideoAd({ adId });
+        let dismissResolve;
+        const dismissedBeforeReward = new Promise(resolve => { dismissResolve = resolve; });
+        runtime.adRewardDismissResolve = dismissResolve;
+        let earnedReward;
+        try {
+          const showResult = await Promise.race([
+            admob.showRewardVideoAd({ adId }),
+            dismissedBeforeReward
+          ]);
+          if (showResult?.__dismissedBeforeReward) {
+            throw new Error('The ad was closed before completion. No coins were added.');
+          }
+          earnedReward = showResult;
+        } finally {
+          if (runtime.adRewardDismissResolve === dismissResolve) runtime.adRewardDismissResolve = null;
+        }
         if (runtime.adAttemptId !== adAttemptId) return;
         if (!earnedReward || !Number.isFinite(Number(earnedReward.amount)) || Number(earnedReward.amount) <= 0) {
           throw new Error('Google did not return a valid earned-reward result. No coins were added.');
@@ -6220,6 +6241,10 @@ import { initializeApp, getApps, deleteApp } from "/vendor/firebase.js";
       runtime.adAttemptId = (runtime.adAttemptId || 0) + 1;
       runtime.adRewardClaimed = false;
       runtime.adInFlight = false;
+      if (typeof runtime.adRewardDismissResolve === 'function') {
+        runtime.adRewardDismissResolve({ __dismissedBeforeReward: true });
+        runtime.adRewardDismissResolve = null;
+      }
       cleanupAdMobListeners();
       runtime.isSheetOpen = false;
       syncWalletUI();
