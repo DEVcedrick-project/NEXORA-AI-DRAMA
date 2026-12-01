@@ -1,7 +1,7 @@
 {
-  "version": "2.6.94",
-  "title": "NEXORA AI DRAMA v2.6.94",
+  "version": "2.6.95",
+  "title": "NEXORA AI DRAMA v2.6.95",
   "notes": "Fixes Watch-to-Earn request timeouts and account-switch races, adds reliable Android hardware-back navigation, and syncs production AdMob server-side verification.",
-  "sha256": "ed21394ea824230f15d9ddb64122a10562fd8e54b62100b1458b9e597c0a3f9b",
-  "downloadUrl": "https://github.com/DEVcedrick-project/NEXORA-AI-DRAMA/releases/download/v2.6.94/NEXORA-AI-DRAMA-release.apk"
+  "sha256": "3e3d0112bc2ca01d4b0755cba63f72cfc58eaf42271543fba75304e069a41460",
+  "downloadUrl": "https://github.com/DEVcedrick-project/NEXORA-AI-DRAMA/releases/download/v2.6.95/NEXORA-AI-DRAMA-release.apk"
 }
