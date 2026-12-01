@@ -3980,8 +3980,33 @@ import { initializeApp, getApps, deleteApp } from "/vendor/firebase.js";
       }
 
       const streamUrl = (ep && typeof ep.videoUrl === 'string') ? ep.videoUrl.trim() : '';
-      if (!streamUrl || !unlocked) {
-        fallbackToCanvasStage(series.id, '');
+      if (!unlocked) {
+        // A locked episode is an entitlement state, not a media failure.
+        // Tear down any stale player without showing the STREAM ERROR badge.
+        if (spinnerEl) spinnerEl.classList.add('hidden');
+        videoEl.pause();
+        videoEl.removeAttribute('src');
+        videoEl.load();
+        videoEl.classList.add('hidden');
+        if (runtime.hlsInstances[series.id]) {
+          try { runtime.hlsInstances[series.id].destroy(); } catch (_e) {}
+          delete runtime.hlsInstances[series.id];
+        }
+        runtime.isBuffering = false;
+        runtime.activeVideoState = {
+          seriesId: series.id,
+          epNum: ep.num,
+          url: '',
+          mode: 'EPISODE LOCKED',
+          hasRealVideo: false
+        };
+        if (state.activeSeriesId === series.id) updateStreamHudBadges('EPISODE LOCKED');
+        void preloadRewardedAdForUser(runtime.fbAuth?.currentUser);
+        return;
+      }
+
+      if (!streamUrl) {
+        fallbackToCanvasStage(series.id, 'No published video URL');
         runtime.activeVideoState = {
           seriesId: series.id,
           epNum: ep.num,
@@ -6470,7 +6495,22 @@ import { initializeApp, getApps, deleteApp } from "/vendor/firebase.js";
           type: String(earnedReward.type || ''),
           rewardEventSeen: Boolean(runtime.admobRewardEventSeen)
         });
-        showToast('Reward earned. Waiting for Google’s secure 5-coin confirmation…');
+        showToast('Reward earned. Checking Google’s secure 5-coin confirmation in the background…');
+
+        // The native ad has finished. Release foreground controls now; server-side
+        // verification continues independently and remains the only coin authority.
+        cleanupAdMobListeners();
+        if (runtime.adAttemptId === adAttemptId) {
+          runtime.adAttemptId += 1;
+          runtime.adInFlight = false;
+          runtime.adRewardClaimed = false;
+          runtime.isSheetOpen = false;
+          syncWalletUI();
+          setRewardedAdButtonsBusy(false);
+        }
+        // Warm the next placement while this session's SSV callback is verified.
+        void preloadRewardedAdForUser(user);
+
         let credited = false;
         let dailyLimitReached = false;
         let rewardRejected = false;
@@ -6480,11 +6520,9 @@ import { initializeApp, getApps, deleteApp } from "/vendor/firebase.js";
         // SSV callbacks can arrive late. Poll for up to ~2 minutes and retry
         // transient transport/5xx failures instead of abandoning a valid reward.
         for (let attempt = 0; attempt < 24; attempt++) {
-          if (runtime.adAttemptId !== adAttemptId) return;
-          if (runtime.fbAuth?.currentUser?.uid !== user.uid) { cancelActiveRewardedAd(); return; }
+          if (runtime.fbAuth?.currentUser?.uid !== user.uid) return;
           await new Promise(resolve => setTimeout(resolve, Math.min(5000, 2000 + attempt * 250)));
-          if (runtime.adAttemptId !== adAttemptId) return;
-          if (runtime.fbAuth?.currentUser?.uid !== user.uid) { cancelActiveRewardedAd(); return; }
+          if (runtime.fbAuth?.currentUser?.uid !== user.uid) return;
           try {
             const statusResponse = await fetch(endpoint, {
               method: 'POST',
@@ -6540,13 +6578,8 @@ import { initializeApp, getApps, deleteApp } from "/vendor/firebase.js";
         if (!credited && !dailyLimitReached && lastStatusError) {
           console.warn('[NEXORA ads] Reward status polling ended with a transient error; server reconciliation will continue on wallet refresh:', lastStatusError);
         }
-        cleanupAdMobListeners();
-        runtime.adAttemptId += 1;
-        runtime.adInFlight = false;
-        runtime.adRewardClaimed = false;
-        runtime.isSheetOpen = false;
-        syncWalletUI();
-        setRewardedAdButtonsBusy(false);
+        // Foreground state was released as soon as the native ad completed.
+        // Do not touch listeners or controls here: another ad may now be loading.
         if (credited) {
           saveAppState();
           syncWalletUI();
@@ -6569,7 +6602,7 @@ import { initializeApp, getApps, deleteApp } from "/vendor/firebase.js";
           syncWalletUI();
           setRewardedAdButtonsBusy(false);
         }
-        cleanupAdMobListeners();
+        if (runtime.adAttemptId === adAttemptId) cleanupAdMobListeners();
         const nativeError = runtime.lastRewardedAdError || error;
         const errorCode = nativeError && nativeError.code !== undefined ? ' (code ' + nativeError.code + ')' : '';
         const errorMessage = getAdMobErrorText(nativeError);
