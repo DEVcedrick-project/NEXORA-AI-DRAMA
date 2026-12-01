@@ -4492,14 +4492,16 @@ import { initializeApp, getApps, deleteApp } from "/vendor/firebase.js";
     }
 
     let nexoraSavedSeriesLoadPromise = null;
+    let nexoraSavedSeriesLoadUid = "";
     let nexoraSavedSeriesLoadedUid = "";
+    let nexoraSavedSeriesLoadedAt = 0;
 
     async function loadNexoraSavedSeries(force = false) {
       const user = runtime.fbAuth?.currentUser;
       if (!user || user.isAnonymous) return false;
       const uid = user.uid;
-      if (!force && nexoraSavedSeriesLoadedUid === uid) return true;
-      if (nexoraSavedSeriesLoadPromise) return nexoraSavedSeriesLoadPromise;
+      if (!force && nexoraSavedSeriesLoadedUid === uid && Date.now() - nexoraSavedSeriesLoadedAt < 15000) return true;
+      if (nexoraSavedSeriesLoadPromise && nexoraSavedSeriesLoadUid === uid) return nexoraSavedSeriesLoadPromise;
       const task = (async () => {
         try {
           const result = await callNexoraSocial("list_saves", "");
@@ -4508,6 +4510,7 @@ import { initializeApp, getApps, deleteApp } from "/vendor/firebase.js";
             ? [...new Set(result.seriesIds.filter(id => typeof id === "string" && id.length <= 128))]
             : [];
           nexoraSavedSeriesLoadedUid = uid;
+          nexoraSavedSeriesLoadedAt = Date.now();
           saveAppState();
           if (state.activeMainTab === "mylist") renderMyListView();
           return true;
@@ -4517,9 +4520,15 @@ import { initializeApp, getApps, deleteApp } from "/vendor/firebase.js";
           return false;
         }
       })();
+      nexoraSavedSeriesLoadUid = uid;
       nexoraSavedSeriesLoadPromise = task;
       try { return await task; }
-      finally { if (nexoraSavedSeriesLoadPromise === task) nexoraSavedSeriesLoadPromise = null; }
+      finally {
+        if (nexoraSavedSeriesLoadPromise === task) {
+          nexoraSavedSeriesLoadPromise = null;
+          nexoraSavedSeriesLoadUid = "";
+        }
+      }
     }
 
     function setupFeedIntersectionObserver() {
