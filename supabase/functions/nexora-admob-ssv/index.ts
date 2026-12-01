@@ -226,12 +226,16 @@ Deno.serve(async req => {
   if (req.method !== "POST") return reply(405, { error: "POST or signed GET callback required." });
   try {
     const userId = await authenticate(req);
-    if (!ALLOWED_AD_UNIT_IDS.length) return reply(503, { error: "AdMob rewarded ad unit allowlist is not configured. Rewards remain disabled." });
     const body = await req.json().catch(() => ({}));
+    // Episode-watch missions are independent of AdMob configuration. Only
+    // rewarded-ad session preparation/status requires an allowed ad unit.
     if (body.action === "watch_start") return await startWatchEarn(userId);
     if (body.action === "watch_claim") return await claimWatchEarn(userId, String(body.sessionId || ""));
-    if (body.action === "prepare") return await issueSession(userId);
-    if (body.action === "status") return await getRewardStatus(userId, String(body.customData || ""));
+    if (body.action === "prepare" || body.action === "status") {
+      if (!ALLOWED_AD_UNIT_IDS.length) return reply(503, { error: "AdMob rewarded ad unit allowlist is not configured. Rewards remain disabled." });
+      if (body.action === "prepare") return await issueSession(userId);
+      return await getRewardStatus(userId, String(body.customData || ""));
+    }
     return reply(400, { error: "Unsupported action." });
   } catch (error) {
     const message = error instanceof Error ? error.message : "";
