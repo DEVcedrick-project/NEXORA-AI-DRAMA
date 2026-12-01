@@ -3674,7 +3674,7 @@ import { initializeApp, getApps, deleteApp } from "/vendor/firebase.js";
         }
         if (!result.ok || !result.sessionId) throw new Error('Could not start a secure episode reward session.');
         runtime.wteNextStartRetryAt = 0;
-        runtime.wteSession = { id: result.sessionId, cycle: Number(result.cycle) || 1, reward: Number(result.reward) || 10 };
+        runtime.wteSession = { id: result.sessionId, uid: runtime.fbAuth?.currentUser?.uid || '', cycle: Number(result.cycle) || 1, reward: Number(result.reward) || 10 };
         state.wte.cycle = runtime.wteSession.cycle;
         state.wte.elapsedSec = 0;
         state.wte.readyToClaim = false;
@@ -3690,6 +3690,12 @@ import { initializeApp, getApps, deleteApp } from "/vendor/firebase.js";
     }
 
     function advanceWatchToEarnTimer(dt) {
+      const currentUid = runtime.fbAuth?.currentUser?.uid || '';
+      if (runtime.wteSession && runtime.wteSession.uid !== currentUid) {
+        runtime.wteSession = null;
+        state.wte.elapsedSec = 0;
+        state.wte.readyToClaim = false;
+      }
       if (!runtime.wteSession) {
         void startWatchEarnSession();
         return;
@@ -3706,7 +3712,16 @@ import { initializeApp, getApps, deleteApp } from "/vendor/firebase.js";
     }
 
     async function claimWteReward() {
+      const currentUid = runtime.fbAuth?.currentUser?.uid || '';
       if (!runtime.wteSession || !state.wte.readyToClaim || runtime.isClaimingWte) return;
+      if (!currentUid || runtime.wteSession.uid !== currentUid) {
+        runtime.wteSession = null;
+        state.wte.elapsedSec = 0;
+        state.wte.readyToClaim = false;
+        syncWteHud();
+        showToast('Your account changed. Watch another episode to start a new reward session.');
+        return;
+      }
       runtime.isClaimingWte = true;
       syncWteHud();
       try {
