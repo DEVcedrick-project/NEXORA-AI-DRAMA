@@ -87,7 +87,10 @@ const accountScopeMigration = fs.readFileSync("supabase/migrations/2026113016014
 const payments = fs.readFileSync("supabase/functions/nexora-payments/index.ts", "utf8");
 assert(ssv.includes("const REWARD_AMOUNT = 5;") && ssv.includes("async function getRewardStatus") && ssv.includes("dailyAdCount >= 5") && ssv.includes('body.action === "status"'), "AdMob SSV must verify the exact reward session and enforce five rewards per day.");
 assert(ssv.includes('body.action === "watch_start"') && ssv.includes('body.action === "watch_claim"') && ssv.includes('nexora_start_watch_earn') && ssv.includes('nexora_claim_watch_earn'), "The authenticated AdMob endpoint must expose the secure episode Watch-to-Earn RPC actions.");
-assert(ssv.indexOf('body.action === "watch_start"') < ssv.indexOf('if (!ALLOWED_AD_UNIT_IDS.length)'), "Episode Watch-to-Earn must not depend on AdMob rewarded-ad unit configuration.");
+const watchHandlerStart = ssv.indexOf("const userId = await authenticate(req);");
+const watchHandlerEnd = ssv.indexOf('return reply(400, { error: "Unsupported action." });', watchHandlerStart);
+const watchHandler = ssv.slice(watchHandlerStart, watchHandlerEnd);
+assert(watchHandler.indexOf('body.action === "watch_start"') < watchHandler.indexOf('if (!ALLOWED_AD_UNIT_IDS.length)'), "Episode Watch-to-Earn must not depend on AdMob rewarded-ad unit configuration.");
 assert(ssv.includes("new Set([DEFAULT_REWARDED_AD_UNIT_ID, ...configuredAdUnitIds])"), "The live rewarded unit must remain allowlisted even if an optional environment list is stale.");
 assert(wallet.includes('client.rpc("nexora_get_ad_reward_progress"') && wallet.includes("...(progress || {})"), "Account wallet responses must include server-authoritative ad progress.");
 assert(dailyLimitMigration.includes("Asia/Manila") && dailyLimitMigration.includes("coalesce(v_daily_count, 0) >= 5"), "Daily reward caps must reset on Philippines local midnight and be enforced in SQL.");
