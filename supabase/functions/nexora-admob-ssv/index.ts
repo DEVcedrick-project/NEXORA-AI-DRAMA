@@ -72,7 +72,7 @@ async function verifyCallback(url: URL) {
   const keySet = await keyResponse.json();
   const key = Array.isArray(keySet.keys) ? keySet.keys.find((entry: any) => Number(entry.keyId) === keyId) : null;
   if (!key?.base64) throw new Error("Unknown AdMob signing key");
-  const publicKey = await crypto.subtle.importKey("raw", decodeBase64(key.base64), { name: "ECDSA", namedCurve: "P-256" }, false, ["verify"]);
+  // AdMob verifier key `base64` values are DER-encoded X.509 SubjectPublicKeyInfo (SPKI), not raw 65-byte EC points.\n  // Importing them as `raw` causes `invalid P-256 elliptic curve point` and every valid callback returns HTTP 401.\n  const publicKey = await crypto.subtle.importKey("spki", decodeBase64(key.base64), { name: "ECDSA", namedCurve: "P-256" }, false, ["verify"]);
   const signature = derToP1363(decodeBase64(signatureText));
   const valid = await crypto.subtle.verify({ name: "ECDSA", hash: "SHA-256" }, publicKey, signature, new TextEncoder().encode(signedContent));
   if (!valid) throw new Error("Invalid AdMob signature");
