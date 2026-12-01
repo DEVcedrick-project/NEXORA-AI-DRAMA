@@ -940,7 +940,7 @@ import { initializeApp, getApps, deleteApp } from "/vendor/firebase.js";
       }
     };
 
-    const APP_CURRENT_VERSION = 'v2.6.90';
+    const APP_CURRENT_VERSION = 'v2.6.91';
     const APP_UPDATE_MANIFEST_URL = 'https://raw.githubusercontent.com/DEVcedrick-project/NEXORA-AI-DRAMA/main/update.json';
     const APP_UPDATE_CHECK_INTERVAL_MS = 30 * 60 * 1000;
     let updateCheckInFlight = null;
@@ -3439,7 +3439,9 @@ import { initializeApp, getApps, deleteApp } from "/vendor/firebase.js";
       // Universal release rule: explicitly free episodes and episodes 1–3
       // are free for every drama/movie, including content published later.
       if (ep.isFree === true || Number(ep.num) <= 3) return true;
-      // Episodes 4+ require a server-saved entitlement; rewarded ads add coins to the cloud wallet.
+      // A current server-synced VIP entitlement grants access to every episode.
+      if (state.isVip && (!state.vipExpiresAt || state.vipExpiresAt > Date.now())) return true;
+      // Other episodes require a server-saved entitlement; rewarded ads add coins to the cloud wallet.
       return Boolean(state.unlockedEpisodes[`${series.id}_ep${ep.num}`]);
     }
 
@@ -4544,12 +4546,14 @@ import { initializeApp, getApps, deleteApp } from "/vendor/firebase.js";
       if (!force && runtime.savedSeriesLoadUid === requestUid &&
           Date.now() - (runtime.savedSeriesLoadAt || 0) < 30000) return true;
 
+      let succeeded = false;
       const task = (async () => {
         try {
           const result = await callNexoraSocial('list_saves', '');
           if (runtime.fbAuth?.currentUser?.uid !== requestUid) return false;
           const ids = Array.isArray(result.seriesIds) ? result.seriesIds : [];
           state.savedSeries = [...new Set(ids.map(id => safeCatalogId(id)).filter(Boolean))];
+          succeeded = true;
           saveAppState();
           if (state.activeMainTab === 'mylist') renderMyListView();
           return true;
@@ -4565,7 +4569,7 @@ import { initializeApp, getApps, deleteApp } from "/vendor/firebase.js";
           if (runtime.savedSeriesLoadPromise === task) {
             runtime.savedSeriesLoadPromise = null;
             runtime.savedSeriesLoadUid = requestUid;
-            runtime.savedSeriesLoadAt = Date.now();
+            runtime.savedSeriesLoadAt = succeeded ? Date.now() : 0;
           }
         }
       })();
