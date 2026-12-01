@@ -1076,6 +1076,8 @@ import { initializeApp, getApps, deleteApp } from "/vendor/firebase.js";
       admobRetryTimer: null,
       admobRetryAttempt: 0,
       lastRewardedAdError: null,
+      rewardedPreload: null,
+      rewardedPreloadPromise: null,
       splashProgress: 0,
       splashReady: false,
       interstitialInFlight: false,
@@ -2568,6 +2570,7 @@ import { initializeApp, getApps, deleteApp } from "/vendor/firebase.js";
           state.user.email = user.email;
           state.user.isGuest = false;
           if (user.displayName) state.user.name = user.displayName;
+          void preloadRewardedAdForUser(user);
         }
 
         try {
@@ -5553,6 +5556,7 @@ import { initializeApp, getApps, deleteApp } from "/vendor/firebase.js";
       document.getElementById('signup-password-input').value = '';
       document.getElementById('signup-confirm-input').value = '';
       closeAllSheets();
+      void preloadRewardedAdForUser(runtime.fbAuth?.currentUser);
       showToast(`✓ Account created for ${email}!`);
     }
 
@@ -5613,6 +5617,7 @@ import { initializeApp, getApps, deleteApp } from "/vendor/firebase.js";
       updateAuthStatusUI();
       state.seriesCatalog.forEach(series => loadNexoraSocial(series.id, true));
       closeAllSheets();
+      void preloadRewardedAdForUser(runtime.fbAuth?.currentUser);
       showToast(`👋 Welcome back${state.user.name ? `, ${state.user.name}` : ''}!`);
     }
 
@@ -5810,6 +5815,51 @@ import { initializeApp, getApps, deleteApp } from "/vendor/firebase.js";
       throw lastError || new Error('Google could not load a rewarded ad.');
     }
 
+    async function preloadRewardedAdForUser(userOverride = null) {
+      const user = userOverride || runtime.fbAuth?.currentUser;
+      const admob = getCapacitorAdMobPlugin();
+      const native = Boolean(window.Capacitor && typeof window.Capacitor.isNativePlatform === 'function' && window.Capacitor.isNativePlatform());
+      if (!native || !user || user.isAnonymous || !admob
+        || typeof admob.prepareRewardVideoAd !== 'function'
+        || runtime.adInFlight || runtime.rewardedPreloadPromise) return null;
+      const cached = runtime.rewardedPreload;
+      if (cached && cached.uid === user.uid && Date.now() - cached.createdAt < 50 * 60 * 1000) return cached;
+      runtime.rewardedPreloadPromise = (async () => {
+        try {
+          await ensureAdMobReady();
+          const platform = typeof window.Capacitor.getPlatform === 'function' ? window.Capacitor.getPlatform() : 'android';
+          const adId = platform === 'ios' ? state.admob.iosRewardedId
+            : (state.admob.androidRewardedId || NEXORA_DEFAULT_CONFIG.admob.androidRewardedId);
+          if (!adId || (platform === 'android' && !isNexoraAdUnitId(adId))) return null;
+          const cfg = NEXORA_DEFAULT_CONFIG.aiDramaBackend;
+          const endpoint = String(cfg?.url || '').replace(/\\/$/, '') + '/functions/v1/nexora-admob-ssv';
+          if (!cfg?.publishableKey || !endpoint.startsWith('https://')) return null;
+          const idToken = await user.getIdToken();
+          const response = await fetch(endpoint, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json', 'apikey': cfg.publishableKey, 'Authorization': 'Bearer ' + idToken },
+            body: JSON.stringify({ action: 'prepare' })
+          });
+          const session = await response.json().catch(() => ({}));
+          if (!response.ok || !session.userId || !session.customData || String(session.userId) !== String(user.uid)) return null;
+          await setupRewardedAdListeners(admob);
+          const preparedAd = await prepareRewardedAdWithRetry(admob, {
+            adId, isTesting: Boolean(state.admob.isTesting),
+            ssv: { userId: session.userId, customData: session.customData }
+          });
+          runtime.rewardedPreload = { uid: user.uid, adId, session, preparedAd, createdAt: Date.now() };
+          console.info('[NEXORA ads] Rewarded ad preloaded before the viewer taps Earn Coins.');
+          return runtime.rewardedPreload;
+        } catch (error) {
+          console.warn('[NEXORA ads] Background rewarded-ad preload failed; tap-to-load fallback remains available:', error);
+          return null;
+        } finally {
+          runtime.rewardedPreloadPromise = null;
+        }
+      })();
+      return runtime.rewardedPreloadPromise;
+    }
+
     async function triggerRewardedAd() {
       if (state.adsWatchedToday >= state.maxAdsPerDay) {
         showToast('Daily rewarded ad limit reached (5/5). Come back tomorrow!');
@@ -5863,10 +5913,14 @@ import { initializeApp, getApps, deleteApp } from "/vendor/firebase.js";
         // These three independent operations used to run one after another.
         // Run them concurrently to remove avoidable network/consent wait time.
         showToast('Preparing your secure reward and Google ad…');
-        const [walletReady, readyAdmob, session] = await Promise.all([
+        const [walletReady, readyAdmob, preloadOrSession] = await Promise.all([
           pullWalletAndUnlocksFromSupabase(),
           ensureAdMobReady(),
           (async () => {
+            if (runtime.rewardedPreloadPromise) await runtime.rewardedPreloadPromise;
+            const cached = runtime.rewardedPreload;
+            if (cached && cached.uid === user.uid && cached.adId === adId
+              && Date.now() - cached.createdAt < 50 * 60 * 1000) return { ...cached.session, __preloaded: cached };
             const idToken = await user.getIdToken();
             const response = await fetch(endpoint, {
               method: 'POST',
@@ -5884,19 +5938,26 @@ import { initializeApp, getApps, deleteApp } from "/vendor/firebase.js";
             return payload;
           })()
         ]);
+        const session = preloadOrSession;
+        const preloaded = session.__preloaded || null;
+        delete session.__preloaded;
         if (runtime.adAttemptId !== adAttemptId) return;
         if (!walletReady) console.warn('[NEXORA ads] Wallet sync is unavailable; allowing the ad to run while secure reward confirmation retries.');
         if (!readyAdmob || !state.admob.canRequestAds) throw new Error('Google ads are not ready yet. Please try again shortly.');
         if (String(session.userId) !== String(user.uid)) throw new Error('Secure reward session account mismatch.');
 
-        await setupRewardedAdListeners(admob);
-        if (runtime.adAttemptId !== adAttemptId) return;
-        showToast('Loading your Google rewarded video…');
-        const preparedAd = await prepareRewardedAdWithRetry(admob, {
-          adId,
-          isTesting: Boolean(state.admob.isTesting),
+        if (!preloaded) {
+          await setupRewardedAdListeners(admob);
+          if (runtime.adAttemptId !== adAttemptId) return;
+          showToast('Loading your Google rewarded video…');
+        } else {
+          showToast('Your Google rewarded video is ready…');
+        }
+        const preparedAd = preloaded?.preparedAd || await prepareRewardedAdWithRetry(admob, {
+          adId, isTesting: Boolean(state.admob.isTesting),
           ssv: { userId: session.userId, customData: session.customData }
         });
+        runtime.rewardedPreload = null;
         if (preparedAd?.adUnitId && preparedAd.adUnitId !== adId) {
           throw new Error('Google loaded a different rewarded ad unit than the one requested.');
         }
