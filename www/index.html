@@ -3664,6 +3664,7 @@ import { initializeApp, getApps, deleteApp } from "/vendor/firebase.js";
       runtime.wteStartInFlight = true;
       try {
         const result = await requestWatchEarn('watch_start');
+        if (Number.isFinite(Number(result.earnedToday))) state.wte.earnedToday = Math.max(0, Number(result.earnedToday));
         if (result.code === 'DAILY_LIMIT_REACHED') {
           runtime.wteNextStartRetryAt = Date.now() + 60000;
           state.wte.cycle = state.wte.maxCycles + 1;
