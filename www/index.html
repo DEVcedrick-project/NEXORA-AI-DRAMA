@@ -3338,7 +3338,7 @@ import { initializeApp, getApps, deleteApp } from "/vendor/firebase.js";
       }
       if (profilePill) {
         profilePill.textContent = state.admob.initialized && state.admob.canRequestAds
-          ? (rewardedLoaded ? 'Rewarded Ready' : 'SDK Ready · Ad Loading')
+          ? (rewardedLoaded ? 'Rewarded Ready' : (runtime.rewardedPreloadInFlight ? 'Rewarded Loading' : 'Ad Not Loaded'))
           : (consentSetupRequired ? 'Consent Setup Needed' : (state.admob.nativeAvailable ? 'AdMob Retrying' : 'Web Preview'));
         profilePill.className = rewardedLoaded
           ? 'px-1.5 py-0.5 rounded bg-emerald-500/20 text-[9px] font-mono text-emerald-300 font-bold'
