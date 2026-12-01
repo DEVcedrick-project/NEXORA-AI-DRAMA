@@ -3267,7 +3267,7 @@ import { initializeApp, getApps, deleteApp } from "/vendor/firebase.js";
       const bridgeBadge = document.getElementById('admob-bridge-status-badge');
       const profilePill = document.getElementById('admob-mode-pill');
       const consentSetupRequired = isAdMobConsentConfigurationError(state.admob.lastInitError || state.admob.lastAdError);
-      const label = state.admob.initialized && state.admob.canRequestAds ? 'NATIVE ADS READY'
+      const label = state.admob.initialized && state.admob.canRequestAds ? 'NATIVE SDK READY'
         : (consentSetupRequired ? 'CONSENT SETUP REQUIRED' : (state.admob.nativeAvailable ? 'NATIVE ADS RETRYING' : 'WEB FALLBACK'));
       if (bridgeBadge) {
         bridgeBadge.textContent = label;
@@ -3276,7 +3276,7 @@ import { initializeApp, getApps, deleteApp } from "/vendor/firebase.js";
           : (state.admob.nativeAvailable ? 'text-[9px] font-mono px-2 py-0.5 rounded bg-amber-400/20 text-amber-300 font-extrabold' : 'text-[9px] font-mono px-2 py-0.5 rounded bg-zinc-800 text-zinc-400');
       }
       if (profilePill) {
-        profilePill.textContent = state.admob.initialized && state.admob.canRequestAds ? 'AdMob Ready'
+        profilePill.textContent = state.admob.initialized && state.admob.canRequestAds ? 'SDK Ready'
           : (consentSetupRequired ? 'Consent Setup Needed' : (state.admob.nativeAvailable ? 'AdMob Retrying' : 'Web Preview'));
         profilePill.className = state.admob.initialized && state.admob.canRequestAds
           ? 'px-1.5 py-0.5 rounded bg-emerald-500/20 text-[9px] font-mono text-emerald-300 font-bold'
@@ -4684,9 +4684,9 @@ import { initializeApp, getApps, deleteApp } from "/vendor/firebase.js";
         state.activeSeriesId = newId; runtime.lastSettledFeedSeriesId = newId;
         if (previousId && previousId !== newId) runtime.feedSwipeCount = (runtime.feedSwipeCount || 0) + 1;
         runtime.isPaused = false;
-        const shouldShowFeedAd = runtime.feedSwipeCount > 0 && runtime.feedSwipeCount % 3 === 0;
+        const shouldShowFeedAd = runtime.feedSwipeCount > 0 && runtime.feedSwipeCount % 2 === 0;
         if (shouldShowFeedAd) runtime.feedAdPending = true;
-        // A no-fill or late preload must not silently consume the three-swipe
+        // A no-fill or late preload must not silently consume the two-swipe
         // ad slot. Keep it pending until a later eligible settled boundary.
         if (runtime.interstitialInFlight) {
           runtime.pendingFeedActivationId = newId;
@@ -6101,50 +6101,64 @@ import { initializeApp, getApps, deleteApp } from "/vendor/firebase.js";
       cleanupAdMobListeners();
       const generation = runtime.admobListenerGeneration;
       runtime.lastRewardedAdError = null;
-      if (!admob || typeof admob.addListener !== 'function') return;
+      if (!admob || typeof admob.addListener !== 'function') {
+        throw new Error('The native AdMob event bridge is unavailable. Rebuild the Android app after syncing Capacitor plugins.');
+      }
       const add = async (eventName, callback) => {
+        let handle;
         try {
-          const handle = await admob.addListener(eventName, callback);
+          handle = await admob.addListener(eventName, callback);
+          if (!handle || typeof handle.remove !== 'function') {
+            throw new Error('Capacitor did not return a removable listener handle.');
+          }
           // A screen close/account switch can happen while addListener is pending.
-          // Immediately detach late handles instead of leaking callbacks into the next attempt.
-          if (handle && generation === runtime.admobListenerGeneration
+          if (generation === runtime.admobListenerGeneration
             && (runtime.adInFlight || runtime.rewardedPreloadInFlight)) {
             runtime.admobListeners.push(handle);
-          } else if (handle && typeof handle.remove === 'function') {
+          } else {
             await handle.remove();
+            throw new Error('The rewarded-ad attempt was cancelled while listeners were registering.');
           }
         } catch (error) {
-          console.warn('[NEXORA ads] Could not attach rewarded listener:', eventName, error);
+          console.error('[NEXORA ads] Required rewarded listener registration failed:', eventName, error);
+          throw new Error('Could not register Google rewarded-ad event "' + eventName + '": ' + (error?.message || error));
         }
       };
-      await add('onRewardedVideoAdLoaded', info => {
-        runtime.admobRewardAdLoaded = true;
-        console.info('[NEXORA ads] Rewarded video loaded and ready.', info || {});
-      });
-      await add('onRewardedVideoAdShowed', () => {
-        runtime.admobRewardAdShown = true;
-        console.info('[NEXORA ads] Rewarded video is now visible.');
-      });
-      await add('onRewardedVideoAdReward', reward => {
-        runtime.admobRewardEventSeen = true;
-        console.info('[NEXORA ads] Native SDK reported an earned reward; waiting for server-side verification.', reward || {});
-      });
-      await add('onRewardedVideoAdDismissed', () => {
-        const error = runtime.admobRewardEventSeen ? null : new Error('The rewarded ad was closed before the reward was earned.');
-        console.info('[NEXORA ads] Rewarded video dismissed.', { rewardEventSeen: Boolean(runtime.admobRewardEventSeen) });
-        if (error && typeof runtime.adTerminalReject === 'function') runtime.adTerminalReject(error);
-        else if (typeof runtime.adTerminalResolve === 'function') runtime.adTerminalResolve({ dismissed: true });
-      });
-      await add('onRewardedVideoAdFailedToLoad', error => {
-        runtime.lastRewardedAdError = error || new Error('Google could not fill the rewarded ad request.');
-        if (typeof runtime.adTerminalReject === 'function') runtime.adTerminalReject(runtime.lastRewardedAdError);
-        console.warn('[NEXORA ads] Rewarded video failed to load:', error);
-      });
-      await add('onRewardedVideoAdFailedToShow', error => {
-        runtime.lastRewardedAdError = error || new Error('Google could not present the rewarded ad.');
-        if (typeof runtime.adTerminalReject === 'function') runtime.adTerminalReject(runtime.lastRewardedAdError);
-        console.warn('[NEXORA ads] Rewarded video failed to show:', error);
-      });
+      try {
+        await add('onRewardedVideoAdLoaded', info => {
+          runtime.admobRewardAdLoaded = true;
+          console.info('[NEXORA ads] Rewarded video loaded and ready.', info || {});
+        });
+        await add('onRewardedVideoAdShowed', () => {
+          runtime.admobRewardAdShown = true;
+          console.info('[NEXORA ads] Rewarded video is now visible.');
+        });
+        await add('onRewardedVideoAdReward', reward => {
+          runtime.admobRewardEventSeen = true;
+          console.info('[NEXORA ads] Native SDK reported an earned reward; waiting for server-side verification.', reward || {});
+        });
+        await add('onRewardedVideoAdDismissed', () => {
+          console.info('[NEXORA ads] Rewarded video dismissed.', { rewardEventSeen: Boolean(runtime.admobRewardEventSeen) });
+          // Dismissal after earning is normal. Never resolve the show flow with
+          // a fake {dismissed:true} value: showRewardVideoAd resolves the real reward.
+          if (!runtime.admobRewardEventSeen && typeof runtime.adTerminalReject === 'function') {
+            runtime.adTerminalReject(new Error('The rewarded ad was closed before the reward was earned.'));
+          }
+        });
+        await add('onRewardedVideoAdFailedToLoad', error => {
+          runtime.lastRewardedAdError = error || new Error('Google could not fill the rewarded ad request.');
+          if (typeof runtime.adTerminalReject === 'function') runtime.adTerminalReject(runtime.lastRewardedAdError);
+          console.warn('[NEXORA ads] Rewarded video failed to load:', error);
+        });
+        await add('onRewardedVideoAdFailedToShow', error => {
+          runtime.lastRewardedAdError = error || new Error('Google could not present the rewarded ad.');
+          if (typeof runtime.adTerminalReject === 'function') runtime.adTerminalReject(runtime.lastRewardedAdError);
+          console.warn('[NEXORA ads] Rewarded video failed to show:', error);
+        });
+      } catch (error) {
+        cleanupAdMobListeners();
+        throw error;
+      }
     }
 
     async function withAdMobTimeout(promise, timeoutMs, label) {
@@ -6384,13 +6398,13 @@ import { initializeApp, getApps, deleteApp } from "/vendor/firebase.js";
             // The preload has its own bounded consent, network, and SDK waits.
             const pendingPreload = runtime.rewardedPreloadPromise;
             if (pendingPreload) {
-              let pending = await withAdMobTimeout(pendingPreload, 12000, 'Google rewarded ad preparation');
+              let pending = await withAdMobTimeout(pendingPreload, 50000, 'Google rewarded ad preparation');
               if ((!pending || pending.uid !== user.uid || pending.adId !== adId)
                 && runtime.fbAuth?.currentUser?.uid === user.uid
                 && !runtime.rewardedNativeLoadPromise) {
                 // If the sign-in preload failed cleanly, retry once for the active
                 // account. Never overlap an unresolved native Android load.
-                pending = await withAdMobTimeout(preloadRewardedAdForUser(user), 12000, 'Google rewarded ad retry');
+                pending = await withAdMobTimeout(preloadRewardedAdForUser(user), 50000, 'Google rewarded ad retry');
               }
               if (pending && pending.uid === user.uid && pending.adId === adId
                 && Date.now() - pending.createdAt < 50 * 60 * 1000) {
@@ -6456,7 +6470,7 @@ import { initializeApp, getApps, deleteApp } from "/vendor/firebase.js";
         const nativeShow = Promise.resolve().then(() => admob.showRewardVideoAd({ adId }));
         let earnedReward;
         try {
-          earnedReward = await withAdMobTimeout(Promise.race([nativeShow, terminalEvent]), 15000, 'Google rewarded ad presentation');
+          earnedReward = await withAdMobTimeout(Promise.race([nativeShow, terminalEvent]), 120000, 'Google rewarded ad presentation');
         } finally {
           if (runtime.adTerminalResolve === settleTerminal) runtime.adTerminalResolve = null;
           if (runtime.adTerminalReject === rejectTerminal) runtime.adTerminalReject = null;
