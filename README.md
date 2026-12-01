@@ -19,9 +19,9 @@ The Android project is generated from this Capacitor project during the GitHub A
 1. Open the repository's **Actions** tab.
 2. Select **Build NEXORA AI DRAMA APK**.
 3. Choose **Run workflow** or push a change to `main`.
-4. Open the completed workflow run and download the `NEXORA-AI-DRAMA-debug-APK` artifact.
+4. Open the completed workflow run and download the `NEXORA-AI-DRAMA-Official-APK` artifact.
 
-The workflow creates a debug APK for testing. It creates a signed release APK only when all four permanent signing secrets are configured in GitHub Actions: `ANDROID_KEYSTORE_BASE64`, `ANDROID_KEYSTORE_PASSWORD`, `ANDROID_KEY_ALIAS`, and `ANDROID_KEY_PASSWORD`. Keep the same keystore for every release; changing it breaks Android in-place updates.
+On pushes or manual runs against `main`, the workflow creates a signed release APK and Play Store AAB. All four permanent signing secrets must be configured in GitHub Actions: `ANDROID_KEYSTORE_BASE64`, `ANDROID_KEYSTORE_PASSWORD`, `ANDROID_KEY_ALIAS`, and `ANDROID_KEY_PASSWORD`. Pull-request builds can use an unsigned debug APK for validation, but they do not publish an official release. Keep the same keystore for every release; changing it breaks Android in-place updates.
 
 ## App identity
 

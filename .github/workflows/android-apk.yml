@@ -534,7 +534,7 @@ jobs:
             const manifest = {
               version,
               title: `NEXORA AI DRAMA v${version}`,
-              notes: 'Hardens rewarded-ad listener cleanup, retries delayed server-side reward verification, prevents stale account callbacks, and preserves server-only five-coin credits.',
+              notes: 'Fixes Watch-to-Earn request timeouts and account-switch races, and syncs the production AdMob server-side verification code.',
               sha256,
               downloadUrl: `https://github.com/DEVcedrick-project/NEXORA-AI-DRAMA/releases/download/v${version}/NEXORA-AI-DRAMA-release.apk`
             };
