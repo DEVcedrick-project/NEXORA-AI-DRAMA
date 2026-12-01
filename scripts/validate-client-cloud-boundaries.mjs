@@ -224,3 +224,14 @@ const configCopy = block("async function copyCapacitorSplashConfig()", "function
 assert(configCopy.includes("await copyTextToClipboard(text)")
   && !configCopy.includes("Copied capacitor.config.json!"),
   "Copy splash configuration must not show false success when clipboard access fails.");
+
+
+// VIP is an account entitlement, not a local episode-unlock record. Respect only
+// a currently valid server-synced VIP entitlement; failed My List loads must retry.
+const unlockLogic = block("function isEpisodeUnlocked(", "function creditCoins(");
+assert(unlockLogic.includes("state.isVip && (!state.vipExpiresAt || state.vipExpiresAt > Date.now())"),
+  "An active VIP entitlement must unlock paid episodes without requiring individual coin unlocks.");
+const savedRetry = block("async function loadNexoraSavedSeries(", "function applyNexoraSocialSnapshot(");
+assert(savedRetry.includes("let succeeded = false;")
+  && savedRetry.includes("runtime.savedSeriesLoadAt = succeeded ? Date.now() : 0;"),
+  "Failed My List restoration must not enter the successful-response cooldown.");
