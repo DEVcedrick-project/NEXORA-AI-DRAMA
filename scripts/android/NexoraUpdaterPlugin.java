@@ -408,8 +408,30 @@ public class NexoraUpdaterPlugin extends Plugin {
             JSObject result = new JSObject();
             result.put("status", "installer_session_committed");
             call.resolve(result);
-        } catch (Exception error) {
-            call.reject("Could not open Android's package installer.", error);
+        } catch (Exception sessionError) {
+            // Some Android/OEM package installers reject a PackageInstaller
+            // session even though the verified APK is valid. Fall back to the
+            // platform ACTION_VIEW flow using a private FileProvider content URI.
+            try {
+                Uri contentUri = androidx.core.content.FileProvider.getUriForFile(
+                        context,
+                        context.getPackageName() + ".nexora-updater.fileprovider",
+                        apk);
+                Intent viewIntent = new Intent(Intent.ACTION_VIEW);
+                viewIntent.setDataAndType(contentUri, "application/vnd.android.package-archive");
+                viewIntent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_GRANT_READ_URI_PERMISSION);
+                viewIntent.setClipData(android.content.ClipData.newUri(
+                        context.getContentResolver(), "NEXORA update APK", contentUri));
+                context.startActivity(viewIntent);
+                prefs.edit().putBoolean(INSTALL_LAUNCHED, true).commit();
+                JSObject result = new JSObject();
+                result.put("status", "installer_fallback_launched");
+                call.resolve(result);
+            } catch (Exception fallbackError) {
+                prefs.edit().putBoolean(INSTALL_LAUNCHED, false).apply();
+                fallbackError.addSuppressed(sessionError);
+                call.reject("Android could not launch its package installer. Open the downloaded NEXORA APK from Downloads, or allow this app to install unknown apps.", fallbackError);
+            }
         }
     }
 }
