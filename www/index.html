@@ -940,7 +940,7 @@ import { initializeApp, getApps, deleteApp } from "/vendor/firebase.js";
       }
     };
 
-    const APP_CURRENT_VERSION = 'v2.6.86';
+    const APP_CURRENT_VERSION = 'v2.6.87';
     const APP_UPDATE_MANIFEST_URL = 'https://raw.githubusercontent.com/DEVcedrick-project/NEXORA-AI-DRAMA/main/update.json';
     const APP_UPDATE_CHECK_INTERVAL_MS = 30 * 60 * 1000;
     let updateCheckInFlight = null;
@@ -6508,8 +6508,39 @@ import { initializeApp, getApps, deleteApp } from "/vendor/firebase.js";
       recordRuntimeError('unhandled-promise', event.reason || 'Unhandled promise rejection');
     });
 
+    async function initNativeBackButton() {
+      if (!window.Capacitor?.isNativePlatform?.() || runtime.nativeBackButtonHandle) return false;
+      const { App } = await import('./vendor/nexora-native-plugins.js');
+      if (!App || typeof App.addListener !== 'function') {
+        throw new Error('Capacitor App back-button listener is unavailable.');
+      }
+      runtime.nativeBackButtonHandle = await App.addListener('backButton', ({ canGoBack } = {}) => {
+        // Close the top-level sheet first. This also cancels an in-flight
+        // rewarded ad safely through closeAllSheets().
+        if (runtime.isSheetOpen) {
+          closeAllSheets();
+          return;
+        }
+        // Back from secondary tabs should return to the main drama feed.
+        if (state.activeMainTab !== 'foryou') {
+          switchMainTab('foryou');
+          return;
+        }
+        // Respect real WebView history only after transient UI/navigation.
+        if (canGoBack) {
+          window.history.back();
+          return;
+        }
+        void App.exitApp().catch(error => {
+          recordRuntimeError('native-app-exit', error);
+        });
+      });
+      return true;
+    }
+
     async function bootstrapNexoraApp() {
       const splashStartedAt = runtime.splashStartedAt || Date.now();
+      void initNativeBackButton().catch(error => recordRuntimeError('native-back-button', error));
       setStartupProgress(8, 'Preparing your experience…');
 
       // Render local UI immediately; the progress screen remains until core startup settles.

@@ -36,4 +36,15 @@ assert(html.includes("new IntersectionObserver") && html.includes("connection?.s
 assert(html.includes("function stopDiscoverFeaturedPreview") && html.includes("runtime.discoverPreviewHls.destroy()"),
   "Featured preview media and HLS resources must be cleaned up.");
 
+assert(entryIncludesAppPlugin(), "Native back handling must use the registered Capacitor App plugin.");
+function entryIncludesAppPlugin() {
+  const entry = fs.readFileSync("scripts/native-plugins-entry.js", "utf8");
+  return /export\\s*\\{\\s*App\\s*\\}\\s*from\\s*["']@capacitor\\/app["']/.test(entry);
+}
+assert(html.includes("async function initNativeBackButton()") && html.includes("App.addListener('backButton'"), "Android hardware back must have an explicit Capacitor listener.");
+assert(html.includes("if (runtime.isSheetOpen) {") && html.includes("closeAllSheets();") && html.includes("runtime.isSheetOpen)"), "Android back must close active sheets and safely cancel modal/rewarded-ad UI before navigation.");
+assert(html.includes("if (state.activeMainTab !== 'foryou')") && html.includes("switchMainTab('foryou')"), "Android back from secondary tabs must return to the main feed.");
+assert(html.includes("if (canGoBack)") && html.includes("window.history.back()") && html.includes("App.exitApp()"), "Android back must respect WebView history and exit cleanly from the root feed.");
+assert(html.includes("void initNativeBackButton().catch(error => recordRuntimeError('native-back-button', error))"), "Native back listener initialization must be non-blocking and report failures without trapping app startup.");
+
 console.log("PASS: bounded HLS memory, connection-aware metadata preloading, non-interruptive feed ads, and splash timing.");
