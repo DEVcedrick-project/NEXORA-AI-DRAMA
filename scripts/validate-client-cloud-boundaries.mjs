@@ -186,7 +186,9 @@ const savedRestore = block("async function loadNexoraSavedSeries(", "function ap
 assert(savedRestore.includes("callNexoraSocial('list_saves', '')")
   && savedRestore.includes("Array.isArray(result.seriesIds)")
   && savedRestore.includes("runtime.fbAuth?.currentUser?.uid !== requestUid")
-  && savedRestore.includes("new Set(ids.map(id => safeCatalogId(id))"),
+  && savedRestore.includes("new Set(ids.map(id => safeCatalogId(id))")
+  && savedRestore.includes("runtime.savedSeriesLoadPromise")
+  && savedRestore.includes("Date.now() - (runtime.savedSeriesLoadAt || 0) < 30000"),
   "My List must restore stable, unique server-saved drama IDs for the current Firebase account.");
 assert(source.includes("void loadNexoraSavedSeries();")
   && !source.includes("state.seriesCatalog.forEach(series => loadNexoraSocial(series.id, true));"),
