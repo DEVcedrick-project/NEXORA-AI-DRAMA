@@ -63,7 +63,7 @@ assert(html.includes("async function prepareRewardedAdWithRetry") && html.includ
 assert(html.includes("function isAdMobConsentConfigurationError") && html.includes("Privacy & Messaging"), "Missing UMP consent messages must be diagnosed separately.");
 assert(html.includes("void pullWalletAndUnlocksFromSupabase().catch") && html.includes("const [readyAdmob, session] = await Promise.all([") && !html.includes("const [walletReady, readyAdmob, session]"), "Wallet refresh must run in the background and must not block rewarded-ad presentation.");
 assert(html.includes("await Promise.race([") && html.includes("controller.abort(), 12000"), "Rewarded-ad preload waits and secure-session requests must be bounded so the Watch tap cannot spin indefinitely.");
-assert(html.includes("runtime.rewardedPreloadPromise, 8000, 'Background rewarded ad preload'") && html.includes("Google is still preparing your rewarded ad"), "A pending startup preload must not block the Watch tap for 26 seconds; the user must receive a bounded retry state.");
+assert(html.includes("Do not start a background native prepare operation") && html.includes("Background native preloading is disabled") && !html.includes("Google is still preparing your rewarded ad"), "A stuck background native preload must never block or reject a user-initiated Watch tap.");
 assert(html.includes("function setRewardedAdButtonsBusy(busy)") && html.includes('id="watch-mission-ad-button"') && html.includes("setRewardedAdButtonsBusy(true)") && html.includes("setRewardedAdButtonsBusy(false)"), "Both Earn Coins and Watch Mission buttons must show loading state and recover after success, failure, or cancellation.");
 assert(html.includes("Watch a verified Google ad to earn") && html.includes('onclick="triggerRewardedAd()"') && !html.includes("Temporarily paused while secure rewards are finalized"), "Watch Mission must be enabled and use the same server-verified rewarded-ad flow.");
 assert(html.includes("body: JSON.stringify({ action: 'status', customData: session.customData })") && html.includes("statusPayload.status === 'credited'"), "Reward completion must be confirmed against the exact server-side AdMob session, not a local balance guess.");
@@ -73,6 +73,7 @@ assert(html.includes("Episodes 1–3 are free. Unlock later episodes for 30 Coin
 assert(html.includes("runtime.adInFlight = true;") && html.includes("if (runtime.adInFlight)"), "Rewarded-ad requests must lock before network work to prevent duplicate taps.");
 assert(html.includes("String(session.userId) !== String(user.uid)") && html.includes("ssv: { userId: session.userId, customData: session.customData }"), "SSV reward sessions must remain bound to the authenticated user.");
 assert(html.includes("+5 Bonus Coins") && html.includes("5 bonus coins were added"), "Rewarded ads must award exactly five coins in the viewer.");
+assert(html.includes("Never expire • Earned via Watch &amp; Ads"), "Earned bonus coins must be labelled as permanent and earned through Watch & Ads.");
 const ssv = fs.readFileSync("supabase/functions/nexora-admob-ssv/index.ts", "utf8");
 const wallet = fs.readFileSync("supabase/functions/nexora-wallet/index.ts", "utf8");
 const dailyLimitMigration = fs.readFileSync("supabase/migrations/20261130155647_enforce_admob_daily_reward_limit.sql", "utf8");
