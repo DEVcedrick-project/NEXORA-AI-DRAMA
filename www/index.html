@@ -5349,13 +5349,13 @@ import { initializeApp, getApps, deleteApp } from "/vendor/firebase.js";
       const missionsEl = document.getElementById('missions-list-container');
       if (missionsEl) {
         missionsEl.innerHTML = `
-          <div class="p-2.5 rounded-xl bg-black/40 border border-zinc-800 flex items-center justify-between gap-2">
-            <div>
+          <div class="p-2.5 rounded-xl bg-black/40 border border-amber-500/25 flex items-center justify-between gap-2">
+            <div class="min-w-0">
               <p class="text-[11px] font-bold text-white">Watch Mission</p>
-              <p class="text-[10px] text-zinc-400">Temporarily paused while secure rewards are finalized</p>
+              <p class="text-[10px] text-zinc-400">Watch a verified Google ad to earn <span class="font-bold text-amber-300">+5 coins</span></p>
             </div>
-            <button disabled aria-disabled="true" class="px-2.5 py-1 rounded-lg text-[10px] font-extrabold bg-zinc-800 text-zinc-500 opacity-60 cursor-not-allowed">
-              Paused
+            <button onclick="triggerRewardedAd()" class="px-3 py-1.5 rounded-lg text-[10px] font-extrabold bg-amber-500/20 border border-amber-400/40 text-amber-200 hover:bg-amber-500/30 active:scale-95 shrink-0">
+              ▶ Watch Ad
             </button>
           </div>
         `;
@@ -5738,7 +5738,9 @@ import { initializeApp, getApps, deleteApp } from "/vendor/firebase.js";
     }
 
     function claimWatch30sMission() {
-      showToast('Watch mission rewards are temporarily paused. Earn coins with verified ads instead.');
+      // Mission rewards use the same server-verified AdMob flow as Earn Coins.
+      // Never grant coins from a local timer or an unverified playback event.
+      return triggerRewardedAd();
     }
 
     // =========================================================================
@@ -5913,20 +5915,41 @@ import { initializeApp, getApps, deleteApp } from "/vendor/firebase.js";
         // These three independent operations used to run one after another.
         // Run them concurrently to remove avoidable network/consent wait time.
         showToast('Preparing your secure reward and Google ad…');
-        const [walletReady, readyAdmob, session] = await Promise.all([
-          pullWalletAndUnlocksFromSupabase(),
+        // Wallet refresh is deliberately non-blocking: a slow wallet RPC must never
+        // prevent the native rewarded ad from opening after the viewer taps Watch.
+        void pullWalletAndUnlocksFromSupabase().catch(error => {
+          console.warn('[NEXORA ads] Background wallet refresh failed; secure SSV reward verification remains authoritative:', error);
+        });
+        showToast('Connecting to Google and preparing your verified reward…');
+        const [readyAdmob, session] = await Promise.all([
           ensureAdMobReady(),
           (async () => {
-            if (runtime.rewardedPreloadPromise) await runtime.rewardedPreloadPromise;
+            // Reuse a completed preload, but do not let a stuck background preload
+            // hold the tap forever. If one is still running, wait briefly then make
+            // a fresh, account-bound reward session for this tap.
+            if (runtime.rewardedPreloadPromise) {
+              await Promise.race([
+                runtime.rewardedPreloadPromise,
+                new Promise(resolve => window.setTimeout(resolve, 8000))
+              ]);
+            }
             const cached = runtime.rewardedPreload;
             if (cached && cached.uid === user.uid && cached.adId === adId
               && Date.now() - cached.createdAt < 50 * 60 * 1000) return { ...cached.session, __preloaded: cached };
             const idToken = await user.getIdToken();
-            const response = await fetch(endpoint, {
-              method: 'POST',
-              headers: { 'Content-Type': 'application/json', 'apikey': cfg.publishableKey, 'Authorization': 'Bearer ' + idToken },
-              body: JSON.stringify({ action: 'prepare' })
-            });
+            const controller = new AbortController();
+            const requestTimer = window.setTimeout(() => controller.abort(), 12000);
+            let response;
+            try {
+              response = await fetch(endpoint, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json', 'apikey': cfg.publishableKey, 'Authorization': 'Bearer ' + idToken },
+                body: JSON.stringify({ action: 'prepare' }),
+                signal: controller.signal
+              });
+            } finally {
+              window.clearTimeout(requestTimer);
+            }
             const payload = await response.json().catch(() => ({}));
             if (!response.ok || !payload.userId || !payload.customData) {
               if (payload.error === 'DAILY_AD_LIMIT_REACHED') {
@@ -5941,7 +5964,6 @@ import { initializeApp, getApps, deleteApp } from "/vendor/firebase.js";
         const preloaded = session.__preloaded || null;
         delete session.__preloaded;
         if (runtime.adAttemptId !== adAttemptId) return;
-        if (!walletReady) console.warn('[NEXORA ads] Wallet sync is unavailable; allowing the ad to run while secure reward confirmation retries.');
         if (!readyAdmob || !state.admob.canRequestAds) throw new Error('Google ads are not ready yet. Please try again shortly.');
         if (String(session.userId) !== String(user.uid)) throw new Error('Secure reward session account mismatch.');
 
