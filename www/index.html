@@ -232,7 +232,7 @@
       <!-- Right: Notification Bell + Auth Button + VIP Badge + Coin Balance -->
       <div class="flex items-center gap-1.5 shrink-0">
         <!-- Notification Bell with Unread Badge -->
-        <button onclick="openNotificationDrawer()" id="header-notif-btn" title="Notifications, New Uploads & Safe OTA Updates" class="relative w-7 h-7 rounded-full bg-zinc-900/90 hover:bg-zinc-800 border border-white/15 flex items-center justify-center text-xs text-zinc-200 transition active:scale-95">
+        <button onclick="openNotificationDrawer()" id="header-notif-btn" title="Notifications, New Uploads & Safe OTA Updates" aria-label="Open notifications and updates" class="relative min-w-[44px] min-h-[44px] w-11 h-11 rounded-full bg-zinc-900/90 hover:bg-zinc-800 border border-white/15 flex items-center justify-center text-xs text-zinc-200 transition active:scale-95">
           <span>🔔</span>
           <span id="header-notif-badge" class="hidden absolute -top-1 -right-1 min-w-[15px] h-[15px] px-1 rounded-full bg-[#ff2e63] text-white text-[9px] font-black flex items-center justify-center shadow">
             1
@@ -261,7 +261,7 @@
       <!-- ------------------------------------------------------------------- -->
       <section id="tab-view-foryou" class="tab-panel relative w-full h-full">
         <div class="absolute top-2 left-3 z-20 flex items-center gap-2">
-          <button onclick="openWteSheet()" id="wte-ring-btn" class="relative w-12 h-12 rounded-full bg-black/75 backdrop-blur-md border border-amber-400/40 flex items-center justify-center shadow-lg transition active:scale-95">
+          <button onclick="openWteSheet()" id="wte-ring-btn" aria-label="Open Watch-to-Earn missions" class="relative w-12 h-12 rounded-full bg-black/75 backdrop-blur-md border border-amber-400/40 flex items-center justify-center shadow-lg transition active:scale-95">
             <svg class="w-11 h-11 -rotate-90" viewBox="0 0 44 44">
               <circle cx="22" cy="22" r="18" fill="none" stroke="rgba(255,255,255,0.14)" stroke-width="3.2"></circle>
               <circle id="wte-svg-arc" cx="22" cy="22" r="18" fill="none" stroke="#fbbf24" stroke-width="3.2" stroke-linecap="round" stroke-dasharray="113.1" stroke-dashoffset="113.1"></circle>
@@ -285,10 +285,10 @@
           <span id="hud-stream-mode-badge" class="px-2 py-1 rounded-full bg-black/70 backdrop-blur-md border border-white/15 text-[9px] font-mono font-extrabold tracking-wider text-zinc-300">
             LIVE CATALOG
           </span>
-          <button onclick="cyclePlaybackSpeed()" id="hud-speed-btn" title="Cycle Playback Speed (1.0x - 2.0x)" class="px-2.5 py-1 rounded-full bg-black/75 hover:bg-zinc-900 backdrop-blur-md border border-white/15 text-[10px] font-mono font-extrabold text-amber-300 transition active:scale-95">
+          <button onclick="cyclePlaybackSpeed()" id="hud-speed-btn" title="Cycle Playback Speed (1.0x - 2.0x)" aria-label="Change playback speed" class="min-h-[44px] min-w-[44px] px-2.5 py-1 rounded-full bg-black/75 hover:bg-zinc-900 backdrop-blur-md border border-white/15 text-[10px] font-mono font-extrabold text-amber-300 transition active:scale-95">
             1.0x
           </button>
-          <button onclick="toggleVideoMute()" id="hud-mute-btn" title="Toggle Audio Mute/Unmute" class="w-7 h-7 rounded-full bg-black/75 hover:bg-zinc-900 backdrop-blur-md border border-white/15 flex items-center justify-center text-xs text-white transition active:scale-95">
+          <button onclick="toggleVideoMute()" id="hud-mute-btn" title="Toggle Audio Mute/Unmute" aria-label="Toggle video sound" class="min-w-[44px] min-h-[44px] w-11 h-11 rounded-full bg-black/75 hover:bg-zinc-900 backdrop-blur-md border border-white/15 flex items-center justify-center text-xs text-white transition active:scale-95">
             🔊
           </button>
         </div>
@@ -571,7 +571,7 @@
           <h3 id="ep-drawer-title" class="text-base font-black text-white mt-0.5">Select a drama</h3>
           <p class="text-[11px] text-zinc-400">Available published episodes</p>
         </div>
-        <button onclick="closeAllSheets()" class="p-1.5 rounded-full bg-zinc-800 text-zinc-300">
+        <button onclick="closeAllSheets()" aria-label="Close dialog" class="min-w-[44px] min-h-[44px] p-1.5 rounded-full bg-zinc-800 text-zinc-300">
           <i data-lucide="x" class="w-4 h-4"></i>
         </button>
       </div>
@@ -584,7 +584,7 @@
       <div class="w-10 h-1 bg-zinc-700 rounded-full mx-auto mb-3 shrink-0"></div>
       <div class="flex items-center justify-between pb-3 border-b border-zinc-800 shrink-0">
         <h3 id="comment-drawer-header" class="text-sm font-black text-white">Episode Comments (3)</h3>
-        <button onclick="closeAllSheets()" class="p-1.5 rounded-full bg-zinc-800 text-zinc-300">
+        <button onclick="closeAllSheets()" aria-label="Close dialog" class="min-w-[44px] min-h-[44px] p-1.5 rounded-full bg-zinc-800 text-zinc-300">
           <i data-lucide="x" class="w-4 h-4"></i>
         </button>
       </div>
@@ -605,7 +605,7 @@
           <span class="text-[10px] font-black uppercase tracking-wider text-amber-400">Watch Episodes • Earn Coins</span>
           <h3 class="text-base font-black text-white mt-0.5">Earn permanent bonus coins while watching</h3>
         </div>
-        <button onclick="closeAllSheets()" class="p-1.5 rounded-full bg-zinc-800 text-zinc-300">
+        <button onclick="closeAllSheets()" aria-label="Close dialog" class="min-w-[44px] min-h-[44px] p-1.5 rounded-full bg-zinc-800 text-zinc-300">
           <i data-lucide="x" class="w-4 h-4"></i>
         </button>
       </div>
@@ -649,7 +649,7 @@
           <span id="auth-engine-badge" class="text-[10px] font-extrabold uppercase tracking-wider text-violet-400">NEXORA Account Vault</span>
           <h3 class="text-base font-black text-white mt-0.5">Sync &amp; Protect Your Progress</h3>
         </div>
-        <button onclick="closeAllSheets()" class="p-1.5 rounded-full bg-zinc-800 text-zinc-300 hover:text-white">
+        <button onclick="closeAllSheets()" aria-label="Close dialog" class="min-w-[44px] min-h-[44px] p-1.5 rounded-full bg-zinc-800 text-zinc-300 hover:text-white">
           <i data-lucide="x" class="w-4 h-4"></i>
         </button>
       </div>
@@ -744,7 +744,7 @@
           <span class="text-[10px] font-extrabold uppercase tracking-wider text-amber-400">Capacitor Android &amp; Play Store</span>
           <h3 class="text-base font-black text-white mt-0.5">APK Logo &amp; Splash Assets</h3>
         </div>
-        <button onclick="closeAllSheets()" class="p-1.5 rounded-full bg-zinc-800 text-zinc-300">
+        <button onclick="closeAllSheets()" aria-label="Close dialog" class="min-w-[44px] min-h-[44px] p-1.5 rounded-full bg-zinc-800 text-zinc-300">
           <i data-lucide="x" class="w-4 h-4"></i>
         </button>
       </div>
@@ -798,7 +798,7 @@
           <button onclick="markAllNotificationsRead()" class="px-2.5 py-1 rounded-xl bg-zinc-800 hover:bg-zinc-700 text-[10px] font-bold text-zinc-300">
             Mark Read
           </button>
-          <button onclick="closeAllSheets()" class="p-1.5 rounded-full bg-zinc-800 text-zinc-300">
+          <button onclick="closeAllSheets()" aria-label="Close dialog" class="min-w-[44px] min-h-[44px] p-1.5 rounded-full bg-zinc-800 text-zinc-300">
             <i data-lucide="x" class="w-4 h-4"></i>
           </button>
         </div>
