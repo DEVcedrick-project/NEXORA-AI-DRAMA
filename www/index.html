@@ -6003,14 +6003,6 @@ import { initializeApp, getApps, deleteApp } from "/vendor/firebase.js";
         showToast('Could not copy UID. Please try again or copy it manually.');
       }
     }
-      try {
-        if (navigator.clipboard && navigator.clipboard.writeText) {
-          navigator.clipboard.writeText(state.user.uid).catch(() => {});
-        }
-      } catch (_e) {}
-      showToast(`Copied UID: ${state.user.uid}`);
-    }
-
     function claimDailyCheckIn() {
       showToast('Daily check-in rewards are temporarily paused. Earn coins with verified ads instead.');
     }
