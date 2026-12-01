@@ -83,11 +83,29 @@ Deno.serve(async(req:Request)=>{
    }
    if(allowed!==true) return new Response(JSON.stringify({error:"Too many social refresh requests. Please try again in one minute."}),{status:429,headers:{...cors,"Retry-After":"60"}});
   }
+  const firebaseClaims=(payload.firebase||{}) as Record<string,unknown>;
+  const anonymous=firebaseClaims.sign_in_provider==="anonymous";
+  if(action==="list_saves") {
+   if(anonymous) return reply(401,{error:"Sign in to an account to restore your saved dramas"});
+   const rateUrl=Deno.env.get("SUPABASE_URL"), rateKey=Deno.env.get("SUPABASE_SERVICE_ROLE_KEY");
+   if(!rateUrl||!rateKey) return reply(503,{error:"Social service is temporarily unavailable"});
+   const listDb=createClient(rateUrl,rateKey,{auth:{persistSession:false,autoRefreshToken:false}});
+   const {data:allowed,error:rateError}=await listDb.rpc("nexora_check_social_read_rate_limit",{p_user_id:userId});
+   if(rateError) return reply(503,{error:"Saved-list reads are temporarily unavailable"});
+   if(allowed!==true) return new Response(JSON.stringify({error:"Too many saved-list refresh requests. Please try again in one minute."}),{status:429,headers:{...cors,"Retry-After":"60"}});
+   const {data:saves,error:savesError}=await listDb.from("nexora_social_saves")
+    .select("series_id").eq("user_id",userId).order("created_at",{ascending:false}).limit(500);
+   if(savesError) throw savesError;
+   const ids=[...new Set((saves||[]).map(row=>String(row.series_id||"")).filter(Boolean))];
+   if(!ids.length) return reply(200,{viewerId:userId,seriesIds:[]});
+   const {data:published,error:publishedError}=await listDb.from("ai_dramas")
+    .select("id").in("id",ids).eq("status","published");
+   if(publishedError) throw publishedError;
+   return reply(200,{viewerId:userId,seriesIds:(published||[]).map(row=>String(row.id))});
+  }
   if(!/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(seriesId)) {
    return reply(400,{error:"A valid published drama ID is required"});
   }
-  const firebaseClaims=(payload.firebase||{}) as Record<string,unknown>;
-  const anonymous=firebaseClaims.sign_in_provider==="anonymous";
   if(anonymous&&action!=="read") return reply(401,{error:"Sign in to an account to like, comment or save posts"});
   if(!["read","like","save","comment"].includes(action)) return reply(400,{error:"Unsupported social action"});
   const url=Deno.env.get("SUPABASE_URL"), key=Deno.env.get("SUPABASE_SERVICE_ROLE_KEY");
