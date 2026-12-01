@@ -6101,50 +6101,81 @@ import { initializeApp, getApps, deleteApp } from "/vendor/firebase.js";
       cleanupAdMobListeners();
       const generation = runtime.admobListenerGeneration;
       runtime.lastRewardedAdError = null;
-      if (!admob || typeof admob.addListener !== 'function') return;
-      const add = async (eventName, callback) => {
-        try {
-          const handle = await admob.addListener(eventName, callback);
-          // A screen close/account switch can happen while addListener is pending.
-          // Immediately detach late handles instead of leaking callbacks into the next attempt.
-          if (handle && generation === runtime.admobListenerGeneration
-            && (runtime.adInFlight || runtime.rewardedPreloadInFlight)) {
-            runtime.admobListeners.push(handle);
-          } else if (handle && typeof handle.remove === 'function') {
-            await handle.remove();
-          }
-        } catch (error) {
-          console.warn('[NEXORA ads] Could not attach rewarded listener:', eventName, error);
+      runtime.admobListenerRegistrationError = null;
+      if (!admob || typeof admob.addListener !== 'function') {
+        throw new Error('The native AdMob event listener API is unavailable.');
+      }
+
+      // Register listeners concurrently. Some Capacitor bridge versions can leave
+      // addListener pending; awaiting them sequentially used to strand the Watch
+      // button in "Preparing…" before the ad load even began.
+      const callbacks = {
+        onRewardedVideoAdLoaded: info => {
+          runtime.admobRewardAdLoaded = true;
+          console.info('[NEXORA ads] Rewarded video loaded and ready.', info || {});
+        },
+        onRewardedVideoAdShowed: () => {
+          runtime.admobRewardAdShown = true;
+          console.info('[NEXORA ads] Rewarded video is now visible.');
+        },
+        onRewardedVideoAdReward: reward => {
+          runtime.admobRewardEventSeen = true;
+          console.info('[NEXORA ads] Native SDK reported an earned reward; waiting for server-side verification.', reward || {});
+        },
+        onRewardedVideoAdDismissed: () => {
+          const error = runtime.admobRewardEventSeen ? null : new Error('The rewarded ad was closed before the reward was earned.');
+          console.info('[NEXORA ads] Rewarded video dismissed.', { rewardEventSeen: Boolean(runtime.admobRewardEventSeen) });
+          if (error && typeof runtime.adTerminalReject === 'function') runtime.adTerminalReject(error);
+          else if (typeof runtime.adTerminalResolve === 'function') runtime.adTerminalResolve({ dismissed: true });
+        },
+        onRewardedVideoAdFailedToLoad: error => {
+          runtime.lastRewardedAdError = error || new Error('Google could not fill the rewarded ad request.');
+          if (typeof runtime.adTerminalReject === 'function') runtime.adTerminalReject(runtime.lastRewardedAdError);
+          console.warn('[NEXORA ads] Rewarded video failed to load:', error);
+        },
+        onRewardedVideoAdFailedToShow: error => {
+          runtime.lastRewardedAdError = error || new Error('Google could not present the rewarded ad.');
+          if (typeof runtime.adTerminalReject === 'function') runtime.adTerminalReject(runtime.lastRewardedAdError);
+          console.warn('[NEXORA ads] Rewarded video failed to show:', error);
         }
       };
-      await add('onRewardedVideoAdLoaded', info => {
-        runtime.admobRewardAdLoaded = true;
-        console.info('[NEXORA ads] Rewarded video loaded and ready.', info || {});
-      });
-      await add('onRewardedVideoAdShowed', () => {
-        runtime.admobRewardAdShown = true;
-        console.info('[NEXORA ads] Rewarded video is now visible.');
-      });
-      await add('onRewardedVideoAdReward', reward => {
-        runtime.admobRewardEventSeen = true;
-        console.info('[NEXORA ads] Native SDK reported an earned reward; waiting for server-side verification.', reward || {});
-      });
-      await add('onRewardedVideoAdDismissed', () => {
-        const error = runtime.admobRewardEventSeen ? null : new Error('The rewarded ad was closed before the reward was earned.');
-        console.info('[NEXORA ads] Rewarded video dismissed.', { rewardEventSeen: Boolean(runtime.admobRewardEventSeen) });
-        if (error && typeof runtime.adTerminalReject === 'function') runtime.adTerminalReject(error);
-        else if (typeof runtime.adTerminalResolve === 'function') runtime.adTerminalResolve({ dismissed: true });
-      });
-      await add('onRewardedVideoAdFailedToLoad', error => {
-        runtime.lastRewardedAdError = error || new Error('Google could not fill the rewarded ad request.');
-        if (typeof runtime.adTerminalReject === 'function') runtime.adTerminalReject(runtime.lastRewardedAdError);
-        console.warn('[NEXORA ads] Rewarded video failed to load:', error);
-      });
-      await add('onRewardedVideoAdFailedToShow', error => {
-        runtime.lastRewardedAdError = error || new Error('Google could not present the rewarded ad.');
-        if (typeof runtime.adTerminalReject === 'function') runtime.adTerminalReject(runtime.lastRewardedAdError);
-        console.warn('[NEXORA ads] Rewarded video failed to show:', error);
-      });
+
+      const requiredEvents = [
+        'onRewardedVideoAdReward',
+        'onRewardedVideoAdDismissed',
+        'onRewardedVideoAdFailedToLoad',
+        'onRewardedVideoAdFailedToShow'
+      ];
+      const registrations = await Promise.all(Object.entries(callbacks).map(async ([eventName, callback]) => {
+        const pendingHandle = Promise.resolve().then(() => admob.addListener(eventName, callback));
+        // If the bridge resolves after timeout/cancellation, remove the late handle.
+        pendingHandle.then(handle => {
+          if (!handle) return;
+          if (generation === runtime.admobListenerGeneration
+            && (runtime.adInFlight || runtime.rewardedPreloadInFlight)) {
+            runtime.admobListeners.push(handle);
+          } else if (typeof handle.remove === 'function') {
+            void handle.remove();
+          }
+        }).catch(() => {});
+        try {
+          await withAdMobTimeout(pendingHandle, 3000, 'AdMob ' + eventName + ' listener registration');
+          return { eventName, ok: true };
+        } catch (error) {
+          runtime.admobListenerRegistrationError = error;
+          console.warn('[NEXORA ads] Could not attach rewarded listener:', eventName, error);
+          return { eventName, ok: false };
+        }
+      }));
+
+      if (generation !== runtime.admobListenerGeneration) {
+        throw new Error('Rewarded ad listener registration was cancelled.');
+      }
+      const missing = registrations.filter(item => !item.ok && requiredEvents.includes(item.eventName));
+      if (missing.length) {
+        cleanupAdMobListeners();
+        throw new Error('Google rewarded ad event listeners are unavailable: ' + missing.map(item => item.eventName).join(', '));
+      }
     }
 
     async function withAdMobTimeout(promise, timeoutMs, label) {
@@ -6293,22 +6324,20 @@ import { initializeApp, getApps, deleteApp } from "/vendor/firebase.js";
     }
 
     function setRewardedAdButtonsBusy(busy, busyLabel = '') {
+      // Query on every state change: the For You lock overlay is re-rendered as
+      // episodes change, so cached button references can point at detached DOM.
       const buttons = Array.from(document.querySelectorAll('.rewarded-ad-trigger'));
       const activeButton = runtime.rewardedTriggerElement;
       buttons.forEach(element => {
         const idle = element.dataset.idleLabel || '▶ Watch';
-        const isActiveButton = Boolean(busy) && element === activeButton;
-        // Keep every entry point locked during one account-bound reward attempt,
-        // but only show a loading label on the button the viewer actually tapped.
-        // This prevents Profile from appearing to load when the attempt began on
-        // a locked episode (and vice versa).
+        const isActiveButton = Boolean(busy) && (!activeButton || element === activeButton);
         element.disabled = Boolean(busy);
         element.setAttribute('aria-busy', String(isActiveButton));
         element.classList.toggle('opacity-60', isActiveButton);
         element.classList.toggle('cursor-wait', isActiveButton);
         if (!busy || isActiveButton) {
-          const loading = busyLabel || element.dataset.busyLabel || 'Preparing…';
-          element.textContent = busy ? loading : idle;
+          const label = busyLabel || element.dataset.busyLabel || 'Preparing…';
+          element.textContent = busy ? label : idle;
         }
       });
       if (!busy) runtime.rewardedTriggerElement = null;
