@@ -34,6 +34,11 @@ assert(html.includes("androidRewardedId: \"ca-app-pub-4497851143738030/918493736
   "Production Android rewarded ad unit must be configured.");
 assert(html.includes("androidInterstitialId: \"ca-app-pub-4497851143738030/8898282310\""),
   "Production Android interstitial ad unit must be configured.");
+assert(!html.includes("nexora_admob_config_v1") &&
+  html.includes("state.admob.androidRewardedId = NEXORA_DEFAULT_CONFIG.admob.androidRewardedId;") &&
+  html.includes("state.admob.androidInterstitialId = NEXORA_DEFAULT_CONFIG.admob.androidInterstitialId;") &&
+  html.includes("state.admob.isTesting = false;"),
+  "Stale local settings must not override the reviewed production ad placements or enable test mode in release.");
 assert(html.includes("prepareRewardVideoAd") && html.includes("showRewardVideoAd"),
   "Rewarded ad prepare/show flow must remain connected.");
 assert(html.includes("setupRewardedAdListeners") && html.includes("onRewardedVideoAdFailedToLoad") && html.includes("onRewardedVideoAdFailedToShow") && html.includes("onRewardedVideoAdReward") && html.includes("onRewardedVideoAdDismissed"),
