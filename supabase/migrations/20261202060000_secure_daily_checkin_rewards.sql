@@ -23,7 +23,7 @@ begin
   v_today := (now() at time zone p_timezone)::date;
   select local_date, streak_day into v_last_date, v_last_streak from public.nexora_daily_checkins
    where user_id = p_user_id order by local_date desc limit 1;
-  v_claimed := v_last_date = v_today;
+  v_claimed := coalesce(v_last_date = v_today, false);
   if v_claimed then v_streak := v_last_streak;
   elsif v_last_date = v_today - 1 then v_streak := case when v_last_streak >= 7 then 1 else v_last_streak + 1 end;
   else v_streak := 1; end if;
