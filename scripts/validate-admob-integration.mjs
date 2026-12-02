@@ -97,10 +97,10 @@ assert(html.includes("runtime.fbAuth?.currentUser?.uid !== user.uid") && html.in
 assert(html.includes("let rewardRejected = false") && html.includes("Google did not verify this rewarded ad. No coins were added."), "Expired or uncredited server sessions must be reported as rejected, never displayed as pending or credited.");
 assert(html.includes("function setRewardedAdButtonsBusy(busy, busyLabel = '')") && html.includes('id="rewarded-ad-button"') && html.includes("setRewardedAdButtonsBusy(true)") && html.includes("setRewardedAdButtonsBusy(false)") && html.includes("runtime.rewardedTriggerElement = null"), "The Earn Coins rewarded-ad button must show source-scoped loading state and recover after success, failure, or cancellation.");
 assert(html.includes('id="rewarded-ad-button"') && !html.includes('id="watch-mission-ad-button"') && !html.includes("Watch Mission") && !html.includes("Watch a verified Google ad to earn"), "Earn Coins must expose only one Watch button; the separate Watch Mission UI must be fully removed.");
-assert(html.includes("document.addEventListener('click'") && html.includes("event.target?.closest?.('#rewarded-ad-button')") && html.includes("void triggerRewardedAd(event).catch") && html.includes("event.stopPropagation(); triggerRewardedAd(event)") && html.includes("data-idle-label="), "Profile and locked-episode Watch buttons must pass their source element into the shared handler, stop gesture bubbling, and surface rejected ad-start errors.");
+assert(html.includes("document.addEventListener('click'") && html.includes("event.target?.closest?.('.rewarded-ad-trigger')") && html.includes("void triggerRewardedAd(event).catch") && html.includes("event.stopImmediatePropagation()") && html.includes("data-idle-label=") && !html.includes('onclick="event.stopPropagation(); triggerRewardedAd(event)"'), "Profile and locked-episode Watch buttons must route through the shared delegated handler, stop gesture bubbling, and surface rejected ad-start errors.");
 assert(html.includes("body: JSON.stringify({ action: 'status', customData: session.customData })") && html.includes("statusPayload.status === 'credited'"), "Reward completion must be confirmed against the exact server-side AdMob session, not a local balance guess.");
 assert(html.includes("wallet.dailyAdCount") && html.includes("state.verifiedAdCount"), "Daily and lifetime verified-ad progress must hydrate from the account wallet.");
-assert(html.includes("shouldShowFeedAd") && html.includes("runtime.feedSwipeCount % 2 === 0") && html.includes("runtime.feedAdPending = true") && html.includes("runtime.feedAdPending && runtime.interstitialReady") && html.includes("if (shown) runtime.feedAdPending = false") && html.includes("showInterstitialIfReady('feed-swipe')"), "Feed interstitials must trigger on every second completed swipe and remain pending until Google has an ad ready.");
+assert(html.includes("shouldShowFeedAd") && html.includes("runtime.feedSwipeCount % 2 === 0") && html.includes("runtime.feedAdPending = true") && html.includes("function maybeShowPendingFeedInterstitial") && html.includes("feed-ad-loaded") && html.includes("feed-ad-prepared") && html.includes("if (shown) runtime.feedAdPending = false"), "Feed interstitials must trigger on every second completed swipe and retry the retained slot when Google finishes loading an ad.");
 assert(html.includes("Episodes 1–3 are free. Unlock later episodes for 30 Coins, or watch a rewarded ad to earn 5 Coins.") && !html.includes("earn 10 Coins"), "Episode unlock copy must match the 30-coin price and five-coin reward.");
 assert(html.includes("runtime.adInFlight = true;") && html.includes("if (runtime.adInFlight)"), "Rewarded-ad requests must lock before network work to prevent duplicate taps.");
 assert(html.includes("String(session.userId) !== String(user.uid)") && html.includes("ssv: { userId: session.userId, customData: session.customData }"), "SSV reward sessions must remain bound to the authenticated user.");
@@ -145,7 +145,7 @@ assert(html.includes("await Promise.all([") && /Google\s*\x27\s*\+\s*eventName\s
 assert(html.includes("SDK READY · AD NOT LOADED") && html.includes("REWARDED AD READY") && html.includes("Rewarded Ready") && html.includes("Rewarded Loading") && html.includes("Ad Not Loaded"), "The status badge must distinguish SDK initialization, an active preload, and an actually loaded rewarded ad.");
 assert(html.includes('if (!runtime.admobRewardEventSeen) throw new Error('), "A reward cannot proceed to server verification unless the native reward-earned event fired.");
 assert(html.includes("function isAdOrInteractiveGestureTarget(event)") && html.includes('[data-no-swipe="true"]') && html.includes("isAdOrInteractiveGestureTarget(event) || event.pointerType"), "Interactive controls and lock overlay must be excluded from video gesture handling.");
-assert(html.includes('data-no-swipe="true"') && html.includes("event.stopPropagation(); triggerRewardedAd(event)"), "Lock overlay Watch button must stop propagation and identify itself as non-gesture UI.");
+assert(html.includes('data-no-swipe="true"') && html.includes('class="rewarded-ad-trigger w-full') && !html.includes('onclick="event.stopPropagation(); triggerRewardedAd(event)"'), "Lock overlay Watch button must be a non-gesture control handled by the shared delegated rewarded-ad listener.");
 
 
  // Regression coverage: native completion releases the foreground UI while
@@ -176,3 +176,14 @@ assert(html.includes("const rewardedPreparationDeadline = Date.now() + 30000")
   && html.includes("Google rewarded ad preparation")
   && html.includes("12000"),
   "Preserve PR #68's bounded tap-time preparation and account-matched preload wait so Watch cannot wait indefinitely for a background preload.");
+
+assert(html.includes("function maybeShowPendingFeedInterstitial")
+  && html.includes("void maybeShowPendingFeedInterstitial('feed-ad-loaded')")
+  && html.includes("void maybeShowPendingFeedInterstitial('feed-ad-prepared')")
+  && html.includes("feedAdRetryTimer")
+  && html.includes("runtime.feedAdPending"),
+  "A feed ad slot missed during a slow/no-fill load must retry when an interstitial becomes ready and after the cooldown expires.");
+assert(html.includes("event.target?.closest?.('.rewarded-ad-trigger')")
+  && !html.includes("onclick=" + String.raw`"event.stopPropagation(); triggerRewardedAd(event)"`)
+  && html.includes("Route every rewarded-ad entry point through one module-safe delegated handler"),
+  "Profile and episode Watch buttons must share the delegated ES-module-safe rewarded-ad handler without inline calls to module-scoped functions.");

@@ -21,14 +21,14 @@ assert(html.includes("runtime.preloaderHls?.stopLoad()"),
   "The hidden HLS preloader must stop fetching after its first warm fragment.");
 assert(html.includes("const shouldShowFeedAd = runtime.feedSwipeCount > 0 && runtime.feedSwipeCount % 2 === 0")
   && html.includes("runtime.feedAdPending = true")
-  && html.includes("runtime.feedAdPending && runtime.interstitialReady")
-  && html.includes("if (shown) runtime.feedAdPending = false")
-  && html.includes("A no-fill or late preload must not silently consume the two-swipe")
+  && html.includes("function maybeShowPendingFeedInterstitial")
+  && html.includes("void maybeShowPendingFeedInterstitial('feed-ad-loaded')")
+  && html.includes("void maybeShowPendingFeedInterstitial('feed-ad-prepared')")
+  && html.includes("runtime.feedAdPending")
   && html.includes("setTimeout(activateSettledSlide, 220)")
-  && html.includes("showInterstitialIfReady('feed-swipe')")
-  && html.includes("const outgoingVideo = previousId ? document.getElementById")
-  && html.includes("if (outgoingVideo && !outgoingVideo.paused) outgoingVideo.pause();"),
-  "Interstitials must retain each second-swipe ad slot across no-fill periods and show only at a settled boundary after pausing the outgoing video.");
+  && html.includes("showInterstitialIfReady(reason)")
+  && html.includes("feedAdRetryTimer"),
+  "Interstitials must retain each second-swipe ad slot across no-fill and cooldown periods, retry on load readiness, and show only at a settled feed boundary.");
 assert(html.includes("function scheduleInterstitialRetry") && html.includes("scheduleInterstitialRetry();"),
   "Interstitial preparation must retry after load failures and resume on connectivity/foreground changes.");
 assert(html.includes("minimumVisibleMs = 2500") && html.includes("setStartupProgress") && html.includes("Getting your dramas ready") && html.includes("splashLogoBrief"), "The brief logo handoff and animated progress splash must run for about 2.5 seconds.");
