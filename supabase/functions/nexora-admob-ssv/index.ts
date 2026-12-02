@@ -20,6 +20,52 @@ const ALLOWED_REWARD_ITEMS = new Set([REWARD_ITEM.toLowerCase(), "in-app currenc
 // Production callbacks must be verified only with production keys. The AdMob
 // Console synthetic verification probe is handled separately as a no-credit no-op.
 const KEY_URLS = ["https://www.gstatic.com/admob/reward/verifier-keys.json"];
+// Google says verifier public keys may be cached for no longer than 24 hours.
+// Cache per warm Edge Function isolate and coalesce concurrent cold-start fetches.
+const ADMOB_KEY_CACHE_TTL_MS = 24 * 60 * 60 * 1000;
+let admobKeyCache: { keys: any[]; expiresAt: number } | null = null;
+let admobKeyFetch: Promise<any[]> | null = null;
+
+async function getGoogleAdMobKeySet(forceRefresh = false): Promise<{ keys: any[]; fromCache: boolean }> {
+  if (!forceRefresh && admobKeyCache && Date.now() < admobKeyCache.expiresAt) {
+    return { keys: admobKeyCache.keys, fromCache: true };
+  }
+  if (!admobKeyFetch) {
+    admobKeyFetch = (async () => {
+      let lastError: unknown = null;
+      for (const keyUrl of KEY_URLS) {
+        const controller = new AbortController();
+        const timeout = setTimeout(() => controller.abort(), 8000);
+        try {
+          const keyResponse = await fetch(keyUrl, { signal: controller.signal });
+          if (!keyResponse.ok) {
+            lastError = new Error(`Google AdMob key endpoint returned HTTP ${keyResponse.status}`);
+            continue;
+          }
+          const keySet = await keyResponse.json();
+          if (!Array.isArray(keySet?.keys) || keySet.keys.length === 0) {
+            lastError = new Error("Google AdMob key endpoint returned an invalid keyset");
+            continue;
+          }
+          admobKeyCache = { keys: keySet.keys, expiresAt: Date.now() + ADMOB_KEY_CACHE_TTL_MS };
+          return keySet.keys;
+        } catch (error) {
+          lastError = error;
+        } finally {
+          clearTimeout(timeout);
+        }
+      }
+      throw lastError instanceof Error ? lastError : new Error("Google AdMob signing keys unavailable");
+    })();
+  }
+  try {
+    const keys = await admobKeyFetch;
+    return { keys, fromCache: false };
+  } finally {
+    admobKeyFetch = null;
+  }
+}
+
 
 const cors = {
   "Access-Control-Allow-Origin": "*",
@@ -70,28 +116,14 @@ async function verifyCallback(rawQuery: string) {
     throw new Error("Malformed ECDSA signature length");
   }
 
-  let matchingKeys: any[] = [];
-  for (const keyUrl of KEY_URLS) {
-    const controller = new AbortController();
-    const timeout = setTimeout(() => controller.abort(), 8000);
-    try {
-      const keyResponse = await fetch(keyUrl, {
-        signal: controller.signal,
-        headers: { "Cache-Control": "no-cache" },
-      });
-      if (!keyResponse.ok) {
-        console.error("[nexora-admob-ssv] Google production key endpoint unavailable", {
-          status: keyResponse.status,
-        });
-        continue;
-      }
-      const keySet = await keyResponse.json();
-      if (Array.isArray(keySet.keys)) {
-        matchingKeys = keySet.keys.filter((entry: any) => Number(entry.keyId) === keyId);
-      }
-    } finally {
-      clearTimeout(timeout);
-    }
+  let keySet = await getGoogleAdMobKeySet();
+  let matchingKeys = keySet.keys.filter((entry: any) => Number(entry.keyId) === keyId);
+  // A warm isolate may hold a keyset for up to 24 hours. If Google rotates
+  // keys during that window, refresh once when the callback references an
+  // unknown key ID rather than rejecting a legitimate reward.
+  if (!matchingKeys.length && keySet.fromCache) {
+    keySet = await getGoogleAdMobKeySet(true);
+    matchingKeys = keySet.keys.filter((entry: any) => Number(entry.keyId) === keyId);
   }
   if (!matchingKeys.length) throw new Error("Unknown production AdMob signing key");
 
