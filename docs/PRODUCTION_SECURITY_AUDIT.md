@@ -22,7 +22,7 @@ Scope: Android packaging/updater, Firebase, Supabase catalog/social/push, playba
 
 ### Dedicated Supabase project
 
-- Dedicated project `vureiymqoosubwubhvdu` (`NEXORA-NEXORA-AI-DRAMA`) was found and reported `ACTIVE_HEALTHY`. NEXORA STUDIO remains a separate project and is not modified by this audit.
+- Dedicated project `vureiymqoosubwubhvdu` (`NEXORA-NEXORA-AI-DRAMA`) was found and reported `ACTIVE_HEALTHY`. The viewer uses this project as its only Supabase backend.
 - Published catalog tables have RLS and explicit policies limiting public reads to published dramas and episodes whose parent drama is also published.
 - Wallet and unlocked-episode tables have RLS enabled and direct client access denied. This is the correct safe default while a trusted wallet service is not integrated.
 - The viewer client has now been changed to fail closed: legacy direct wallet/unlock reads and upserts are disabled, profile-only Firebase sync is retained, and client-side account-switch flushes no longer write wallet/VIP/unlock records. Local coin and unlock state remains device-local and is not authoritative. A trusted Firebase-token-verifying wallet API and client migration are still required before cross-device wallet persistence can be considered complete.
@@ -38,7 +38,7 @@ Scope: Android packaging/updater, Firebase, Supabase catalog/social/push, playba
 
 ### Push notifications
 
-- The project has active `nexora-push-register`, `nexora-push-broadcast`, `nexora-social`, and `studio-content-sync` Edge Functions.
+- The project has active `nexora-push-register`, `nexora-push-broadcast`, and `nexora-social` Edge Functions. Retired owner-tool endpoints were replaced with HTTP 410 responses on 2026-12-02.
 - The broadcast function requires a server-side release secret and Firebase service-account JSON. Secret presence and real FCM delivery were not verified in this audit.
 - New registrations require a Firebase ID token whose signature, issuer, audience and expiry are verified; the Firebase UID is stored with the device and registration is capped at five devices per account. Registration now rejects a token already associated with a different account unless the same installation is switching accounts. The live function is deployed at version 9 and CI checks the ownership guard.
 - Live database inspection currently shows 1 registered device row without a Firebase UID. It is a legacy registration and is not linked to an authenticated account yet; a fresh app registration is needed to associate it.

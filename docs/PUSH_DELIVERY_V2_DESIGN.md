@@ -4,7 +4,7 @@ Status: design only; not deployed or applied
 
 ## Scope
 
-This design applies only to the NEXORA AI DRAMA release-update broadcaster. It does not change NEXORA STUDIO, subscriptions, user-facing app behavior, or Firebase credentials.
+This design applies only to the NEXORA AI DRAMA release-update broadcaster. It does not change subscriptions, user-facing app behavior, or Firebase credentials.
 
 Production was inspected read-only on 2026-11-28. The live tables currently expose:
 

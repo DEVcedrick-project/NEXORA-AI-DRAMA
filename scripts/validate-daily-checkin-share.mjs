@@ -3,12 +3,17 @@ import assert from "node:assert/strict";
 
 const html = fs.readFileSync("www/index.html", "utf8");
 const wallet = fs.readFileSync("supabase/functions/nexora-wallet/index.ts", "utf8");
+const retiredOwnerPreview = fs.readFileSync("supabase/functions/nexora-owner-catalog-preview/index.ts", "utf8");
 const migration = fs.readFileSync("supabase/migrations/20261202060000_secure_daily_checkin_rewards.sql", "utf8");
+const timezoneMigration = fs.readFileSync("supabase/migrations/20261202070000_lock_daily_checkin_timezone.sql", "utf8");
 const pages = fs.readFileSync(".github/workflows/github-pages.yml", "utf8");
 const share = fs.readFileSync("share-site/index.html", "utf8");
 
-assert.match(html, /NEXORA_EPISODE_SHARE_BASE_URL = .https:\/\/devcedrick-project\.github\.io\/NEXORA-AI-DRAMA\//, "Episode links must target the official NEXORA AI DRAMA website root.");
+assert.match(html, /NEXORA_EPISODE_SHARE_BASE_URL = 'https:\/\/devcedrick-project\.github\.io\/NEXORA-AI-DRAMA\/share-site\/'/, "Episode links must target the deployed episode landing page.");
 assert.match(html, /await copyTextToClipboard\(payload\.url\)/, "Episode copy must use the shared native/browser clipboard fallback.");
+assert.match(html, /async function shareSeriesLink\(seriesId\)/, "The exported Share action must have a working native-share/copy fallback.");
+assert.match(html, /dailyCheckInStatusRequestId/, "Daily status refreshes must isolate account switches and stale responses.");
+assert.match(html, /runtime\.dailyCheckInStatusRequestId === requestId && runtime\.fbAuth\?\.currentUser\?\.uid === user\.uid/, "A stale account request must not overwrite the active account status UI.");
 assert.match(html, /async function refreshDailyCheckInStatus\(\)/, "Daily check-in state must be read from the authenticated server.");
 assert.match(html, /callNexoraWalletApi\('daily_status'/, "Daily check-in status must come from the server.");
 assert.match(html, /callNexoraWalletApi\('claim_daily_checkin'/, "Daily rewards must be claimed through the authenticated wallet API.");
@@ -18,7 +23,27 @@ assert.match(wallet, /action === "claim_daily_checkin"/, "Wallet Edge Function m
 assert.match(migration, /primary key \(user_id, local_date\)/, "Daily claims must be unique per user and local date.");
 assert.match(migration, /for update/, "Wallet row must be locked to serialize concurrent claims.");
 assert.match(migration, /nexora_wallet_ledger/, "Every daily coin award must be recorded in the server wallet ledger.");
+assert.match(timezoneMigration, /nexora_daily_checkin_settings/ , "Daily claims must persist one timezone per account.");
+assert.match(timezoneMigration, /enable row level security/i, "The account timezone table must have RLS enabled.");
+assert.match(timezoneMigration, /force row level security/i, "The account timezone table must force RLS.");
+assert.match(timezoneMigration, /revoke all on public[.]nexora_daily_checkin_settings from public, anon, authenticated/i, "Clients must have no direct access to stored account timezones.");
+assert.match(timezoneMigration, /grant all on public[.]nexora_daily_checkin_settings to service_role/i, "Only the trusted service role may manage account timezones.");
+assert.match(timezoneMigration, /security definer set search_path = public, pg_temp/gi, "Privileged check-in RPCs must pin their search_path.");
+assert.match(timezoneMigration, /revoke all on function public[.]nexora_daily_checkin_status[(]text, text[)] from public, anon, authenticated/i, "Daily status RPC must not be directly executable by clients.");
+assert.match(timezoneMigration, /revoke all on function public\.nexora_claim_daily_checkin\(text, text\) from public, anon, authenticated/i, "Daily claim RPC must not be directly executable by clients.");
+assert.match(timezoneMigration, /grant execute on function public[.]nexora_daily_checkin_status[(]text, text[)] to service_role/i, "Only the trusted service role may read daily status.");
+assert.match(timezoneMigration, /grant execute on function public\.nexora_claim_daily_checkin\(text, text\) to service_role/i, "Only the trusted service role may claim daily rewards.");
+assert.match(timezoneMigration, /on conflict \(user_id\) do nothing/, "Clients must not change the account timezone after its first claim.");
+assert.match(timezoneMigration, /select timezone into p_timezone from public\.nexora_daily_checkin_settings/, "Claim boundaries must use the stored timezone, not a mutable client value.");
 assert.match(migration, /revoke all on function public\.nexora_claim_daily_checkin\(text, text\) from public, anon, authenticated/, "Only the trusted server role may call the claim RPC.");
 assert.match(pages, /cp -R share-site\/. docs\/share-site\//, "GitHub Pages artifact must include the episode share page.");
 assert.match(share, /com\.devcedrick\.nexoraaidrama/, "Shared links must target the official Android package.");
+assert.doesNotMatch(html, /NEXORA STUDIO|gbpjixlubrmgzqflbkwz|ai-drama-report|studio-content-sync|studio-admob-read|nexora-owner-catalog-preview|studio_role|sendOwnerReport|owner-report-card/i, "The viewer must not retain retired owner-tool endpoints, credentials, role checks, handlers, or UI.");
+assert.doesNotMatch(html, /cedrickdavebausin@gmail\.com|ownerDraftPreview|_ownerDraftPreview|isDraftPreview|OWNER PREVIEW|nexora-owner-catalog-preview/i, "The public viewer must never request or render owner-only draft catalog content.");
+assert.match(html, /\.from\([\x27]ai_dramas[\x27]\)[\s\S]{0,500}\.eq\([\x27]status[\x27], [\x27]published[\x27]\)/, "Viewer catalog must query only published dramas.");
+assert.match(html, /\.from\([\x27]ai_drama_episodes[\x27]\)[\s\S]{0,700}\.eq\([\x27]status[\x27], [\x27]published[\x27]\)/, "Viewer catalog must query only published episodes.");
+assert.match(retiredOwnerPreview, /code:\s*"ENDPOINT_RETIRED"/, "The last owner preview Edge Function must be an explicit retired endpoint.");
+assert.match(retiredOwnerPreview, /status:\s*410/, "The retired owner preview endpoint must reject every non-OPTIONS request with HTTP 410.");
+assert.doesNotMatch(retiredOwnerPreview, /createClient|FIREBASE_API_KEY|OWNER_EMAIL|ai_drama_episodes|ai_dramas/, "The retired owner preview must contain no Firebase identity lookup, service-role client, or draft catalog access.");
+
 console.log("PASS: secure daily check-in and deployed, copyable episode-share links.");

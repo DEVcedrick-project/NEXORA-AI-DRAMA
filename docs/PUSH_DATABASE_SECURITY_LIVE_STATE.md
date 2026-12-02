@@ -44,4 +44,4 @@ This is a point-in-time snapshot, not proof that historical notifications were d
 
 ## Safety status
 
-Read-only audit only. Production schema, data, RLS, grants, secrets, registrations, delivery statuses, Edge Function versions, and runtime settings were not changed. NEXORA STUDIO and subscription systems were not inspected or modified.
+Read-only audit only. Production schema, data, RLS, grants, secrets, registrations, delivery statuses, and runtime settings were not changed during this read-only database audit. A separate endpoint retirement on 2026-12-02 replaced the obsolete owner-tool Edge Functions with HTTP 410 responses; no database data was deleted.
