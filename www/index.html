@@ -3186,7 +3186,11 @@ import { initializeApp, getApps, deleteApp } from "/vendor/firebase.js";
           && !runtime.rewardedPreload && !runtime.rewardedPreloadPromise) {
           void preloadRewardedAdForUser(signedInUser);
         }
-        await setupInterstitialAdListeners(admob);
+        // Listener registration is best-effort and must never gate the
+        // actual interstitial load request. Start both paths independently.
+        void setupInterstitialAdListeners(admob).catch(error => {
+          console.warn('[NEXORA ads] Interstitial listeners unavailable; native load promise remains active:', error);
+        });
         void prepareInterstitialAd();
         runtime.admobRetryAttempt = 0;
         if (runtime.admobRetryTimer) { clearTimeout(runtime.admobRetryTimer); runtime.admobRetryTimer = null; }
@@ -3213,35 +3217,51 @@ import { initializeApp, getApps, deleteApp } from "/vendor/firebase.js";
     }
 
     async function setupInterstitialAdListeners(admob) {
-      if (runtime.interstitialListeners.length || !admob || typeof admob.addListener !== 'function') return;
-      const add = async (eventName, callback) => {
-        try {
-          const handle = await admob.addListener(eventName, callback);
-          if (handle) runtime.interstitialListeners.push(handle);
-        } catch (error) { console.warn('[NEXORA ads] Could not attach interstitial listener:', eventName, error); }
-      };
-      await add('interstitialAdLoaded', () => {
-        runtime.interstitialReady = true;
-        runtime.interstitialPreparing = false;
-        console.info('[NEXORA ads] Feed interstitial is loaded and ready.');
-        reportAdMobDiagnostic('interstitial_loaded');
-        // A two-swipe slot can become pending while Google is still filling.
-        // Retry as soon as a real ad is loaded instead of waiting for two more swipes.
-        void maybeShowPendingFeedInterstitial('feed-ad-loaded');
-      });
-      await add('interstitialAdFailedToLoad', (error) => {
-        runtime.interstitialReady = false; runtime.interstitialPreparing = false;
-        console.warn('[NEXORA ads] Interstitial failed to load:', error);
-        reportAdMobDiagnostic('interstitial_load_failed', error);
-        scheduleInterstitialRetry();
-      });
-      await add('interstitialAdShowed', () => reportAdMobDiagnostic('interstitial_shown'));
-      await add('interstitialAdDismissed', () => { reportAdMobDiagnostic('interstitial_dismissed'); finishInterstitialAd(true); });
-      await add('interstitialAdFailedToShow', (error) => {
-        console.warn('[NEXORA ads] Interstitial failed to show:', error);
-        reportAdMobDiagnostic('interstitial_show_failed', error);
-        finishInterstitialAd(false);
-      });
+      if (runtime.interstitialListeners.length || runtime.interstitialListenerSetupPromise
+        || !admob || typeof admob.addListener !== 'function') return runtime.interstitialListenerSetupPromise || 0;
+      runtime.interstitialListenerSetupPromise = (async () => {
+        const add = async (eventName, callback) => {
+          const registration = Promise.resolve().then(() => admob.addListener(eventName, callback));
+          try {
+            const handle = await withAdMobTimeout(registration, 3000, 'Google ' + eventName + ' listener registration');
+            if (!handle || typeof handle.remove !== 'function') throw new Error('Capacitor did not return a removable listener handle.');
+            runtime.interstitialListeners.push(handle);
+            return true;
+          } catch (error) {
+            registration.then(lateHandle => {
+              if (lateHandle && typeof lateHandle.remove === 'function') return lateHandle.remove();
+            }).catch(() => {});
+            console.warn('[NEXORA ads] Optional interstitial listener unavailable:', eventName, error);
+            reportAdMobDiagnostic('interstitial_listener_registration_failed', error);
+            return false;
+          }
+        };
+        const results = await Promise.all([
+          add('interstitialAdLoaded', () => {
+            runtime.interstitialReady = true;
+            runtime.interstitialPreparing = false;
+            console.info('[NEXORA ads] Feed interstitial is loaded and ready.');
+            reportAdMobDiagnostic('interstitial_loaded');
+            void maybeShowPendingFeedInterstitial('feed-ad-loaded');
+          }),
+          add('interstitialAdFailedToLoad', (error) => {
+            runtime.interstitialReady = false; runtime.interstitialPreparing = false;
+            console.warn('[NEXORA ads] Interstitial failed to load:', error);
+            reportAdMobDiagnostic('interstitial_load_failed', error);
+            scheduleInterstitialRetry();
+          }),
+          add('interstitialAdShowed', () => reportAdMobDiagnostic('interstitial_shown')),
+          add('interstitialAdDismissed', () => { reportAdMobDiagnostic('interstitial_dismissed'); finishInterstitialAd(true); }),
+          add('interstitialAdFailedToShow', (error) => {
+            console.warn('[NEXORA ads] Interstitial failed to show:', error);
+            reportAdMobDiagnostic('interstitial_show_failed', error);
+            finishInterstitialAd(false);
+          })
+        ]);
+        runtime.interstitialListenerRegistrationCount = results.filter(Boolean).length;
+        return runtime.interstitialListenerRegistrationCount;
+      })().finally(() => { runtime.interstitialListenerSetupPromise = null; });
+      return runtime.interstitialListenerSetupPromise;
     }
     // VIP subscriptions have been discontinued; the app remains free and ad-supported.
     function isVipEntitled() { return false; }
