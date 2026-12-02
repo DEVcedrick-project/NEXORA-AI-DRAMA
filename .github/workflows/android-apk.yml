@@ -277,7 +277,7 @@ jobs:
           )
           version = ".".join(str(part) for part in target)
           package["version"] = version
-          package_path.write_text(json.dumps(package, indent=2) + "\\n")
+          package_path.write_text(json.dumps(package, indent=2) + "\n")
 
           # Keep the lockfile's root package metadata aligned for reproducible installs.
           lock_path = Path("package-lock.json")
@@ -286,7 +286,7 @@ jobs:
               lock["version"] = version
               if isinstance(lock.get("packages"), dict) and isinstance(lock["packages"].get(""), dict):
                   lock["packages"][""]["version"] = version
-              lock_path.write_text(json.dumps(lock, indent=2) + "\\n")
+              lock_path.write_text(json.dumps(lock, indent=2) + "\n")
 
           html = Path("www/index.html")
           html_text = html.read_text()
@@ -299,11 +299,11 @@ jobs:
               raise SystemExit("Could not inject current app version into updater")
           html_text, profile_count = re.subn(
               r'(id="profile-app-version"[^>]*>)[^<]*(</strong>)',
-              rf'\\g<1>v{version}\\g<2>', html_text, count=1
+              rf'\g<1>v{version}\g<2>', html_text, count=1
           )
           html_text, badge_count = re.subn(
               r'(id="ota-version-badge"[^>]*>)[^<]*(</span>)',
-              rf'\\g<1>v{version} → v{version}\\g<2>', html_text, count=1
+              rf'\g<1>v{version} → v{version}\g<2>', html_text, count=1
           )
           print(f"Optional version labels updated: profile={profile_count}, OTA={badge_count}")
           html.write_text(html_text)
@@ -312,15 +312,15 @@ jobs:
           version_code = major * 1000000 + minor * 1000 + patch
           gradle = Path("android/app/build.gradle")
           gradle_text = gradle.read_text()
-          gradle_text, count = re.subn(r'versionCode\\s+\\d+', f'versionCode {version_code}', gradle_text, count=1)
+          gradle_text, count = re.subn(r'versionCode\s+\d+', f'versionCode {version_code}', gradle_text, count=1)
           if count != 1:
               raise SystemExit("Could not set Android versionCode")
-          gradle_text, count = re.subn(r'versionName\\s+"[^"]*"', f'versionName "{version}"', gradle_text, count=1)
+          gradle_text, count = re.subn(r'versionName\s+"[^"]*"', f'versionName "{version}"', gradle_text, count=1)
           if count != 1:
               raise SystemExit("Could not set Android versionName")
           gradle.write_text(gradle_text)
           with open(os.environ["GITHUB_OUTPUT"], "a") as output:
-              output.write(f"value={version}\\n")
+              output.write(f"value={version}\n")
           print(f"Automatically selected Android release version: {version} ({version_code})")
           PY
 
