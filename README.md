@@ -68,11 +68,11 @@ The app includes native FCM registration and active `nexora-push-register` and `
 
 ## Public website hosting
 
-- Public static website and episode-share landing page: https://devcedrick-project.github.io/NEXORA-AI-DRAMA/
+- Canonical public homepage and episode-share landing page: https://devcedrick-project.github.io/NEXORA-AI-DRAMA/ (episode parameters are handled by `docs/index.html`).
 - Privacy policy: https://devcedrick-project.github.io/NEXORA-AI-DRAMA/privacy.html
 - These pages are deployed from `docs/` by `.github/workflows/github-pages.yml` using GitHub Pages and GitHub Actions.
 - In repository Settings → Pages, set the build and deployment source to **GitHub Actions**. The first deployment will not publish until Pages is enabled for this repository.
-- Episode sharing uses the GitHub Pages landing page and the app deep link and Android intent link supplied in the share URL.
+- Episode sharing uses the canonical GitHub Pages homepage and the app deep link and Android intent link supplied in the share URL. The retired standalone `share-site/` deployment is not used.
 - GitHub Pages only hosts static files. It does not replace Supabase Edge Functions, Firebase services, video storage/CDN, or any trusted server-side wallet/reward verification. Those remain on their existing providers unless separately migrated and tested.
 
 
