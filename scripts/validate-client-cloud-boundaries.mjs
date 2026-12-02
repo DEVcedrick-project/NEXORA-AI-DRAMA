@@ -12,7 +12,7 @@ const viewerRuntimeFiles = [
 ];
 for (const path of viewerRuntimeFiles) {
   const content = fs.readFileSync(path, "utf8");
-  assert(!/(?:nexora[-_/ ]studio|studio-content-sync|studio-upload|vercel\\.app)/i.test(content),
+  assert(!/(?:nexora[-_/ ]studio|studio-content-sync|studio-upload|vercel\.app)/i.test(content),
     `Viewer runtime must not depend on retired Studio or Vercel services: ${path}`);
 }
 assert(fs.existsSync("scripts/firebase-runtime-entry.js") &&
