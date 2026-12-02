@@ -5080,6 +5080,25 @@ import { initializeApp, getApps, deleteApp } from "/vendor/firebase.js";
       }
     }
 
+    async function shareSeriesLink(seriesId) {
+      const payload = buildEpisodeSharePayload(seriesId);
+      if (!payload) {
+        showToast('Episode is not available to share.');
+        return;
+      }
+      if (typeof navigator.share === 'function') {
+        try {
+          await navigator.share({ title: payload.title, text: payload.text, url: payload.url });
+          showToast('Episode page ready to share!');
+          return;
+        } catch (error) {
+          if (error?.name === 'AbortError') return;
+          console.warn('[NEXORA share] Native share failed; trying clipboard.', error);
+        }
+      }
+      await copySeriesLink(seriesId);
+    }
+
     // =========================================================================
     // 10. ANIMATION LOOP (WITH EXCEPTION GUARD)
     // =========================================================================
