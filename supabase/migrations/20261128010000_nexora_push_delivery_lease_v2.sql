@@ -1,6 +1,6 @@
 -- NEXORA AI DRAMA only: additive v2 push-event lease and retry metadata.
--- Candidate migration for review; do not apply to production until the coordinated
--- worker successor and disposable-project tests are approved.
+-- Production rollout migration for the coordinated v2 push worker. The schema
+-- additions preserve the v1 RPC surface during the worker deployment transition.
 
 alter table public.nexora_push_events
   add column if not exists lease_expires_at timestamptz;
