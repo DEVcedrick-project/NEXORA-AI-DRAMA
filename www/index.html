@@ -925,7 +925,7 @@ import { initializeApp, getApps, deleteApp } from "/vendor/firebase.js";
 
     const APP_CURRENT_VERSION = 'v2.7.1';
     // ReelShort-style feed ads are capped to avoid constant interruptions.
-    const INTERSTITIAL_MIN_INTERVAL_MS = 2 * 60 * 1000;
+    const INTERSTITIAL_MIN_INTERVAL_MS = 0; // Honor the two-swipe placement; the separate daily cap still prevents excessive repeats.
     const INTERSTITIAL_MAX_PER_LOCAL_DAY = 8;
     const INTERSTITIAL_FREQUENCY_STORAGE_KEY = 'nexora_interstitial_frequency_v1';
     const APP_UPDATE_MANIFEST_URL = 'https://raw.githubusercontent.com/DEVcedrick-project/NEXORA-AI-DRAMA/main/update.json';
@@ -1086,6 +1086,7 @@ import { initializeApp, getApps, deleteApp } from "/vendor/firebase.js";
       discoverPreviewHls: null,
       feedSwipeCount: 0,
       feedAdPending: false,
+      feedTransitionPending: false,
       feedAdRetryTimer: null,
       lastSettledFeedSeriesId: '',
       rafId: null,
@@ -3008,7 +3009,14 @@ import { initializeApp, getApps, deleteApp } from "/vendor/firebase.js";
           event,
           platform: typeof window.Capacitor?.getPlatform === 'function' ? window.Capacitor.getPlatform() : 'web',
           appVersion: APP_CURRENT_VERSION,
-          consentStatus: String(state.admob.lastConsentStatus || 'unknown').slice(0, 32),
+          consentStatus: String(state.admob.lastConsentStatus || 'unknown').toLowerCase().replace(/[^a-z_]/g, '').slice(0, 32),
+          sdkInitialized: Boolean(state.admob.initialized),
+          canRequestAds: Boolean(state.admob.canRequestAds),
+          nativeAvailable: Boolean(state.admob.nativeAvailable),
+          interstitialReady: Boolean(runtime.interstitialReady),
+          rewardedPreloadReady: Boolean(runtime.rewardedPreload && runtime.rewardedPreload.uid === user.uid),
+          feedAdPending: Boolean(runtime.feedAdPending),
+          feedTransitionPending: Boolean(runtime.feedTransitionPending),
           errorCode: error?.code == null ? '' : String(error.code).slice(0, 60),
           errorDomain: error?.domain == null ? '' : String(error.domain).slice(0, 80),
           errorName: error?.name == null ? '' : String(error.name).slice(0, 60)
@@ -3039,20 +3047,24 @@ import { initializeApp, getApps, deleteApp } from "/vendor/firebase.js";
       const isNative = Boolean(window.Capacitor && typeof window.Capacitor.isNativePlatform === 'function' && window.Capacitor.isNativePlatform());
       if (!isNative || !admob) throw new Error('Native Google Mobile Ads plugin is unavailable.');
       state.admob.nativeAvailable = true;
-      if (state.admob.initialized && state.admob.canRequestAds) return admob;
+      if (state.admob.initialized && state.admob.canRequestAds) { reportAdMobDiagnostic('sdk_ready'); return admob; }
       if (runtime.admobInitInFlight) return runtime.admobInitInFlight;
       runtime.admobInitInFlight = (async () => {
         try {
           if (typeof admob.requestConsentInfo !== 'function') throw new Error('AdMob UMP consent API is unavailable. Update the native app plugin.');
           // UMP consent information must be refreshed on every cold app launch.
-          let consent = await admob.requestConsentInfo();
+          reportAdMobDiagnostic('consent_info_request_started');
+          let consent = await withAdMobTimeout(admob.requestConsentInfo(), 15000, 'Google consent information request');
+          reportAdMobDiagnostic('consent_info_request_completed');
           state.admob.lastConsentStatus = String(consent?.status || 'unknown');
           updateAdPrivacyOptionsEntryPoint(
             String(consent?.privacyOptionsRequirementStatus || '').toLowerCase() === 'required'
           );
           const consentStatus = state.admob.lastConsentStatus.toLowerCase();
           if (consent?.isConsentFormAvailable && consentStatus === 'required') {
-            consent = await admob.showConsentForm();
+            reportAdMobDiagnostic('consent_form_started');
+            consent = await withAdMobTimeout(admob.showConsentForm(), 20000, 'Google consent form');
+            reportAdMobDiagnostic('consent_form_completed');
             state.admob.lastConsentStatus = String(consent?.status || state.admob.lastConsentStatus);
             updateAdPrivacyOptionsEntryPoint(
               String(consent?.privacyOptionsRequirementStatus || '').toLowerCase() === 'required'
@@ -3063,8 +3075,10 @@ import { initializeApp, getApps, deleteApp } from "/vendor/firebase.js";
             throw new Error('Google UMP has not granted permission to request ads yet. Check the published AdMob privacy message and consent state.');
           }
           if (!state.admob.initialized) {
-            await admob.initialize();
+            reportAdMobDiagnostic('native_sdk_initialize_started');
+            await withAdMobTimeout(admob.initialize(), 10000, 'Google Mobile Ads SDK initialization');
             state.admob.initialized = true;
+            reportAdMobDiagnostic('native_sdk_initialize_completed');
           }
           state.admob.lastInitError = '';
           reportAdMobDiagnostic('sdk_ready');
@@ -3270,6 +3284,7 @@ import { initializeApp, getApps, deleteApp } from "/vendor/firebase.js";
         return false;
       }
       runtime.interstitialPreparing = true;
+      reportAdMobDiagnostic('interstitial_load_requested');
       const nativeLoad = Promise.resolve().then(() => admob.prepareInterstitial({ adId, isTesting: Boolean(state.admob.isTesting) }));
       runtime.interstitialNativeLoadPromise = nativeLoad;
       nativeLoad.then(
@@ -3278,6 +3293,7 @@ import { initializeApp, getApps, deleteApp } from "/vendor/firebase.js";
       );
       try {
         await withAdMobTimeout(nativeLoad, 15000, 'Google feed interstitial load');
+        reportAdMobDiagnostic('interstitial_load_request_resolved');
         runtime.interstitialReady = true;
         runtime.interstitialPreparing = false;
         if (runtime.interstitialRetryTimer) { clearTimeout(runtime.interstitialRetryTimer); runtime.interstitialRetryTimer = null; }
@@ -3287,13 +3303,14 @@ import { initializeApp, getApps, deleteApp } from "/vendor/firebase.js";
         runtime.interstitialReady = false;
         runtime.interstitialPreparing = false;
         console.warn('[NEXORA ads] Interstitial preload failed or timed out:', error);
+        reportAdMobDiagnostic('interstitial_load_request_failed', error);
         scheduleInterstitialRetry(runtime.interstitialNativeLoadPromise ? 15000 : 30000);
         return false;
       }
     }
 
     function maybeShowPendingFeedInterstitial(reason = 'feed-swipe') {
-      if (!runtime.feedAdPending || !runtime.interstitialReady || runtime.adInFlight
+      if (!runtime.feedAdPending || runtime.feedTransitionPending !== true || !runtime.interstitialReady || runtime.adInFlight
         || runtime.interstitialInFlight || state.activeMainTab !== 'foryou' || !state.activeSeriesId) return false;
 
       const frequency = getInterstitialFrequencyState();
@@ -3311,9 +3328,10 @@ import { initializeApp, getApps, deleteApp } from "/vendor/firebase.js";
 
       const activeId = state.activeSeriesId;
       runtime.pendingFeedActivationId = activeId;
-      const activeVideo = document.getElementById('video-' + activeId);
-      if (activeVideo && !activeVideo.paused) activeVideo.pause();
+      // Only present at the settled-slide boundary, before the new episode starts.
+      // A late Google load must never pause or interrupt an episode already playing.
       void showInterstitialIfReady(reason).then(shown => {
+        runtime.feedTransitionPending = false;
         if (shown) runtime.feedAdPending = false;
         // showInterstitialIfReady normally resumes the pending slide itself;
         // this fallback covers native SDKs that fail before a close callback.
@@ -3323,7 +3341,11 @@ import { initializeApp, getApps, deleteApp } from "/vendor/firebase.js";
           mountActiveEpisodeMedia(state.activeSeriesId || pendingId);
         }
       }).catch(error => {
+        runtime.feedTransitionPending = false;
         console.warn('[NEXORA ads] Pending feed interstitial attempt failed:', error);
+        const pendingId = runtime.pendingFeedActivationId || state.activeSeriesId;
+        runtime.pendingFeedActivationId = '';
+        if (pendingId && state.activeMainTab === 'foryou') mountActiveEpisodeMedia(pendingId);
       });
       return true;
     }
@@ -4825,12 +4847,17 @@ import { initializeApp, getApps, deleteApp } from "/vendor/firebase.js";
         // Preserve the slot through no-fill, slow-load, and cooldown windows.
         // The loaded/prepared callbacks retry it; it is not discarded on this swipe.
         if (runtime.interstitialInFlight) {
+          runtime.feedTransitionPending = false;
           runtime.pendingFeedActivationId = newId;
           return;
         }
         if (runtime.feedAdPending) {
           runtime.pendingFeedActivationId = newId;
+          runtime.feedTransitionPending = true;
           if (maybeShowPendingFeedInterstitial('feed-swipe')) return;
+          // No fill / cooldown: start playback now. Keep the slot pending for the
+          // next swipe, but do not let a late ad interrupt this episode.
+          runtime.feedTransitionPending = false;
         }
         mountActiveEpisodeMedia(newId);
       };
@@ -6364,6 +6391,7 @@ import { initializeApp, getApps, deleteApp } from "/vendor/firebase.js";
           if (runtime.rewardedNativeLoadPromise) {
             throw new Error('A previous Google rewarded load is still resolving. Wait for Google to finish before trying again.');
           }
+          reportAdMobDiagnostic('rewarded_load_requested');
           const nativeLoad = Promise.resolve().then(() => admob.prepareRewardVideoAd(options));
           runtime.rewardedNativeLoadPromise = nativeLoad;
           nativeLoad.then(
@@ -6371,6 +6399,7 @@ import { initializeApp, getApps, deleteApp } from "/vendor/firebase.js";
             () => { if (runtime.rewardedNativeLoadPromise === nativeLoad) runtime.rewardedNativeLoadPromise = null; }
           );
           const loaded = await withAdMobTimeout(nativeLoad, timeoutMs, 'Google rewarded ad load');
+          reportAdMobDiagnostic('rewarded_load_request_resolved');
           runtime.lastRewardedAdError = null;
           state.admob.lastAdError = '';
           state.admob.lastAdErrorCode = '';

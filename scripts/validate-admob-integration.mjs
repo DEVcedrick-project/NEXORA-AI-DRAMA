@@ -26,7 +26,9 @@ assert(html.includes('import { AdMob } from "/vendor/nexora-native-plugins.js";'
   "Viewer must import the bundled AdMob plugin so Capacitor registers it.");
 assert(/function getCapacitorAdMobPlugin\s*\(\)[\s\S]{0,700}AdMob\.initialize/.test(html),
   "AdMob bridge must prefer the explicitly imported plugin, not rely only on global plugin discovery.");
-assert(html.includes("await admob.requestConsentInfo()") && html.includes("await admob.initialize();")
+assert(html.includes("sdkInitialized: Boolean(state.admob.initialized)") && html.includes("interstitialReady: Boolean(runtime.interstitialReady)") && html.includes("feedTransitionPending: Boolean(runtime.feedTransitionPending)"), "Production AdMob diagnostics must include sanitized native readiness and feed transition state.");
+assert(html.includes("consent_info_request_started") && html.includes("native_sdk_initialize_started") && html.includes("Google consent information request") && html.includes("Google Mobile Ads SDK initialization"), "Consent and SDK native stages must be independently bounded and reported so a stalled UMP/native call is diagnosable.");
+assert(html.includes("withAdMobTimeout(admob.requestConsentInfo(), 15000") && html.includes("withAdMobTimeout(admob.initialize(), 10000")
   && !html.includes("admob.initialize({ initializeForTesting"),
   "Ad requests must wait for the consent flow and SDK initialization.");
 assert(html.includes("privacyOptionsRequirementStatus") && html.includes("updateAdPrivacyOptionsEntryPoint")
@@ -49,9 +51,11 @@ assert(html.includes("Math.min(5000, 2000 + attempt * 250)") && html.includes("a
   "Reward verification must tolerate delayed Google SSV callbacks for up to 24 bounded polling attempts.");
 assert(html.includes("getAdMobErrorText(nativeError)") && html.includes("nativeError.code"),
   "Rewarded ad failures must surface actionable native SDK diagnostics.");
+assert(html.includes("interstitial_load_requested") && html.includes("interstitial_load_request_resolved") && html.includes("interstitial_load_request_failed"), "Interstitial native load request, resolution, and failure must be distinguishable in production diagnostics.");
+assert(html.includes("rewarded_load_requested") && html.includes("rewarded_load_request_resolved"), "Rewarded native load request and promise resolution must be distinguishable from SDK load events.");
 assert(html.includes("prepareInterstitial") && html.includes("showInterstitial"),
   "Interstitial ad prepare/show flow must remain connected.");
-assert(html.includes("INTERSTITIAL_MIN_INTERVAL_MS = 2 * 60 * 1000") && html.includes("INTERSTITIAL_MAX_PER_LOCAL_DAY = 8") && html.includes("recordFeedInterstitialShown()"), "Feed interstitials must have a two-minute cooldown and a daily frequency cap.");
+assert(html.includes("INTERSTITIAL_MIN_INTERVAL_MS = 0") && html.includes("INTERSTITIAL_MAX_PER_LOCAL_DAY = 8") && html.includes("recordFeedInterstitialShown()"), "Feed interstitials must honor every second completed swipe without a hidden two-minute cooldown, while retaining the daily cap.");
 assert(html.includes("function canShowFeedInterstitial()") && html.includes("!canShowFeedInterstitial()"), "Feed interstitial presentation must respect frequency caps before opening.");
 assert(html.includes("withAdMobTimeout(nativeLoad, 15000, 'Google feed interstitial load')") && html.includes("runtime.interstitialNativeLoadPromise"), "Interstitial native loading must time out visibly and prevent overlapping native SDK loads.");
 assert(html.includes("SDK READY · AD NOT LOADED") && html.includes("REWARDED AD READY") && html.includes("Rewarded Ready"), "The profile must distinguish SDK initialization from an actually preloaded rewarded video.");
@@ -101,6 +105,7 @@ assert(html.includes("document.addEventListener('click'") && html.includes("even
 assert(html.includes("body: JSON.stringify({ action: 'status', customData: session.customData })") && html.includes("statusPayload.status === 'credited'"), "Reward completion must be confirmed against the exact server-side AdMob session, not a local balance guess.");
 assert(html.includes("wallet.dailyAdCount") && html.includes("state.verifiedAdCount"), "Daily and lifetime verified-ad progress must hydrate from the account wallet.");
 assert(html.includes("shouldShowFeedAd") && html.includes("runtime.feedSwipeCount % 2 === 0") && html.includes("runtime.feedAdPending = true") && html.includes("function maybeShowPendingFeedInterstitial") && html.includes("feed-ad-loaded") && html.includes("feed-ad-prepared") && html.includes("if (shown) runtime.feedAdPending = false"), "Feed interstitials must trigger on every second completed swipe and retry the retained slot when Google finishes loading an ad.");
+assert(html.includes("runtime.feedTransitionPending !== true") && html.includes("runtime.feedTransitionPending = false") && html.includes("Only present at the settled-slide boundary") && !html.includes("const activeVideo = document.getElementById('video-' + activeId);\n      if (activeVideo && !activeVideo.paused) activeVideo.pause();"), "A delayed interstitial must never interrupt an episode after playback has started; only show at a settled-slide transition.");
 assert(html.includes("Episodes 1–3 are free. Unlock later episodes for 30 Coins, or watch a rewarded ad to earn 5 Coins.") && !html.includes("earn 10 Coins"), "Episode unlock copy must match the 30-coin price and five-coin reward.");
 assert(html.includes("runtime.adInFlight = true;") && html.includes("if (runtime.adInFlight)"), "Rewarded-ad requests must lock before network work to prevent duplicate taps.");
 assert(html.includes("String(session.userId) !== String(user.uid)") && html.includes("ssv: { userId: session.userId, customData: session.customData }"), "SSV reward sessions must remain bound to the authenticated user.");

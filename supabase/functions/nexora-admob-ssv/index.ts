@@ -193,12 +193,17 @@ async function claimWatchEarn(userId: string, sessionId: string) {
 }
 const CLIENT_DIAGNOSTIC_EVENTS = new Set([
   "sdk_ready", "sdk_init_failed",
+  "consent_info_request_started", "consent_info_request_completed",
+  "consent_form_started", "consent_form_completed",
+  "native_sdk_initialize_started", "native_sdk_initialize_completed",
   "interstitial_loaded", "interstitial_load_failed", "interstitial_shown",
   "interstitial_show_requested", "interstitial_show_failed", "interstitial_dismissed",
+  "interstitial_load_requested", "interstitial_load_request_resolved", "interstitial_load_request_failed",
   "feed_interstitial_slot",
   "rewarded_loaded", "rewarded_shown", "rewarded_load_failed",
   "rewarded_show_failed", "rewarded_tap", "rewarded_show_requested",
   "rewarded_earned", "rewarded_flow_failed", "rewarded_dismissed",
+  "rewarded_load_requested", "rewarded_load_request_resolved",
 ]);
 
 function handleClientDiagnostic(body: Record<string, unknown>) {
@@ -209,15 +214,24 @@ function handleClientDiagnostic(body: Record<string, unknown>) {
   const platformValue = String(body.platform || "unknown");
   const platform = ["android", "ios", "web"].includes(platformValue) ? platformValue : "unknown";
   const appVersion = String(body.appVersion || "").slice(0, 32);
-  const consentValue = String(body.consentStatus || "unknown");
+  const consentValue = String(body.consentStatus || "unknown").trim().toLowerCase().replace(/[^a-z_]/g, "");
   const consentStatus = ["unknown", "required", "not_required", "obtained", "available"].includes(consentValue)
     ? consentValue : "other";
   const errorCode = String(body.errorCode || "").slice(0, 60);
   const errorDomain = String(body.errorDomain || "").slice(0, 80);
   const errorName = String(body.errorName || "").slice(0, 60);
+  const sdkInitialized = body.sdkInitialized === true;
+  const canRequestAds = body.canRequestAds === true;
+  const nativeAvailable = body.nativeAvailable === true;
+  const interstitialReady = body.interstitialReady === true;
+  const rewardedPreloadReady = body.rewardedPreloadReady === true;
+  const feedAdPending = body.feedAdPending === true;
+  const feedTransitionPending = body.feedTransitionPending === true;
   // Never log Firebase UIDs, names, emails, tokens, or ad payloads.
   console.info("[nexora-admob-ssv] client AdMob diagnostic", {
     event, platform, appVersion, consentStatus,
+    sdkInitialized, canRequestAds, nativeAvailable,
+    interstitialReady, rewardedPreloadReady, feedAdPending, feedTransitionPending,
     errorCode: errorCode || null,
     errorDomain: errorDomain || null,
     errorName: errorName || null,
