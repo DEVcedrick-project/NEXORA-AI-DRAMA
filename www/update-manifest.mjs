@@ -23,13 +23,13 @@ export function normalizeNexoraUpdateManifest(manifest) {
   if (!/^v?\d+\.\d+\.\d+$/.test(rawVersion)) {
     throw new TypeError("The official update manifest has an invalid version.");
   }
-  const version = rawVersion.startsWith("v") ? rawVersion : \`v\${rawVersion}\`;
+  const version = rawVersion.startsWith("v") ? rawVersion : "v" + rawVersion;
   const downloadUrl = String(manifest.downloadUrl ?? "").trim();
   let parsedUrl;
   try { parsedUrl = new URL(downloadUrl); }
   catch { throw new TypeError("The official update manifest has an invalid download URL."); }
 
-  const expectedPath = \`/\${RELEASE_REPOSITORY}/releases/download/\${version}/NEXORA-AI-DRAMA-release.apk\`;
+  const expectedPath = "/" + RELEASE_REPOSITORY + "/releases/download/" + version + "/NEXORA-AI-DRAMA-release.apk";
   if (parsedUrl.protocol !== "https:" ||
       parsedUrl.hostname !== "github.com" ||
       parsedUrl.username || parsedUrl.password || parsedUrl.port ||
@@ -43,7 +43,7 @@ export function normalizeNexoraUpdateManifest(manifest) {
   }
   return {
     version,
-    title: String(manifest.title || \`NEXORA AI DRAMA \${version}\`).slice(0, 120),
+    title: String(manifest.title || ("NEXORA AI DRAMA " + version)).slice(0, 120),
     notes: String(manifest.notes || "Performance improvements and fixes.").slice(0, 1000),
     downloadUrl,
     sha256,
