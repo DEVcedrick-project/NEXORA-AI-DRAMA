@@ -71,6 +71,8 @@ jobs:
         with:
           node-version: '22'
 
+      - name: Verify official update manifest and permission recovery
+        run: npm run test:update-system
       - name: Verify secure daily check-in and episode share links
         run: npm run test:daily-checkin-share
       - name: Verify playback, memory and ad continuity safeguards
