@@ -27,7 +27,7 @@ assert(html.includes('import { AdMob } from "/vendor/nexora-native-plugins.js";'
 assert(/function getCapacitorAdMobPlugin\s*\(\)[\s\S]{0,700}AdMob\.initialize/.test(html),
   "AdMob bridge must prefer the explicitly imported plugin, not rely only on global plugin discovery.");
 assert(html.includes("consent_info_request_started") && html.includes("native_sdk_initialize_started") && html.includes("Google consent information request") && html.includes("Google Mobile Ads SDK initialization"), "Consent and SDK native stages must be independently bounded and reported so a stalled UMP/native call is diagnosable.");
-assert(html.includes("await admob.requestConsentInfo()") && html.includes("await admob.initialize();")
+assert(html.includes("withAdMobTimeout(admob.requestConsentInfo(), 15000") && html.includes("withAdMobTimeout(admob.initialize(), 10000")
   && !html.includes("admob.initialize({ initializeForTesting"),
   "Ad requests must wait for the consent flow and SDK initialization.");
 assert(html.includes("privacyOptionsRequirementStatus") && html.includes("updateAdPrivacyOptionsEntryPoint")
