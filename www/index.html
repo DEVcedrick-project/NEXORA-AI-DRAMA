@@ -1086,6 +1086,7 @@ import { initializeApp, getApps, deleteApp } from "/vendor/firebase.js";
       discoverPreviewHls: null,
       feedSwipeCount: 0,
       feedAdPending: false,
+      feedAdRetryTimer: null,
       lastSettledFeedSeriesId: '',
       rafId: null,
       lastFrameTime: 0,
@@ -3162,6 +3163,9 @@ import { initializeApp, getApps, deleteApp } from "/vendor/firebase.js";
         runtime.interstitialReady = true;
         runtime.interstitialPreparing = false;
         console.info('[NEXORA ads] Feed interstitial is loaded and ready.');
+        // A two-swipe slot can become pending while Google is still filling.
+        // Retry as soon as a real ad is loaded instead of waiting for two more swipes.
+        void maybeShowPendingFeedInterstitial('feed-ad-loaded');
       });
       await add('interstitialAdFailedToLoad', (error) => {
         runtime.interstitialReady = false; runtime.interstitialPreparing = false;
@@ -3239,6 +3243,7 @@ import { initializeApp, getApps, deleteApp } from "/vendor/firebase.js";
         runtime.interstitialReady = true;
         runtime.interstitialPreparing = false;
         if (runtime.interstitialRetryTimer) { clearTimeout(runtime.interstitialRetryTimer); runtime.interstitialRetryTimer = null; }
+        void maybeShowPendingFeedInterstitial('feed-ad-prepared');
         return true;
       } catch (error) {
         runtime.interstitialReady = false;
@@ -3247,6 +3252,42 @@ import { initializeApp, getApps, deleteApp } from "/vendor/firebase.js";
         scheduleInterstitialRetry(runtime.interstitialNativeLoadPromise ? 15000 : 30000);
         return false;
       }
+    }
+
+    function maybeShowPendingFeedInterstitial(reason = 'feed-swipe') {
+      if (!runtime.feedAdPending || !runtime.interstitialReady || runtime.adInFlight
+        || runtime.interstitialInFlight || state.activeMainTab !== 'foryou' || !state.activeSeriesId) return false;
+
+      const frequency = getInterstitialFrequencyState();
+      if (frequency.count >= INTERSTITIAL_MAX_PER_LOCAL_DAY) return false;
+      if (!canShowFeedInterstitial()) {
+        const waitMs = Math.max(1000, INTERSTITIAL_MIN_INTERVAL_MS - (Date.now() - frequency.lastShownAt));
+        if (!runtime.feedAdRetryTimer) {
+          runtime.feedAdRetryTimer = window.setTimeout(() => {
+            runtime.feedAdRetryTimer = null;
+            void maybeShowPendingFeedInterstitial('feed-cooldown-expired');
+          }, waitMs);
+        }
+        return false;
+      }
+
+      const activeId = state.activeSeriesId;
+      runtime.pendingFeedActivationId = activeId;
+      const activeVideo = document.getElementById('video-' + activeId);
+      if (activeVideo && !activeVideo.paused) activeVideo.pause();
+      void showInterstitialIfReady(reason).then(shown => {
+        if (shown) runtime.feedAdPending = false;
+        // showInterstitialIfReady normally resumes the pending slide itself;
+        // this fallback covers native SDKs that fail before a close callback.
+        if (runtime.pendingFeedActivationId && state.activeMainTab === 'foryou') {
+          const pendingId = runtime.pendingFeedActivationId;
+          runtime.pendingFeedActivationId = '';
+          mountActiveEpisodeMedia(state.activeSeriesId || pendingId);
+        }
+      }).catch(error => {
+        console.warn('[NEXORA ads] Pending feed interstitial attempt failed:', error);
+      });
+      return true;
     }
 
     function finishInterstitialAd(shown) {
@@ -4447,7 +4488,7 @@ import { initializeApp, getApps, deleteApp } from "/vendor/firebase.js";
                   <button type="button" data-no-swipe="true" onclick="event.stopPropagation(); unlockEpisodeWithCoins('${series.id}', ${ep.num})" class="w-full py-2.5 px-4 rounded-2xl bg-gradient-to-r from-[#ff2e63] to-violet-600 text-white font-black text-xs shadow-lg">
                     🪙 Unlock with 30 Coins (Bal: ${getTotalCoins()})
                   </button>
-                  <button type="button" data-no-swipe="true" onclick="event.stopPropagation(); triggerRewardedAd(event)" data-idle-label="▶ Watch Ad to Earn 5 Coins" data-busy-label="Preparing Google Ad…" class="rewarded-ad-trigger w-full py-2.5 px-4 rounded-2xl bg-zinc-900 hover:bg-zinc-800 border border-amber-500/40 text-amber-300 font-extrabold text-xs">
+                  <button type="button" data-no-swipe="true" data-idle-label="▶ Watch Ad to Earn 5 Coins" data-busy-label="Preparing Google Ad…" class="rewarded-ad-trigger w-full py-2.5 px-4 rounded-2xl bg-zinc-900 hover:bg-zinc-800 border border-amber-500/40 text-amber-300 font-extrabold text-xs">
                     ▶ Watch Ad to Earn 5 Coins
                   </button>
                 </div>
@@ -4739,24 +4780,15 @@ import { initializeApp, getApps, deleteApp } from "/vendor/firebase.js";
         runtime.isPaused = false;
         const shouldShowFeedAd = runtime.feedSwipeCount > 0 && runtime.feedSwipeCount % 2 === 0;
         if (shouldShowFeedAd) runtime.feedAdPending = true;
-        // A no-fill or late preload must not silently consume the two-swipe
-        // ad slot. Keep it pending until a later eligible settled boundary.
+        // Preserve the slot through no-fill, slow-load, and cooldown windows.
+        // The loaded/prepared callbacks retry it; it is not discarded on this swipe.
         if (runtime.interstitialInFlight) {
           runtime.pendingFeedActivationId = newId;
           return;
         }
-        if (runtime.feedAdPending && runtime.interstitialReady && !runtime.adInFlight) {
-          const outgoingVideo = previousId ? document.getElementById(`video-${previousId}`) : null;
-          if (outgoingVideo && !outgoingVideo.paused) outgoingVideo.pause();
+        if (runtime.feedAdPending) {
           runtime.pendingFeedActivationId = newId;
-          void showInterstitialIfReady('feed-swipe').then(shown => {
-            if (shown) runtime.feedAdPending = false;
-            if (!runtime.pendingFeedActivationId) return;
-            const latestId = state.activeSeriesId || runtime.pendingFeedActivationId;
-            runtime.pendingFeedActivationId = '';
-            if (latestId && state.activeMainTab === 'foryou') mountActiveEpisodeMedia(latestId);
-          });
-          return;
+          if (maybeShowPendingFeedInterstitial('feed-swipe')) return;
         }
         mountActiveEpisodeMedia(newId);
       };
@@ -6858,10 +6890,10 @@ import { initializeApp, getApps, deleteApp } from "/vendor/firebase.js";
       handleResetAppDataClick
     });
 
-    // Use a single delegated click handler for the one remaining rewarded-ad button.
-    // The daily-limit label is informational; only an active ad flow disables tapping.
+    // Route every rewarded-ad entry point through one module-safe delegated handler.
+    // Inline HTML cannot directly call functions scoped inside this ES module.
     document.addEventListener('click', (event) => {
-      const button = event.target?.closest?.('#rewarded-ad-button');
+      const button = event.target?.closest?.('.rewarded-ad-trigger');
       if (!button) return;
       event.preventDefault();
       event.stopImmediatePropagation();
