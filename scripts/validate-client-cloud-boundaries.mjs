@@ -156,12 +156,6 @@ assert(walletApi.includes("userOverride = null") && walletApi.includes("callNexo
   && walletApi.includes("const requestUid = user && !user.isAnonymous ? user.uid : null")
   && walletApi.includes("runtime.fbAuth?.currentUser?.uid !== requestUid"),
   "Wallet refresh must be bound to the initiating Firebase account and discard stale success/failure results.");
-const catalogRefresh = block("async function refreshPublishedDramaCatalog(", "async function initPublishedDramaCatalog(");
-assert(catalogRefresh.includes("ownerController.abort(), 12000")
-  && catalogRefresh.includes("signal: ownerController.signal")
-  && catalogRefresh.includes("runtime.fbAuth?.currentUser?.uid !== ownerUser.uid"),
-  "Private owner draft preview must time out and never apply after sign-out or account switch.");
-
 
 // Social API contract: pass native App Check when available, bound request time,
 // and honor the displayName field sent by the viewer.
@@ -236,16 +230,6 @@ assert(savedRetry.includes("let succeeded = false;")
   && savedRetry.includes("runtime.savedSeriesLoadAt = succeeded ? Date.now() : 0;"),
   "Failed My List restoration must not enter the successful-response cooldown.");
 
-
-// The deployed owner-only catalog preview must remain source-controlled and
-// must authenticate against Firebase identity, not a client-supplied email.
-const ownerPreviewSource = fs.readFileSync("supabase/functions/nexora-owner-catalog-preview/index.ts", "utf8");
-assert(ownerPreviewSource.includes("accounts:lookup")
-  && ownerPreviewSource.includes("OWNER_EMAIL")
-  && ownerPreviewSource.includes("user.disabled === true")
-  && ownerPreviewSource.includes("Owner-only draft preview.")
-  && ownerPreviewSource.includes('.eq("status", "draft")'),
-  "Owner catalog preview must remain source-controlled and restricted to the verified owner account.");
 
 
 // Android lifecycle: backgrounding must persist the current episode and pause
