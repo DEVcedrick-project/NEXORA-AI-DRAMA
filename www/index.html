@@ -889,6 +889,7 @@ import { initializeApp, getApps, deleteApp } from "/vendor/firebase.js";
     } from "/vendor/firebase.js";
     import { getDatabase, ref, get, onValue, update, serverTimestamp } from "/vendor/firebase.js";
     import { createClient } from "/vendor/supabase.js";
+    import { normalizeNexoraUpdateManifest } from "./update-manifest.js";
 
     // =========================================================================
     // PRE-CONFIGURED DEFAULT KEYS (PASTE YOUR PRODUCTION KEYS HERE FOR APK)
@@ -930,6 +931,9 @@ import { initializeApp, getApps, deleteApp } from "/vendor/firebase.js";
     const APP_UPDATE_MANIFEST_URL = 'https://raw.githubusercontent.com/DEVcedrick-project/NEXORA-AI-DRAMA/main/update.json';
     const NEXORA_UPDATE_WEBSITE_URL = 'https://devcedrick-project.github.io/update.html';
     const APP_UPDATE_CHECK_INTERVAL_MS = 30 * 60 * 1000;
+    const OTA_PERMISSION_PENDING_KEY = "nexora_update_permission_pending_v1";
+    let updateDeepLinkInFlight = false;
+    let updatePermissionResumeInFlight = false;
     let updateCheckInFlight = null;
     let lastPromptedUpdateVersion = '';
     const STORAGE_KEY = 'nexora_ai_drama_cloud_v6';
@@ -1619,23 +1623,29 @@ import { initializeApp, getApps, deleteApp } from "/vendor/firebase.js";
             signal: controller.signal
           });
           if (!response.ok) throw new Error(`Update check failed (${response.status})`);
-          const manifest = await response.json();
-          const version = String(manifest.version || '').trim();
-          const downloadUrl = String(manifest.downloadUrl || '').trim();
-          const sha256 = String(manifest.sha256 || '').trim().toLowerCase();
-          if (!/^v?\d+\.\d+\.\d+$/.test(version) || !/^https:\/\//i.test(downloadUrl) || !/^[a-f0-9]{64}$/.test(sha256)) {
-            throw new Error('The update manifest is incomplete or invalid.');
-          }
+          const manifest = normalizeNexoraUpdateManifest(await response.json());
+          const version = manifest.version;
+          const downloadUrl = manifest.downloadUrl;
+          const sha256 = manifest.sha256;
           if (compareAppVersions(version, APP_CURRENT_VERSION) <= 0) {
             state.pendingOtaUpdate = null;
+            const previousCount = state.notifications.length;
+            state.notifications = state.notifications.filter(item => {
+              if (item.type !== 'update' && item.type !== 'app_update') return true;
+              return compareAppVersions(item.version || "0.0.0", APP_CURRENT_VERSION) > 0;
+            });
+            if (state.notifications.length !== previousCount) {
+              saveAppState();
+              syncNotificationBadge();
+            }
             return false;
           }
 
-          const normalizedVersion = version.startsWith('v') ? version : `v${version}`;
+          const normalizedVersion = version;
           state.pendingOtaUpdate = {
             version: normalizedVersion,
-            title: String(manifest.title || 'NEXORA AI DRAMA update').slice(0, 120),
-            notes: String(manifest.notes || 'Performance improvements and new features.').slice(0, 1000),
+            title: manifest.title,
+            notes: manifest.notes,
             downloadUrl,
             sha256
           };
@@ -1860,14 +1870,17 @@ import { initializeApp, getApps, deleteApp } from "/vendor/firebase.js";
         const result = await NexoraUpdater.downloadAndInstall({ url: target.downloadUrl, sha256: target.sha256 });
         if (result?.status === 'permission_required') {
           runtime.updatePermissionPending = true;
+          try { localStorage.setItem(OTA_PERMISSION_PENDING_KEY, target.version); } catch (_error) {}
           if (progBox) progBox.classList.add('hidden');
           if (btnsBox) btnsBox.classList.remove('hidden');
-          showToast('Allow NEXORA to install updates. The download will resume automatically when you return.');
-          return;
+          showToast('Allow NEXORA to install updates. The update will resume when you return.');
+          return result;
         }
         if (!['downloading', 'completed'].includes(result?.status)) {
           throw new Error('Android did not start the update download.');
         }
+        runtime.updatePermissionPending = false;
+        try { localStorage.removeItem(OTA_PERMISSION_PENDING_KEY); } catch (_error) {}
         // Pause only after Android confirms the download started (not while requesting install permission).
         savePlaybackForUpdate();
         if (progressLabel) progressLabel.textContent = result.status === 'completed' ? 'Verified update already downloaded. Preparing installer…' : 'Downloading update securely…';
@@ -1884,31 +1897,58 @@ import { initializeApp, getApps, deleteApp } from "/vendor/firebase.js";
       } catch (error) {
         if (progBox) progBox.classList.add('hidden');
         if (btnsBox) btnsBox.classList.remove('hidden');
+        runtime.updatePermissionPending = false;
+        try { localStorage.removeItem(OTA_PERMISSION_PENDING_KEY); } catch (_error) {}
         showToast(error?.message || 'Could not start the in-app update. Please try again.');
         console.error('[NEXORA Updater]', error);
+        return null;
       }
     }
 
-    // Android returns to the WebView after the user grants install permission in Settings.
-    // Resume the selected update automatically instead of making the user press Update again.
+    // Persist the permission handoff so Android process recreation in Settings
+    // cannot strand a viewer on the update dialog without resuming the download.
+    async function resumePendingOtaPermission() {
+      if (updatePermissionResumeInFlight || !window.Capacitor?.isNativePlatform?.()) return false;
+      let pendingVersion = '';
+      try { pendingVersion = localStorage.getItem(OTA_PERMISSION_PENDING_KEY) || ''; } catch (_error) {}
+      if (!pendingVersion && !runtime.updatePermissionPending) return false;
+      updatePermissionResumeInFlight = true;
+      try {
+        const { NexoraUpdater } = await import('./vendor/nexora-native-plugins.js');
+        const permission = await NexoraUpdater.checkInstallPermission();
+        if (!permission?.granted) {
+          runtime.updatePermissionPending = true;
+          showToast('Allow NEXORA to install updates, then return to the app.');
+          return false;
+        }
+        runtime.updatePermissionPending = false;
+        try { localStorage.removeItem(OTA_PERMISSION_PENDING_KEY); } catch (_error) {}
+        const available = await checkForSystemUpdatesNow(false);
+        if (!available || !state.pendingOtaUpdate) {
+          showToast('NEXORA is already up to date.');
+          return false;
+        }
+        await applySafeOtaSystemUpdate();
+        return true;
+      } catch (error) {
+        console.warn('[NEXORA Updater] Could not resume after install permission', error);
+        showToast('Return to NEXORA and tap Update Now to retry.');
+        return false;
+      } finally {
+        updatePermissionResumeInFlight = false;
+      }
+    }
+
     document.addEventListener('visibilitychange', async () => {
       if (document.hidden || !window.Capacitor?.isNativePlatform?.()) return;
       try {
         const { NexoraUpdater } = await import('./vendor/nexora-native-plugins.js');
-        // The installer may have been cancelled. Clear the native launch guard
-        // only after Android returns focus, so a second intentional tap can retry.
+        // Reset only when returning from Android's installer/Settings; the updater
+        // keeps its single active download slot and validates it before any retry.
         await NexoraUpdater.resetInstallLaunchState();
-        if (!runtime.updatePermissionPending) return;
-        const permission = await NexoraUpdater.checkInstallPermission();
-        if (!permission?.granted) {
-          showToast('NEXORA still needs permission to install APK updates.');
-          return;
-        }
-        runtime.updatePermissionPending = false;
-        await applySafeOtaSystemUpdate();
+        await resumePendingOtaPermission();
       } catch (error) {
         console.warn('[NEXORA Updater] Could not resume after install permission', error);
-        showToast('Return to NEXORA and tap Update Now to retry.');
       }
     });
 
@@ -4942,17 +4982,25 @@ import { initializeApp, getApps, deleteApp } from "/vendor/firebase.js";
       try { parsed = new URL(rawUrl); } catch (_error) { return false; }
       if (parsed.protocol !== 'nexora:' || parsed.hostname !== 'update') return false;
       if (!window.Capacitor?.isNativePlatform?.()) return false;
-      showToast('Checking the latest NEXORA update…');
-      const available = await checkForSystemUpdatesNow(false);
-      if (!available || !state.pendingOtaUpdate) {
-        showToast('NEXORA is already up to date.');
+      if (updateDeepLinkInFlight) return true;
+      updateDeepLinkInFlight = true;
+      try {
+        showToast('Checking the latest NEXORA update…');
+        const available = await checkForSystemUpdatesNow(false);
+        if (!available || !state.pendingOtaUpdate) {
+          try { localStorage.removeItem(OTA_PERMISSION_PENDING_KEY); } catch (_error) {}
+          showToast('NEXORA is already up to date.');
+          return true;
+        }
+        openOtaUpdateModal();
+        // The website button is explicit consent to begin this update. Persist
+        // the handoff before Android may open its per-app install permission page.
+        try { localStorage.setItem(OTA_PERMISSION_PENDING_KEY, state.pendingOtaUpdate.version); } catch (_error) {}
+        await applySafeOtaSystemUpdate();
         return true;
+      } finally {
+        updateDeepLinkInFlight = false;
       }
-      openOtaUpdateModal();
-      // The website's UPDATE NOW action is an explicit user request. Continue
-      // into the same verified native download/progress/installer flow.
-      await applySafeOtaSystemUpdate();
-      return true;
     }
 
     async function initNexoraEpisodeDeepLinks() {
@@ -6929,7 +6977,9 @@ import { initializeApp, getApps, deleteApp } from "/vendor/firebase.js";
         window.setInterval(() => {
           if (document.visibilityState === 'visible') checkForSystemUpdatesNow(true);
         }, APP_UPDATE_CHECK_INTERVAL_MS);
-      }, 1200);
+        // Recover a pending install-permission handoff after Android process recreation.
+        void resumePendingOtaPermission();
+      }, 1500);
     }
     window.addEventListener('resize', () => {
       redrawActiveCanvasNow();
