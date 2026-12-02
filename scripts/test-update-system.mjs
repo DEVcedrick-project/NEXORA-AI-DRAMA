@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { normalizeNexoraUpdateManifest, compareNexoraVersions } from "../www/update-manifest.js";
+import { normalizeNexoraUpdateManifest, compareNexoraVersions } from "../www/update-manifest.mjs";
 
 const hash = "a".repeat(64);
 const valid = {
