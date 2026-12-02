@@ -193,10 +193,10 @@ async function claimWatchEarn(userId: string, sessionId: string) {
 }
 const CLIENT_DIAGNOSTIC_EVENTS = new Set([
   "sdk_ready", "sdk_init_failed",
-  "interstitial_loaded", "interstitial_load_failed",
+  "interstitial_loaded", "interstitial_load_failed", "interstitial_show_requested", "interstitial_show_failed", "interstitial_dismissed", "feed_interstitial_slot",
   "rewarded_loaded", "rewarded_shown", "rewarded_load_failed",
   "rewarded_show_failed", "rewarded_tap", "rewarded_show_requested",
-  "rewarded_earned", "rewarded_flow_failed",
+  "rewarded_earned", "rewarded_flow_failed", "rewarded_dismissed",
 ]);
 
 function handleClientDiagnostic(body: Record<string, unknown>) {
