@@ -3,8 +3,8 @@ import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { join, relative } from "node:path";
 import { execFileSync } from "node:child_process";
 
-// Keep the public viewer free of Studio product branding and modules. Avoid
-// treating generic "studio" words inside bundled third-party SDKs as app code.
+// Match product-specific names and module identifiers, not generic uses of
+// the word "studio" in third-party SDK documentation.
 const forbiddenText = /nexora[\s._/-]*studio|studio[\s._/-]*(?:v\d+|admin|management|html|js|css)|com\.example\.studio/i;
 const forbiddenPath = /(?:^|[\\/])studio(?:[\\/._-]|$)|nexora[\s._/-]*studio|com\.example\.studio/i;
 const scannedExtensions = new Set([
@@ -48,11 +48,9 @@ for (const root of sourceRoots) {
     const ext = path.slice(path.lastIndexOf(".")).toLowerCase();
     if (!scannedExtensions.has(ext)) continue;
     const normalized = relative(process.cwd(), path).replaceAll("\\", "/");
-    // Third-party SDK bundles are not app-owned UI/modules; still scan their
-    // archive paths, but do not match generic SDK documentation strings.
-    if (!normalized.split("/").includes("vendor")) {
-      assertClean(normalized, readFileSync(path, "utf8"));
-    }
+    // Apply the product-specific detector to vendor bundles too. The matcher
+    // deliberately avoids generic "studio" terms that caused the old false positive.
+    assertClean(normalized, readFileSync(path, "utf8"));
     sourceFiles++;
   }
 }
@@ -63,18 +61,19 @@ const entries = execFileSync("unzip", ["-Z1", apk], { encoding: "utf8" })
   .split(/\r?\n/).filter(Boolean);
 assert(entries.length > 0, "APK archive is empty.");
 let apkFiles = 0;
+let dexFiles = 0;
 for (const entry of entries) {
   assertClean("APK entry " + entry, entry, forbiddenPath);
   const ext = entry.slice(entry.lastIndexOf(".")).toLowerCase();
   if (!scannedExtensions.has(ext)) continue;
-  // DEX/native binaries and vendor bundles can contain arbitrary SDK text.
-  // Inspect app-readable text assets; archive paths are checked for every entry.
-  if (entry.includes("/vendor/") || /^classes(?:\d+)?\.dex$/.test(entry)) continue;
+  // Scan DEX bytecode as raw Latin-1 so embedded class/string constants are
+  // checked, not just readable assets. Also inspect bundled vendor JS.
   const bytes = execFileSync("unzip", ["-p", apk, entry], { maxBuffer: 64 * 1024 * 1024 });
   assertClean("APK content " + entry, bytes.toString("latin1"));
+  if (/^classes(?:\d+)?\.dex$/.test(entry)) dexFiles++;
   apkFiles++;
 }
 
 assert(entries.includes("AndroidManifest.xml"), "APK is missing AndroidManifest.xml.");
-assert(entries.some((entry) => /^classes(?:\d+)?\.dex$/.test(entry)), "APK is missing DEX bytecode.");
-console.log("PASS: no Studio paths or branded content found in " + sourceFiles + " source/generated files and " + apkFiles + " APK text entries (" + entries.length + " total archive entries).");
+assert(dexFiles > 0, "APK is missing DEX bytecode.");
+console.log("PASS: no Studio paths or branded content found in " + sourceFiles + " source/generated files and " + apkFiles + " APK text/DEX entries (" + entries.length + " total archive entries).");
