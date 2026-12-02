@@ -210,3 +210,10 @@ assert(ssv.includes("CLIENT_DIAGNOSTIC_EVENTS")
   && ssv.includes('body.action === "client_diagnostic"')
   && ssv.includes("Never log Firebase UIDs, names, emails, tokens, or ad payloads."),
   "The SSV endpoint must accept only allowlisted, authenticated AdMob diagnostics without recording personal identifiers.");
+
+const emittedAdMobEvents = new Set([...html.matchAll(/reportAdMobDiagnostic\(\s*['"]([^'"]+)['"]/g)].map(match => match[1]));
+const diagnosticAllowlistBlock = ssv.slice(ssv.indexOf("const CLIENT_DIAGNOSTIC_EVENTS"), ssv.indexOf("function handleClientDiagnostic"));
+const acceptedAdMobEvents = new Set([...diagnosticAllowlistBlock.matchAll(/"([a-z0-9_]+)"/g)].map(match => match[1]));
+const missingDiagnosticEvents = [...emittedAdMobEvents].filter(event => !acceptedAdMobEvents.has(event));
+assert(missingDiagnosticEvents.length === 0,
+  "Every client AdMob diagnostic event must be accepted by the authenticated SSV endpoint. Missing: " + missingDiagnosticEvents.join(", "));
