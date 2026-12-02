@@ -3022,7 +3022,11 @@ import { initializeApp, getApps, deleteApp } from "/vendor/firebase.js";
           feedTransitionPending: Boolean(runtime.feedTransitionPending),
           errorCode: error?.code == null ? '' : String(error.code).slice(0, 60),
           errorDomain: error?.domain == null ? '' : String(error.domain).slice(0, 80),
-          errorName: error?.name == null ? '' : String(error.name).slice(0, 60)
+          errorName: error?.name == null ? '' : String(error.name).slice(0, 60),
+          errorMessage: String(error?.message || (typeof error === 'string' ? error : '') || '')
+            .replace(/[\\r\\n]+/g, ' ')
+            .replace(/(authorization|token|apikey|customData|userId)\\s*[:=]\\s*[^,\\s]+/gi, '$1=[redacted]')
+            .slice(0, 220)
         }),
         signal: controller.signal
       })).then(response => {
@@ -6534,6 +6538,7 @@ import { initializeApp, getApps, deleteApp } from "/vendor/firebase.js";
       runtime.rewardedPreloadInFlight = true;
       updateAdMobStatusBadges();
       runtime.rewardedPreloadPromise = (async () => {
+        reportAdMobDiagnostic('rewarded_preload_started');
         try {
           const cfg = NEXORA_DEFAULT_CONFIG.aiDramaBackend;
           const endpoint = String(cfg?.url || '').replace(/\/$/, '') + '/functions/v1/nexora-admob-ssv';
@@ -6542,8 +6547,11 @@ import { initializeApp, getApps, deleteApp } from "/vendor/firebase.js";
           // Consent and native SDK initialization happen after login, not while
           // the viewer is waiting on the Watch button.
           await withAdMobTimeout(ensureAdMobReady(), 20000, 'Google ads initialization');
-          reportAdMobDiagnostic('sdk_ready');
-          if (runtime.fbAuth?.currentUser?.uid !== user.uid) return null;
+          reportAdMobDiagnostic('rewarded_preload_sdk_ready');
+          if (runtime.fbAuth?.currentUser?.uid !== user.uid) {
+            reportAdMobDiagnostic('rewarded_preload_aborted_account_changed');
+            return null;
+          }
 
           const idToken = await user.getIdToken();
           const controller = new AbortController();
@@ -6564,13 +6572,24 @@ import { initializeApp, getApps, deleteApp } from "/vendor/firebase.js";
             throw new Error(session.error || 'Could not prepare a secure reward session.');
           }
 
-          await setupRewardedAdListeners(admob);
-          if (runtime.fbAuth?.currentUser?.uid !== user.uid) return null;
+          reportAdMobDiagnostic('rewarded_preload_session_ready');
+          reportAdMobDiagnostic('rewarded_preload_listener_setup_started');
+          const listenerCount = await setupRewardedAdListeners(admob);
+          reportAdMobDiagnostic('rewarded_preload_listener_setup_completed', { message: 'registered=' + listenerCount });
+          if (runtime.fbAuth?.currentUser?.uid !== user.uid) {
+            reportAdMobDiagnostic('rewarded_preload_aborted_account_changed');
+            return null;
+          }
+          reportAdMobDiagnostic('rewarded_preload_native_load_started');
           const preparedAd = await prepareRewardedAdWithRetry(admob, {
             adId, isTesting: Boolean(state.admob.isTesting),
             ssv: { userId: session.userId, customData: session.customData }
           });
-          if (runtime.fbAuth?.currentUser?.uid !== user.uid) return null;
+          if (runtime.fbAuth?.currentUser?.uid !== user.uid) {
+            reportAdMobDiagnostic('rewarded_preload_aborted_account_changed');
+            return null;
+          }
+          reportAdMobDiagnostic('rewarded_preload_native_load_resolved');
           if (preparedAd?.adUnitId && preparedAd.adUnitId !== adId) {
             throw new Error('Google loaded a different rewarded ad unit than the requested NEXORA unit.');
           }
