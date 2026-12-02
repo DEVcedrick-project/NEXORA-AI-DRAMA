@@ -200,11 +200,13 @@ const CLIENT_DIAGNOSTIC_EVENTS = new Set([
   "interstitial_loaded", "interstitial_load_failed", "interstitial_shown",
   "interstitial_show_requested", "interstitial_show_failed", "interstitial_dismissed",
   "interstitial_load_requested", "interstitial_load_request_resolved", "interstitial_load_request_failed",
+  "interstitial_listener_registration_failed",
   "feed_interstitial_slot",
   "rewarded_loaded", "rewarded_shown", "rewarded_load_failed",
   "rewarded_show_failed", "rewarded_tap", "rewarded_show_requested",
   "rewarded_earned", "rewarded_flow_failed", "rewarded_dismissed",
   "rewarded_load_requested", "rewarded_load_request_resolved",
+  "rewarded_listener_registration_failed",
 ]);
 
 function handleClientDiagnostic(body: Record<string, unknown>) {
