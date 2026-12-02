@@ -3367,8 +3367,7 @@ import { initializeApp, getApps, deleteApp } from "/vendor/firebase.js";
     function maybeShowPendingFeedInterstitial(reason = 'feed-swipe') {
       if (!runtime.feedAdPending || runtime.feedTransitionPending !== true || !runtime.interstitialReady || runtime.adInFlight
         || runtime.interstitialInFlight || state.activeMainTab !== 'foryou' || !state.activeSeriesId
-        || !runtime.interstitialListenerEvents?.has('interstitialAdDismissed')
-        || !runtime.interstitialListenerEvents?.has('interstitialAdFailedToShow')) return false;
+        ) return false;
 
       const frequency = getInterstitialFrequencyState();
       if (frequency.count >= INTERSTITIAL_MAX_PER_LOCAL_DAY) return false;
@@ -3419,9 +3418,10 @@ import { initializeApp, getApps, deleteApp } from "/vendor/firebase.js";
 
     async function showInterstitialIfReady(reason = 'feed-swipe', options = {}) {
       const admob = getCapacitorAdMobPlugin();
+      // Listener callbacks are supplemental. A missing dismissal/failure listener
+      // must not suppress a valid loaded ad; the bounded presentation timeout below
+      // always releases the feed transition if Android drops the terminal callback.
       if (isVipEntitled() || !canShowFeedInterstitial() || runtime.adInFlight || runtime.interstitialInFlight || !runtime.interstitialReady
-        || !runtime.interstitialListenerEvents?.has('interstitialAdDismissed')
-        || !runtime.interstitialListenerEvents?.has('interstitialAdFailedToShow')
         || !admob || typeof admob.showInterstitial !== 'function') return false;
       runtime.interstitialInFlight = true; runtime.interstitialReady = false;
       if (options.pausePlayback) {
