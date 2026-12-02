@@ -193,6 +193,10 @@ assert(html.includes("function reportAdMobDiagnostic(event, error = null)")
   && html.includes("reportAdMobDiagnostic('rewarded_shown')")
   && html.includes("reportAdMobDiagnostic('interstitial_load_failed', error)"),
   "Native AdMob load/show/consent lifecycle failures must be reported without blocking playback or ad presentation.");
+assert(!html.includes(";\\n"),
+  "Viewer JavaScript must not contain malformed escaped line breaks between executable statements.");
+assert(!ssv.includes(";\\n"),
+  "AdMob SSV Edge Function must not contain malformed escaped line breaks between executable statements.");
 assert(ssv.includes('body.action === "client_diagnostic"')
   && ssv.includes("CLIENT_DIAGNOSTIC_EVENTS")
   && ssv.includes("[nexora-admob-ssv] client AdMob diagnostic")
