@@ -2285,7 +2285,18 @@ import { initializeApp, getApps, deleteApp } from "/vendor/firebase.js";
               return true;
             }
             if (response.status === 401 && !refreshedAfter401) {
+              // A 401 can mean either the Firebase ID token expired or the
+              // cached App Check token is stale. Refresh both credentials once
+              // before giving up; refreshing only Firebase auth leaves an
+              // expired App Check token stuck in every retry.
               idToken = await firebaseUser.getIdToken(true);
+              try {
+                const { FirebaseAppCheck } = await import("./vendor/nexora-native-plugins.js");
+                const freshAppCheck = await FirebaseAppCheck.getToken({ forceRefresh: true });
+                appCheckToken = String(freshAppCheck?.token || "").trim();
+              } catch (appCheckRefreshError) {
+                console.warn("[NEXORA Push] App Check refresh after HTTP 401 failed; retrying with the refreshed Firebase identity.", appCheckRefreshError);
+              }
               refreshedAfter401 = true;
               attempt--;
               continue;
