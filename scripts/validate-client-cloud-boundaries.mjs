@@ -260,3 +260,30 @@ assert(lifecycle.includes("function handleNexoraAppVisibilityChange(forceHidden 
   && lifecycle.includes("if (!runtime.wasPlayingBeforeBackground) return")
   && lifecycle.includes("activeVideo.play().catch(error"),
   "Background/foreground handling must pause media, save progress, and resume only previously playing feed video.");
+
+
+// Permanent NEXORA STUDIO and retired share-host isolation.
+// Keep the public episode links on the canonical GitHub Pages homepage only.
+const canonicalHomepage = fs.readFileSync("docs/index.html", "utf8");
+const pagesWorkflow = fs.readFileSync(".github/workflows/github-pages.yml", "utf8");
+const capacitorConfig = JSON.parse(fs.readFileSync("capacitor.config.json", "utf8"));
+assert(source.includes("const NEXORA_EPISODE_SHARE_BASE_URL = 'https://devcedrick-project.github.io/NEXORA-AI-DRAMA/';"),
+  "Episode sharing must use the canonical NEXORA AI DRAMA homepage.");
+assert(!source.includes("github.io/NEXORA-AI-DRAMA/share-site/")
+  && !source.includes("vercel.app")
+  && !source.includes("studio-content-sync"),
+  "The Android viewer must not reference the retired share-site, Vercel, or Studio sync endpoint.");
+assert(!fs.existsSync("share-site/index.html")
+  && !pagesWorkflow.includes("share-site"),
+  "The retired standalone share-site must not be deployed or restored.");
+assert(!/nexora\\s+studio|managed by nexora/i.test(source + canonicalHomepage + JSON.stringify(capacitorConfig)),
+  "The viewer, homepage, and Capacitor app metadata must not contain NEXORA STUDIO ownership branding.");
+assert(canonicalHomepage.includes("releases/download/v2.6.97/NEXORA-AI-DRAMA-release.apk")
+  && canonicalHomepage.includes("ANDROID APK · VERSION 2.6.97"),
+  "The canonical homepage must point to the currently published NEXORA APK version.");
+const androidFirebasePackages = (googleServices.client || [])
+  .map(client => client.client_info?.android_client_info?.package_name)
+  .filter(Boolean);
+assert(androidFirebasePackages.length === 1
+  && androidFirebasePackages[0] === "com.devcedrick.nexoraaidrama",
+  "The AI Drama APK Firebase config must contain only its official Android app registration.");
