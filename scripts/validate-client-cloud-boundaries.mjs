@@ -267,8 +267,11 @@ assert(lifecycle.includes("function handleNexoraAppVisibilityChange(forceHidden 
 const canonicalHomepage = fs.readFileSync("docs/index.html", "utf8");
 const pagesWorkflow = fs.readFileSync(".github/workflows/github-pages.yml", "utf8");
 const capacitorConfig = JSON.parse(fs.readFileSync("capacitor.config.json", "utf8"));
-assert(source.includes("const NEXORA_EPISODE_SHARE_BASE_URL = 'https://devcedrick-project.github.io/NEXORA-AI-DRAMA/';"),
-  "Episode sharing must use the canonical NEXORA AI DRAMA homepage.");
+assert(source.includes("const NEXORA_EPISODE_SHARE_BASE_URL = 'https://devcedrick-project.github.io/episode/';")
+  && source.includes("shareUrl.searchParams.set('story',")
+  && source.includes("shareUrl.searchParams.set('drama', series.id)")
+  && source.includes("shareUrl.searchParams.set('episode', String(epNum))"),
+  "Episode sharing must use the official cinematic episode page and include drama, episode, and story metadata.");
 assert(!source.includes("github.io/NEXORA-AI-DRAMA/share-site/")
   && !source.includes("vercel.app")
   && !source.includes("studio-content-sync"),
