@@ -244,6 +244,10 @@ const CLIENT_DIAGNOSTIC_EVENTS = new Set([
   "rewarded_session_requested", "rewarded_session_ready",
   "rewarded_listener_setup_started", "rewarded_listener_setup_completed",
   "rewarded_native_load_invocation_started",
+  "rewarded_preload_started", "rewarded_preload_sdk_ready",
+  "rewarded_preload_aborted_account_changed", "rewarded_preload_session_ready",
+  "rewarded_preload_listener_setup_started", "rewarded_preload_listener_setup_completed",
+  "rewarded_preload_native_load_started", "rewarded_preload_native_load_resolved",
 ]);
 
 function handleClientDiagnostic(body: Record<string, unknown>) {
@@ -260,6 +264,9 @@ function handleClientDiagnostic(body: Record<string, unknown>) {
   const errorCode = String(body.errorCode || "").slice(0, 60);
   const errorDomain = String(body.errorDomain || "").slice(0, 80);
   const errorName = String(body.errorName || "").slice(0, 60);
+  const errorMessage = String(body.errorMessage || "").replace(/[\\r\\n]+/g, " ")
+    .replace(/(authorization|token|apikey|customData|userId)\\s*[:=]\\s*[^,\\s]+/gi, "$1=[redacted]")
+    .slice(0, 220);
   const sdkInitialized = body.sdkInitialized === true;
   const canRequestAds = body.canRequestAds === true;
   const nativeAvailable = body.nativeAvailable === true;
@@ -275,6 +282,7 @@ function handleClientDiagnostic(body: Record<string, unknown>) {
     errorCode: errorCode || null,
     errorDomain: errorDomain || null,
     errorName: errorName || null,
+    errorMessage: errorMessage || null,
   });
   return reply(200, { ok: true });
 }
