@@ -3334,7 +3334,11 @@ import { initializeApp, getApps, deleteApp } from "/vendor/firebase.js";
           mountActiveEpisodeMedia(state.activeSeriesId || pendingId);
         }
       }).catch(error => {
+        runtime.feedTransitionPending = false;
         console.warn('[NEXORA ads] Pending feed interstitial attempt failed:', error);
+        const pendingId = runtime.pendingFeedActivationId || state.activeSeriesId;
+        runtime.pendingFeedActivationId = '';
+        if (pendingId && state.activeMainTab === 'foryou') mountActiveEpisodeMedia(pendingId);
       });
       return true;
     }
