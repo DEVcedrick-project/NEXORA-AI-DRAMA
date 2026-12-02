@@ -1059,6 +1059,9 @@ import { initializeApp, getApps, deleteApp } from "/vendor/firebase.js";
       adInFlight: false,
       admobListeners: [],
       interstitialListeners: [],
+      interstitialListenerEvents: new Set(),
+      interstitialListenerRetryTimer: null,
+      interstitialListenerRetryAttempt: 0,
       interstitialReady: false,
       interstitialPreparing: false,
       interstitialNativeLoadPromise: null,
@@ -3217,21 +3220,24 @@ import { initializeApp, getApps, deleteApp } from "/vendor/firebase.js";
     }
 
     async function setupInterstitialAdListeners(admob) {
-      if (runtime.interstitialListeners.length || runtime.interstitialListenerSetupPromise
-        || !admob || typeof admob.addListener !== 'function') return runtime.interstitialListenerSetupPromise || 0;
+      if (!admob || typeof admob.addListener !== 'function') return 0;
+      if (!(runtime.interstitialListenerEvents instanceof Set)) runtime.interstitialListenerEvents = new Set();
+      if (runtime.interstitialListenerSetupPromise) return runtime.interstitialListenerSetupPromise;
       runtime.interstitialListenerSetupPromise = (async () => {
         const add = async (eventName, callback) => {
+          if (runtime.interstitialListenerEvents.has(eventName)) return true;
           const registration = Promise.resolve().then(() => admob.addListener(eventName, callback));
           try {
             const handle = await withAdMobTimeout(registration, 3000, 'Google ' + eventName + ' listener registration');
             if (!handle || typeof handle.remove !== 'function') throw new Error('Capacitor did not return a removable listener handle.');
             runtime.interstitialListeners.push(handle);
+            runtime.interstitialListenerEvents.add(eventName);
             return true;
           } catch (error) {
             registration.then(lateHandle => {
               if (lateHandle && typeof lateHandle.remove === 'function') return lateHandle.remove();
             }).catch(() => {});
-            console.warn('[NEXORA ads] Optional interstitial listener unavailable:', eventName, error);
+            console.warn('[NEXORA ads] Optional interstitial listener unavailable; it will be retried:', eventName, error);
             reportAdMobDiagnostic('interstitial_listener_registration_failed', error);
             return false;
           }
@@ -3258,8 +3264,23 @@ import { initializeApp, getApps, deleteApp } from "/vendor/firebase.js";
             finishInterstitialAd(false);
           })
         ]);
-        runtime.interstitialListenerRegistrationCount = results.filter(Boolean).length;
-        return runtime.interstitialListenerRegistrationCount;
+        runtime.interstitialListenerRegistrationCount = runtime.interstitialListenerEvents.size;
+        const canFinishPresentedAd = runtime.interstitialListenerEvents.has('interstitialAdDismissed')
+          && runtime.interstitialListenerEvents.has('interstitialAdFailedToShow');
+        if (canFinishPresentedAd) {
+          runtime.interstitialListenerRetryAttempt = 0;
+          if (runtime.interstitialListenerRetryTimer) {
+            clearTimeout(runtime.interstitialListenerRetryTimer);
+            runtime.interstitialListenerRetryTimer = null;
+          }
+        } else if (runtime.interstitialListenerRetryAttempt < 5 && !runtime.interstitialListenerRetryTimer) {
+          runtime.interstitialListenerRetryAttempt += 1;
+          runtime.interstitialListenerRetryTimer = window.setTimeout(() => {
+            runtime.interstitialListenerRetryTimer = null;
+            if (!document.hidden) void setupInterstitialAdListeners(admob);
+          }, 5000);
+        }
+        return results.filter(Boolean).length;
       })().finally(() => { runtime.interstitialListenerSetupPromise = null; });
       return runtime.interstitialListenerSetupPromise;
     }
@@ -3345,7 +3366,9 @@ import { initializeApp, getApps, deleteApp } from "/vendor/firebase.js";
 
     function maybeShowPendingFeedInterstitial(reason = 'feed-swipe') {
       if (!runtime.feedAdPending || runtime.feedTransitionPending !== true || !runtime.interstitialReady || runtime.adInFlight
-        || runtime.interstitialInFlight || state.activeMainTab !== 'foryou' || !state.activeSeriesId) return false;
+        || runtime.interstitialInFlight || state.activeMainTab !== 'foryou' || !state.activeSeriesId
+        || !runtime.interstitialListenerEvents?.has('interstitialAdDismissed')
+        || !runtime.interstitialListenerEvents?.has('interstitialAdFailedToShow')) return false;
 
       const frequency = getInterstitialFrequencyState();
       if (frequency.count >= INTERSTITIAL_MAX_PER_LOCAL_DAY) return false;
@@ -3397,6 +3420,8 @@ import { initializeApp, getApps, deleteApp } from "/vendor/firebase.js";
     async function showInterstitialIfReady(reason = 'feed-swipe', options = {}) {
       const admob = getCapacitorAdMobPlugin();
       if (isVipEntitled() || !canShowFeedInterstitial() || runtime.adInFlight || runtime.interstitialInFlight || !runtime.interstitialReady
+        || !runtime.interstitialListenerEvents?.has('interstitialAdDismissed')
+        || !runtime.interstitialListenerEvents?.has('interstitialAdFailedToShow')
         || !admob || typeof admob.showInterstitial !== 'function') return false;
       runtime.interstitialInFlight = true; runtime.interstitialReady = false;
       if (options.pausePlayback) {
