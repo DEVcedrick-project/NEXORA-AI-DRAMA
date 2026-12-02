@@ -187,3 +187,14 @@ assert(html.includes("event.target?.closest?.('.rewarded-ad-trigger')")
   && !html.includes("onclick=" + String.raw`"event.stopPropagation(); triggerRewardedAd(event)"`)
   && html.includes("Route every rewarded-ad entry point through one module-safe delegated handler"),
   "Profile and episode Watch buttons must share the delegated ES-module-safe rewarded-ad handler without inline calls to module-scoped functions.");
+
+assert(html.includes("function reportAdMobDiagnostic(event, error = null)")
+  && html.includes("reportAdMobDiagnostic('rewarded_load_failed', error)")
+  && html.includes("reportAdMobDiagnostic('rewarded_shown')")
+  && html.includes("reportAdMobDiagnostic('interstitial_load_failed', error)"),
+  "Native AdMob load/show/consent lifecycle failures must be reported without blocking playback or ad presentation.");
+assert(ssv.includes('body.action === "client_diagnostic"')
+  && ssv.includes("CLIENT_DIAGNOSTIC_EVENTS")
+  && ssv.includes("[nexora-admob-ssv] client AdMob diagnostic")
+  && ssv.includes("Never log Firebase UIDs, names, emails, tokens, or ad payloads."),
+  "Authenticated AdMob client diagnostics must be allowlisted and must not log account identifiers or ad payloads.");
