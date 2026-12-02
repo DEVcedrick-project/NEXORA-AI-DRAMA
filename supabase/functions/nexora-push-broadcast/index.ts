@@ -186,7 +186,7 @@ async function sendFcm(
       },
       data: {
         type: "app_update", version,
-        updateUrl: "https://devcedrick-project.github.io/NEXORA-AI-DRAMA/update.html",
+        updateUrl: "https://devcedrick-project.github.io/update.html",
       },
       android: {
         priority: "HIGH",
