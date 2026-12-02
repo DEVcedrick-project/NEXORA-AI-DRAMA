@@ -207,6 +207,11 @@ const CLIENT_DIAGNOSTIC_EVENTS = new Set([
   "rewarded_earned", "rewarded_flow_failed", "rewarded_dismissed",
   "rewarded_load_requested", "rewarded_load_request_resolved",
   "rewarded_listener_registration_failed",
+  "rewarded_preload_failed", "rewarded_tap_waiting_for_preload",
+  "rewarded_tap_preload_wait_failed", "rewarded_tap_preload_fallback",
+  "rewarded_session_requested", "rewarded_session_ready",
+  "rewarded_listener_setup_started", "rewarded_listener_setup_completed",
+  "rewarded_native_load_invocation_started",
 ]);
 
 function handleClientDiagnostic(body: Record<string, unknown>) {
