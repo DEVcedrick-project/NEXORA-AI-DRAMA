@@ -9,6 +9,8 @@ const share = fs.readFileSync("share-site/index.html", "utf8");
 
 assert.match(html, /NEXORA_EPISODE_SHARE_BASE_URL = 'https:\/\/devcedrick-project\.github\.io\/NEXORA-AI-DRAMA\/share-site\/'/, "Episode links must target the published share-site route.");
 assert.match(html, /await copyTextToClipboard\(payload\.url\)/, "Episode copy must use the shared native/browser clipboard fallback.");
+assert.match(html, /async function shareSeriesLink\(seriesId\)/, "The exported share action must remain defined and fall back to copying.");
+assert.match(html, /shareSeriesLink,/, "The share action must remain exposed to the viewer UI.");
 assert.match(html, /async function refreshDailyCheckInStatus\(\)/, "Daily check-in state must be read from the authenticated server.");
 assert.match(html, /callNexoraWalletApi\('daily_status'/, "Daily check-in status must come from the server.");
 assert.match(html, /callNexoraWalletApi\('claim_daily_checkin'/, "Daily rewards must be claimed through the authenticated wallet API.");
