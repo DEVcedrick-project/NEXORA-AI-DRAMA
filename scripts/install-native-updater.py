@@ -68,7 +68,21 @@ public class NexoraInstallStatusReceiver extends BroadcastReceiver {
             return;
         }
         SharedPreferences prefs = context.getSharedPreferences("nexora_native_updater", Context.MODE_PRIVATE);
-        prefs.edit().putBoolean("install_launched", false).apply();
+        // The system installer has finished (success or failure). Remove any
+        // retained fallback/partial APKs and reset the single update slot.
+        String apkPath = prefs.getString("apk_path", "");
+        if (apkPath != null && !apkPath.isEmpty()) {
+            java.io.File apk = new java.io.File(apkPath);
+            if (apk.isFile()) apk.delete();
+        }
+        java.io.File updateDir = context.getExternalFilesDir(null);
+        if (updateDir != null && updateDir.isDirectory()) {
+            java.io.File partial = new java.io.File(updateDir, "NEXORA-AI-DRAMA-update.apk.part");
+            if (partial.isFile()) partial.delete();
+        }
+        prefs.edit().putString("apk_path", "").putBoolean("install_launched", false)
+                .putString("status", status == PackageInstaller.STATUS_SUCCESS ? "installed" : "failed")
+                .apply();
         if (status == PackageInstaller.STATUS_SUCCESS) {
             Toast.makeText(context, "NEXORA AI DRAMA update installed. Reopen the app.", Toast.LENGTH_LONG).show();
         } else {
@@ -123,4 +137,4 @@ if gesture_setting not in activity_text:
         raise SystemExit("Could not configure Android WebView audio autoplay")
     main.write_text(activity_text)
 
-print("Installed NEXORA's private in-app downloader and PackageInstaller session handoff. Android DownloadManager and FileProvider installer handoff are not used.")
+print("Installed NEXORA's private in-app updater with verified PackageInstaller handoff and automatic temporary APK cleanup.")
