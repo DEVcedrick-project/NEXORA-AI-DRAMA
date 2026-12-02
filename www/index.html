@@ -4980,6 +4980,7 @@ import { initializeApp, getApps, deleteApp } from "/vendor/firebase.js";
       shareUrl.searchParams.set('episode', String(epNum));
       shareUrl.searchParams.set('title', series.title || 'NEXORA AI DRAMA');
       shareUrl.searchParams.set('episodeTitle', episode.title || `Episode ${epNum}`);
+      shareUrl.searchParams.set('story', episode.synopsis || series.synopsis || episode.description || series.description || 'Every episode reveals another secret. Every choice changes what happens next.');
       shareUrl.searchParams.set('creator', series.creator || 'NEXORA AI DRAMA');
       const appDeepLink = new URL('nexora://episode');
       appDeepLink.searchParams.set('drama', series.id);
