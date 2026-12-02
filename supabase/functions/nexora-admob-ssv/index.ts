@@ -220,9 +220,18 @@ function handleClientDiagnostic(body: Record<string, unknown>) {
   const errorCode = String(body.errorCode || "").slice(0, 60);
   const errorDomain = String(body.errorDomain || "").slice(0, 80);
   const errorName = String(body.errorName || "").slice(0, 60);
+  const sdkInitialized = body.sdkInitialized === true;
+  const canRequestAds = body.canRequestAds === true;
+  const nativeAvailable = body.nativeAvailable === true;
+  const interstitialReady = body.interstitialReady === true;
+  const rewardedPreloadReady = body.rewardedPreloadReady === true;
+  const feedAdPending = body.feedAdPending === true;
+  const feedTransitionPending = body.feedTransitionPending === true;
   // Never log Firebase UIDs, names, emails, tokens, or ad payloads.
   console.info("[nexora-admob-ssv] client AdMob diagnostic", {
     event, platform, appVersion, consentStatus,
+    sdkInitialized, canRequestAds, nativeAvailable,
+    interstitialReady, rewardedPreloadReady, feedAdPending, feedTransitionPending,
     errorCode: errorCode || null,
     errorDomain: errorDomain || null,
     errorName: errorName || null,
