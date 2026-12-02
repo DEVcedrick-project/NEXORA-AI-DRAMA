@@ -241,3 +241,73 @@ grant execute on function public.nexora_complete_push_event_v2(text, text)
   to service_role;
 grant execute on function public.nexora_release_push_event_v2(text, text)
   to service_role;
+
+-- Keep the legacy RPCs safe during rolling deployment of the v2 worker.
+-- In particular, a legacy completion must clear the lease as well as the token.
+create or replace function public.nexora_complete_push_event(
+  p_event_key text,
+  p_claim_token text
+)
+returns boolean
+language plpgsql
+security invoker
+set search_path = ''
+as $function$
+declare
+  changed integer;
+begin
+  if p_event_key is null or p_claim_token is null then
+    return false;
+  end if;
+
+  update public.nexora_push_events e
+  set claim_token = null,
+      lease_expires_at = null
+  where e.event_key = p_event_key
+    and e.claim_token = p_claim_token
+    and not exists (
+      select 1
+      from public.nexora_push_deliveries d
+      where d.event_key = e.event_key
+        and d.status in ('pending', 'sending')
+    );
+
+  get diagnostics changed = row_count;
+  return changed = 1;
+end;
+$function$;
+
+create or replace function public.nexora_release_push_event(
+  p_event_key text,
+  p_claim_token text
+)
+returns boolean
+language plpgsql
+security invoker
+set search_path = ''
+as $function$
+declare
+  changed integer;
+begin
+  if p_event_key is null or p_claim_token is null then
+    return false;
+  end if;
+
+  delete from public.nexora_push_events
+  where event_key = p_event_key
+    and claim_token = p_claim_token;
+
+  get diagnostics changed = row_count;
+  return changed = 1;
+end;
+$function$;
+
+revoke all on function public.nexora_complete_push_event(text, text)
+  from public, anon, authenticated;
+revoke all on function public.nexora_release_push_event(text, text)
+  from public, anon, authenticated;
+grant execute on function public.nexora_complete_push_event(text, text)
+  to service_role;
+grant execute on function public.nexora_release_push_event(text, text)
+  to service_role;
+
