@@ -38,6 +38,9 @@ permissions:
 
 jobs:
   build-android-apk:
+    # The update-manifest commit is produced by this workflow after a release.
+    # Do not rebuild/release again from that bot commit.
+    if: github.event_name != 'push' || github.actor != 'github-actions[bot]'
     runs-on: ubuntu-latest
     timeout-minutes: 35
     steps:
@@ -249,44 +252,76 @@ jobs:
           print("Android compileSdkVersion and targetSdkVersion set to 36")
           PY
 
-      - name: Set Android version from package.json
+      - name: Set Android version from package.json and advance each production build
         id: version
         run: |
           python - <<'PY'
           import json, os, re
           from pathlib import Path
-          version = json.loads(Path("package.json").read_text())["version"]
+
+          package_path = Path("package.json")
+          package = json.loads(package_path.read_text())
+          update = json.loads(Path("update.json").read_text())
+          def parts(value):
+              result = tuple(int(part) for part in value.removeprefix("v").split("."))
+              if len(result) != 3:
+                  raise SystemExit(f"Expected semantic MAJOR.MINOR.PATCH version, got {value!r}")
+              return result
+
+          source_version = parts(package["version"])
+          published_version = parts(update["version"])
+          # Honor an intentional manual version bump. Otherwise automatically
+          # advance one patch level beyond the latest published release.
+          target = source_version if source_version > published_version else (
+              published_version[0], published_version[1], published_version[2] + 1
+          )
+          version = ".".join(str(part) for part in target)
+          package["version"] = version
+          package_path.write_text(json.dumps(package, indent=2) + "\\n")
+
+          # Keep the lockfile's root package metadata aligned for reproducible installs.
+          lock_path = Path("package-lock.json")
+          if lock_path.exists():
+              lock = json.loads(lock_path.read_text())
+              lock["version"] = version
+              if isinstance(lock.get("packages"), dict) and isinstance(lock["packages"].get(""), dict):
+                  lock["packages"][""]["version"] = version
+              lock_path.write_text(json.dumps(lock, indent=2) + "\\n")
+
           html = Path("www/index.html")
           html_text = html.read_text()
-          html_text, count = re.subn(r"const APP_CURRENT_VERSION = [^;]+;", f"const APP_CURRENT_VERSION = 'v{version}';", html_text, count=1)
+          html_text, count = re.subn(
+              r"const APP_CURRENT_VERSION = [^;]+;",
+              f"const APP_CURRENT_VERSION = 'v{version}';",
+              html_text, count=1
+          )
           if count != 1:
               raise SystemExit("Could not inject current app version into updater")
-          # These profile/OTA display elements were intentionally removed from the UI.
-          # Keep version stamping compatible with builds that no longer contain them.
           html_text, profile_count = re.subn(
               r'(id="profile-app-version"[^>]*>)[^<]*(</strong>)',
-              rf'\g<1>v{version}\g<2>', html_text, count=1
+              rf'\\g<1>v{version}\\g<2>', html_text, count=1
           )
           html_text, badge_count = re.subn(
               r'(id="ota-version-badge"[^>]*>)[^<]*(</span>)',
-              rf'\g<1>v{version} → v{version}\g<2>', html_text, count=1
+              rf'\\g<1>v{version} → v{version}\\g<2>', html_text, count=1
           )
           print(f"Optional version labels updated: profile={profile_count}, OTA={badge_count}")
           html.write_text(html_text)
-          major, minor, patch = (int(part) for part in version.split("."))
+
+          major, minor, patch = target
           version_code = major * 1000000 + minor * 1000 + patch
           gradle = Path("android/app/build.gradle")
-          text = gradle.read_text()
-          text, count = re.subn(r'versionCode\s+\d+', f'versionCode {version_code}', text, count=1)
+          gradle_text = gradle.read_text()
+          gradle_text, count = re.subn(r'versionCode\\s+\\d+', f'versionCode {version_code}', gradle_text, count=1)
           if count != 1:
               raise SystemExit("Could not set Android versionCode")
-          text, count = re.subn(r'versionName\s+"[^"]*"', f'versionName "{version}"', text, count=1)
+          gradle_text, count = re.subn(r'versionName\\s+"[^"]*"', f'versionName "{version}"', gradle_text, count=1)
           if count != 1:
               raise SystemExit("Could not set Android versionName")
-          gradle.write_text(text)
-          with open(os.environ['GITHUB_OUTPUT'], 'a') as output:
-              output.write(f"value={version}\n")
-          print(f"Android version: {version} ({version_code})")
+          gradle.write_text(gradle_text)
+          with open(os.environ["GITHUB_OUTPUT"], "a") as output:
+              output.write(f"value={version}\\n")
+          print(f"Automatically selected Android release version: {version} ({version_code})")
           PY
 
       # Version injection runs after cap sync; copy the stamped HTML into the APK before building.
