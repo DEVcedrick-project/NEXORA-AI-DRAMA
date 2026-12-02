@@ -8,8 +8,13 @@ const bundlePath = "www/vendor/lucide.js";
 if (packageJson.dependencies?.lucide !== "1.81.0") {
   throw new Error("Lucide must remain pinned to the exact reviewed version 1.81.0.");
 }
-if (!html.includes('<script defer src="/vendor/lucide.js"></script>')) {
-  throw new Error("The app must load the local Lucide bundle.");
+
+// Capacitor serves www as the web root, while GitHub Pages serves this app
+// beneath /NEXORA-AI-DRAMA/. Keep the asset path relative so both deployments
+// resolve the same locally bundled runtime.
+const localLucideScript = /<script\b(?=[^>]*\bsrc=["'](?:\.\/)?vendor\/lucide\.js["'])[^>]*><\/script>/i;
+if (!localLucideScript.test(html)) {
+  throw new Error("The app must load the local Lucide bundle using a deployment-safe relative path.");
 }
 if (/https:\/\/unpkg\.com\/lucide(?:@|\/)/i.test(html)) {
   throw new Error("A remote Lucide CDN reference remains in www/index.html.");
