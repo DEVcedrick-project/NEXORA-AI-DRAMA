@@ -4485,9 +4485,6 @@ import { initializeApp, getApps, deleteApp } from "/vendor/firebase.js";
     }
 
     function handleEpisodePlaybackEnded(series, finishedEpNum) {
-      const transitionKey = `${series.id}:ep${finishedEpNum}`;
-      if (runtime.lastEpisodeTransitionKey === transitionKey) return;
-      runtime.lastEpisodeTransitionKey = transitionKey;
       const nextEp = series.episodes.find(e => e.num === finishedEpNum + 1);
       if (!nextEp) {
         showToast(`🏁 Season finale of "${series.title}" completed!`);
@@ -6566,7 +6563,7 @@ import { initializeApp, getApps, deleteApp } from "/vendor/firebase.js";
 
           // Consent and native SDK initialization happen after login, not while
           // the viewer is waiting on the Watch button.
-          await withAdMobTimeout(ensureAdMobReady(), 20000, 'Google ads initialization');
+          await ensureAdMobReady();
           reportAdMobDiagnostic('rewarded_preload_sdk_ready');
           if (runtime.fbAuth?.currentUser?.uid !== user.uid) {
             reportAdMobDiagnostic('rewarded_preload_aborted_account_changed');
@@ -6731,7 +6728,7 @@ import { initializeApp, getApps, deleteApp } from "/vendor/firebase.js";
         });
         showToast('Connecting to Google and preparing your verified reward…');
         const [readyAdmob, session] = await Promise.all([
-          withAdMobTimeout(ensureAdMobReady(), 20000, 'Google ads initialization'),
+          ensureAdMobReady(),
           (async () => {
             // Reuse a fully loaded ad immediately. Do not let an unrelated or
             // unfinished sign-in preload hold the Watch button for up to 50 seconds.
