@@ -145,7 +145,7 @@ assert(html.includes("await Promise.all([") && /Google\s*\x27\s*\+\s*eventName\s
 assert(html.includes("SDK READY · AD NOT LOADED") && html.includes("REWARDED AD READY") && html.includes("Rewarded Ready") && html.includes("Rewarded Loading") && html.includes("Ad Not Loaded"), "The status badge must distinguish SDK initialization, an active preload, and an actually loaded rewarded ad.");
 assert(html.includes('if (!runtime.admobRewardEventSeen) throw new Error('), "A reward cannot proceed to server verification unless the native reward-earned event fired.");
 assert(html.includes("function isAdOrInteractiveGestureTarget(event)") && html.includes('[data-no-swipe="true"]') && html.includes("isAdOrInteractiveGestureTarget(event) || event.pointerType"), "Interactive controls and lock overlay must be excluded from video gesture handling.");
-assert(html.includes('data-no-swipe="true"') && html.includes("event.stopPropagation(); triggerRewardedAd(event)"), "Lock overlay Watch button must stop propagation and identify itself as non-gesture UI.");
+assert(html.includes('data-no-swipe="true"') && html.includes('class="rewarded-ad-trigger w-full') && !html.includes('onclick="event.stopPropagation(); triggerRewardedAd(event)"'), "Lock overlay Watch button must be a non-gesture control handled by the shared delegated rewarded-ad listener.");
 
 
  // Regression coverage: native completion releases the foreground UI while
