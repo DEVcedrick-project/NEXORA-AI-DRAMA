@@ -1,4 +1,4 @@
-project_id = "vureiymqoosupbubhvdu"
+project_id = "vureiymqoosubwubhvdu"
 
 # These functions verify Firebase ID tokens inside the handler. Supabase's
 # JWT gateway must not reject Firebase tokens before that verification runs.
