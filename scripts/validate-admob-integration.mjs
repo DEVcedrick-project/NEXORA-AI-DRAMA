@@ -176,3 +176,14 @@ assert(html.includes("const rewardedPreparationDeadline = Date.now() + 30000")
   && html.includes("Google rewarded ad preparation")
   && html.includes("12000"),
   "Preserve PR #68's bounded tap-time preparation and account-matched preload wait so Watch cannot wait indefinitely for a background preload.");
+
+assert(html.includes("function maybeShowPendingFeedInterstitial")
+  && html.includes("void maybeShowPendingFeedInterstitial('feed-ad-loaded')")
+  && html.includes("void maybeShowPendingFeedInterstitial('feed-ad-prepared')")
+  && html.includes("feedAdRetryTimer")
+  && html.includes("runtime.feedAdPending"),
+  "A feed ad slot missed during a slow/no-fill load must retry when an interstitial becomes ready and after the cooldown expires.");
+assert(html.includes("event.target?.closest?.('.rewarded-ad-trigger')")
+  && !html.includes("onclick=" + String.raw`"event.stopPropagation(); triggerRewardedAd(event)"`)
+  && html.includes("Route every rewarded-ad entry point through one module-safe delegated handler"),
+  "Profile and episode Watch buttons must share the delegated ES-module-safe rewarded-ad handler without inline calls to module-scoped functions.");
