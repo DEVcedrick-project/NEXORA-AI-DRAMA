@@ -22,7 +22,7 @@ jobs:
     runs-on: ubuntu-latest
     env:
       SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
-      SUPABASE_PROJECT_REF: vureiymqoosupbubhvdu
+      SUPABASE_PROJECT_REF: vureiymqoosubwubhvdu
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
