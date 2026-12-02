@@ -2997,7 +2997,7 @@ import { initializeApp, getApps, deleteApp } from "/vendor/firebase.js";
       const user = runtime.fbAuth?.currentUser;
       if (!user || user.isAnonymous) return;
       const cfg = NEXORA_DEFAULT_CONFIG.aiDramaBackend;
-      const endpoint = String(cfg?.url || '').replace(/\\/$/, '') + '/functions/v1/nexora-admob-ssv';
+      const endpoint = String(cfg?.url || '').replace(/\/$/, '') + '/functions/v1/nexora-admob-ssv';
       if (!cfg?.publishableKey || !endpoint.startsWith('https://')) return;
       const controller = new AbortController();
       const timer = window.setTimeout(() => controller.abort(), 3500);
