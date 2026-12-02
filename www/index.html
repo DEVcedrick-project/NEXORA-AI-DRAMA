@@ -928,6 +928,7 @@ import { initializeApp, getApps, deleteApp } from "/vendor/firebase.js";
     const INTERSTITIAL_MAX_PER_LOCAL_DAY = 8;
     const INTERSTITIAL_FREQUENCY_STORAGE_KEY = 'nexora_interstitial_frequency_v1';
     const APP_UPDATE_MANIFEST_URL = 'https://raw.githubusercontent.com/DEVcedrick-project/NEXORA-AI-DRAMA/main/update.json';
+    const NEXORA_UPDATE_WEBSITE_URL = 'https://devcedrick-project.github.io/NEXORA-AI-DRAMA/update.html';
     const APP_UPDATE_CHECK_INTERVAL_MS = 30 * 60 * 1000;
     let updateCheckInFlight = null;
     let lastPromptedUpdateVersion = '';
@@ -1668,17 +1669,17 @@ import { initializeApp, getApps, deleteApp } from "/vendor/firebase.js";
     }
 
     async function openInAppUpdateFlow() {
-      if (!window.Capacitor?.isNativePlatform?.()) {
-        showToast('Open the installed NEXORA AI DRAMA app to install updates safely.');
+      // Every update-notification entry point must use the same public update page.
+      // That page reads the signed update manifest and its UPDATE NOW button returns
+      // to this installed app through the nexora://update intent.
+      try {
+        window.location.assign(NEXORA_UPDATE_WEBSITE_URL);
+        return true;
+      } catch (error) {
+        console.error('[NEXORA Update] Could not open the official update page:', error);
+        showToast('Could not open the official update page. Please try again.');
         return false;
       }
-      showToast('Checking the latest official NEXORA update…');
-      const available = await checkForSystemUpdatesNow(false);
-      if (!available || !state.pendingOtaUpdate) return false;
-      // Notification taps open the bundled update modal. Installation starts
-      // only after the viewer explicitly taps Update Now.
-      openOtaUpdateModal();
-      return true;
     }
 
     function savePlaybackForUpdate() {
