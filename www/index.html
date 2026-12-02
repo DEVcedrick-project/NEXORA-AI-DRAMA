@@ -925,7 +925,7 @@ import { initializeApp, getApps, deleteApp } from "/vendor/firebase.js";
 
     const APP_CURRENT_VERSION = 'v2.7.1';
     // ReelShort-style feed ads are capped to avoid constant interruptions.
-    const INTERSTITIAL_MIN_INTERVAL_MS = 2 * 60 * 1000;
+    const INTERSTITIAL_MIN_INTERVAL_MS = 0; // Honor the two-swipe placement; the separate daily cap still prevents excessive repeats.
     const INTERSTITIAL_MAX_PER_LOCAL_DAY = 8;
     const INTERSTITIAL_FREQUENCY_STORAGE_KEY = 'nexora_interstitial_frequency_v1';
     const APP_UPDATE_MANIFEST_URL = 'https://raw.githubusercontent.com/DEVcedrick-project/NEXORA-AI-DRAMA/main/update.json';
