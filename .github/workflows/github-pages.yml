@@ -23,8 +23,6 @@ jobs:
         uses: actions/configure-pages@v6
         with:
           enablement: true
-      - name: Include episode share landing page
-        run: mkdir -p docs/share-site && cp -R share-site/. docs/share-site/
       - name: Upload website
         uses: actions/upload-pages-artifact@v5
         with:
