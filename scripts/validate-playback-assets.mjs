@@ -3,8 +3,11 @@ import fs from "node:fs";
 const html = fs.readFileSync("www/index.html", "utf8");
 const bundlePath = "www/vendor/hls.min.js";
 
-if (!html.includes('<script defer src="/vendor/hls.min.js"></script>')) {
-  throw new Error("The app must load HLS.js from its bundled local asset.");
+// Accept both root-relative and project-relative local asset paths. GitHub
+// Pages project sites require the latter, while a root-hosted APK/web build may
+// use the former. Both must resolve to the same bundled vendor asset.
+if (!/<script\\b[^>]*\\bsrc=["']\\/?vendor\\/hls\\.min\\.js["'][^>]*>\\s*<\\/script>/i.test(html)) {
+  throw new Error("The app must load HLS.js from its bundled local asset (vendor/hls.min.js).");
 }
 if (/https:\/\/cdn\.jsdelivr\.net\/npm\/hls\.js/i.test(html)) {
   throw new Error("An external HLS.js CDN dependency remains in the app shell.");
