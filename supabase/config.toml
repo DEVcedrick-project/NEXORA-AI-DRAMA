@@ -1,0 +1,10 @@
+project_id = "vureiymqoosupbubhvdu"
+
+# These functions verify Firebase ID tokens inside the handler. Supabase's
+# JWT gateway must not reject Firebase tokens before that verification runs.
+# AdMob also calls the SSV endpoint directly with a Google-signed GET callback.
+[functions.nexora-wallet]
+verify_jwt = false
+
+[functions.nexora-admob-ssv]
+verify_jwt = false
