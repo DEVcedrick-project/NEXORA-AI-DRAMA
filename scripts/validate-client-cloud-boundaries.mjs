@@ -276,7 +276,7 @@ assert(!source.includes("github.io/NEXORA-AI-DRAMA/share-site/")
 assert(!fs.existsSync("share-site/index.html")
   && !pagesWorkflow.includes("share-site"),
   "The retired standalone share-site must not be deployed or restored.");
-assert(!/nexora\\s+studio|managed by nexora/i.test(source + canonicalHomepage + JSON.stringify(capacitorConfig)),
+assert(!/nexora\s+studio|managed by nexora/i.test(source + canonicalHomepage + JSON.stringify(capacitorConfig)),
   "The viewer, homepage, and Capacitor app metadata must not contain NEXORA STUDIO ownership branding.");
 assert(canonicalHomepage.includes("releases/download/v2.6.97/NEXORA-AI-DRAMA-release.apk")
   && canonicalHomepage.includes("ANDROID APK · VERSION 2.6.97"),
