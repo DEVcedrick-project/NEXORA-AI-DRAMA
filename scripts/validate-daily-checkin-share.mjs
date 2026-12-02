@@ -9,7 +9,7 @@ const timezoneMigration = fs.readFileSync("supabase/migrations/20261202070000_lo
 const pages = fs.readFileSync(".github/workflows/github-pages.yml", "utf8");
 const homepage = fs.readFileSync("docs/index.html", "utf8");
 
-assert.match(html, /NEXORA_EPISODE_SHARE_BASE_URL = 'https:\/\/devcedrick-project\.github\.io\/NEXORA-AI-DRAMA\//, "Episode links must target the canonical GitHub Pages homepage.");
+assert.match(html, /NEXORA_EPISODE_SHARE_BASE_URL = 'https:\/\/devcedrick-project\.github\.io\/episode\//, "Episode links must target the official cinematic episode landing page.");
 assert.match(html, /await copyTextToClipboard\(payload\.url\)/, "Episode copy must use the shared native/browser clipboard fallback.");
 assert.match(html, /async function shareSeriesLink\(seriesId\)/, "The exported Share action must have a working native-share/copy fallback.");
 assert.match(html, /dailyCheckInStatusRequestId/, "Daily status refreshes must isolate account switches and stale responses.");
@@ -37,9 +37,8 @@ assert.match(timezoneMigration, /on conflict \(user_id\) do nothing/, "Clients m
 assert.match(timezoneMigration, /select timezone into p_timezone from public\.nexora_daily_checkin_settings/, "Claim boundaries must use the stored timezone, not a mutable client value.");
 assert.match(migration, /revoke all on function public\.nexora_claim_daily_checkin\(text, text\) from public, anon, authenticated/, "Only the trusted server role may call the claim RPC.");
 assert.doesNotMatch(pages, /share-site/, "GitHub Pages must not deploy the retired standalone share-site.");
-assert.match(homepage, /new URLSearchParams\(location\.search\)/, "The canonical homepage must parse shared episode parameters.");
-assert.match(homepage, /com\.devcedrick\.nexoraaidrama/, "Canonical shared links must target the official Android package.");
-assert.match(homepage, /intent:\/\/episode\?/, "The canonical homepage must create Android episode intent links.");
+assert.match(html, /new URL\([\x27]nexora:\/\/episode[\x27]\)/, "The app must build the matching native episode deep link.");
+assert.match(html, /com\.devcedrick\.nexoraaidrama/, "Shared episode intents must target the official Android package.");
 assert.doesNotMatch(html, /NEXORA STUDIO|gbpjixlubrmgzqflbkwz|ai-drama-report|studio-content-sync|studio-admob-read|nexora-owner-catalog-preview|studio_role|sendOwnerReport|owner-report-card/i, "The viewer must not retain retired owner-tool endpoints, credentials, role checks, handlers, or UI.");
 assert.doesNotMatch(html, /cedrickdavebausin@gmail\.com|ownerDraftPreview|_ownerDraftPreview|isDraftPreview|OWNER PREVIEW|nexora-owner-catalog-preview/i, "The public viewer must never request or render owner-only draft catalog content.");
 assert.match(html, /\.from\([\x27]ai_dramas[\x27]\)[\s\S]{0,500}\.eq\([\x27]status[\x27], [\x27]published[\x27]\)/, "Viewer catalog must query only published dramas.");
