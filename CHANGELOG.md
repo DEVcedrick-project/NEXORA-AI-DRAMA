@@ -1,5 +1,16 @@
 # Changelog
 
+## v2.7.0 — 2 December 2026
+
+### Fixed
+- The in-app updater now removes its private source APK immediately after Android PackageInstaller has safely accepted the staged install session.
+- The install-status receiver cleans up any retained fallback APK and partial download after Android reports a final install result, whether successful or failed.
+- Clears the stored APK path after the PackageInstaller handoff so the app does not retain stale package references.
+
+### Changed
+- Updates continue through the in-app native updater and Android's system package installer, replacing the existing app in place without uninstalling it or sending users to a browser/Download Manager.
+- Reduced persistent storage use by deleting update payloads when they are no longer required. Android still needs temporary free space to stage and install an APK.
+
 ## v2.6.94
 
 ### Fixed
