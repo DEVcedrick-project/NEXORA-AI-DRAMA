@@ -451,6 +451,17 @@ jobs:
           grep -F "$NEXORA_ADMOB_APP_ID" /tmp/nexora-manifest-tree.txt
           echo "APK archive, signature, package ID, AdMob App ID and binary manifest checks passed."
 
+      - name: Reject Studio content from generated Android package and APK
+        if: steps.signing.outputs.enabled == 'true' || steps.signing.outputs.enabled == 'false'
+        run: |
+          set -euo pipefail
+          if [ "${{ steps.signing.outputs.enabled }}" = "true" ]; then
+            APK="android/app/build/outputs/apk/release/NEXORA-AI-DRAMA-release.apk"
+          else
+            APK="android/app/build/outputs/apk/debug/app-debug.apk"
+          fi
+          node scripts/validate-no-studio-apk.mjs "$APK"
+
       - name: Enable KVM hardware acceleration for Android emulator
         if: steps.signing.outputs.enabled == 'true'
         run: |
