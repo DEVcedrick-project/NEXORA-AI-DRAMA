@@ -6306,78 +6306,78 @@ import { initializeApp, getApps, deleteApp } from "/vendor/firebase.js";
       const generation = runtime.admobListenerGeneration;
       runtime.lastRewardedAdError = null;
       if (!admob || typeof admob.addListener !== 'function') {
-        throw new Error('The native AdMob event bridge is unavailable. Rebuild the Android app after syncing Capacitor plugins.');
+        // Plugin v8.2.0's showRewardVideoAd() promise is authoritative.
+        // Events are supplemental and must never block the rewarded flow.
+        reportAdMobDiagnostic('rewarded_listener_registration_failed', new Error('Native AdMob addListener API unavailable.'));
+        console.warn('[NEXORA ads] Native listener API unavailable; continuing with the plugin promise contract.');
+        return 0;
       }
       const add = async (eventName, callback) => {
-        let handle;
+        const registration = Promise.resolve().then(() => admob.addListener(eventName, callback));
         try {
-          // Bound each native bridge registration. The outer Promise.all below
-          // starts all six registrations together, so a slow listener cannot
-          // serialize into a long Watch-button stall.
-          handle = await withAdMobTimeout(
-            Promise.resolve().then(() => admob.addListener(eventName, callback)),
-            3000,
-            'Google ' + eventName + ' listener registration'
-          );
-          if (!handle || typeof handle.remove !== 'function') {
-            throw new Error('Capacitor did not return a removable listener handle.');
-          }
-          // A screen close/account switch can happen while addListener is pending.
-          if (generation === runtime.admobListenerGeneration
-            && (runtime.adInFlight || runtime.rewardedPreloadInFlight)) {
-            runtime.admobListeners.push(handle);
-          } else {
+          const handle = await withAdMobTimeout(registration, 3000, 'Google ' + eventName + ' listener registration');
+          if (!handle || typeof handle.remove !== 'function') throw new Error('Capacitor did not return a removable listener handle.');
+          if (generation !== runtime.admobListenerGeneration
+            || (!runtime.adInFlight && !runtime.rewardedPreloadInFlight)) {
             await handle.remove();
-            throw new Error('The rewarded-ad attempt was cancelled while listeners were registering.');
+            return false;
           }
+          runtime.admobListeners.push(handle);
+          return true;
         } catch (error) {
-          console.error('[NEXORA ads] Required rewarded listener registration failed:', eventName, error);
-          throw new Error('Could not register Google rewarded-ad event "' + eventName + '": ' + (error?.message || error));
+          // A timed-out registration can still resolve later; detach that handle.
+          registration.then(lateHandle => {
+            if (lateHandle && typeof lateHandle.remove === 'function') return lateHandle.remove();
+          }).catch(() => {});
+          console.warn('[NEXORA ads] Optional rewarded listener unavailable:', eventName, error);
+          reportAdMobDiagnostic('rewarded_listener_registration_failed', error);
+          return false;
         }
       };
-      try {
-        await Promise.all([
-          add('onRewardedVideoAdLoaded', info => {
-            runtime.admobRewardAdLoaded = true;
-            console.info('[NEXORA ads] Rewarded video loaded and ready.', info || {});
-            reportAdMobDiagnostic('rewarded_loaded');
-          }),
-          add('onRewardedVideoAdShowed', () => {
-            runtime.admobRewardAdShown = true;
-            console.info('[NEXORA ads] Rewarded video is now visible.');
-            reportAdMobDiagnostic('rewarded_shown');
-          }),
-          add('onRewardedVideoAdReward', reward => {
-            runtime.admobRewardEventSeen = true;
-            reportAdMobDiagnostic('rewarded_earned');
-            console.info('[NEXORA ads] Native SDK reported an earned reward; waiting for server-side verification.', reward || {});
-          }),
-          add('onRewardedVideoAdDismissed', () => {
-            console.info('[NEXORA ads] Rewarded video dismissed.', { rewardEventSeen: Boolean(runtime.admobRewardEventSeen) });
-            reportAdMobDiagnostic('rewarded_dismissed');
-            // Dismissal after earning is normal. Never resolve the show flow with
-            // a fake {dismissed:true} value: showRewardVideoAd resolves the real reward.
-            if (!runtime.admobRewardEventSeen && typeof runtime.adTerminalReject === 'function') {
-              runtime.adTerminalReject(new Error('The rewarded ad was closed before the reward was earned.'));
-            }
-          }),
-          add('onRewardedVideoAdFailedToLoad', error => {
-            runtime.lastRewardedAdError = error || new Error('Google could not fill the rewarded ad request.');
-            if (typeof runtime.adTerminalReject === 'function') runtime.adTerminalReject(runtime.lastRewardedAdError);
-            console.warn('[NEXORA ads] Rewarded video failed to load:', error);
-            reportAdMobDiagnostic('rewarded_load_failed', error);
-          }),
-          add('onRewardedVideoAdFailedToShow', error => {
-            runtime.lastRewardedAdError = error || new Error('Google could not present the rewarded ad.');
-            if (typeof runtime.adTerminalReject === 'function') runtime.adTerminalReject(runtime.lastRewardedAdError);
-            console.warn('[NEXORA ads] Rewarded video failed to show:', error);
-            reportAdMobDiagnostic('rewarded_show_failed', error);
-          })
-        ]);
-      } catch (error) {
-        cleanupAdMobListeners();
-        throw error;
+      const registrations = await Promise.all([
+        add('onRewardedVideoAdLoaded', info => {
+          runtime.admobRewardAdLoaded = true;
+          console.info('[NEXORA ads] Rewarded video loaded and ready.', info || {});
+          reportAdMobDiagnostic('rewarded_loaded');
+        }),
+        add('onRewardedVideoAdShowed', () => {
+          runtime.admobRewardAdShown = true;
+          console.info('[NEXORA ads] Rewarded video is now visible.');
+          reportAdMobDiagnostic('rewarded_shown');
+        }),
+        add('onRewardedVideoAdReward', reward => {
+          runtime.admobRewardEventSeen = true;
+          reportAdMobDiagnostic('rewarded_earned');
+          console.info('[NEXORA ads] Native SDK reported an earned reward; waiting for server-side verification.', reward || {});
+        }),
+        add('onRewardedVideoAdDismissed', () => {
+          console.info('[NEXORA ads] Rewarded video dismissed.', { rewardEventSeen: Boolean(runtime.admobRewardEventSeen) });
+          reportAdMobDiagnostic('rewarded_dismissed');
+          if (!runtime.admobRewardEventSeen && typeof runtime.adTerminalReject === 'function') {
+            runtime.adTerminalReject(new Error('The rewarded ad was closed before the reward was earned.'));
+          }
+        }),
+        add('onRewardedVideoAdFailedToLoad', error => {
+          runtime.lastRewardedAdError = error || new Error('Google could not fill the rewarded ad request.');
+          if (typeof runtime.adTerminalReject === 'function') runtime.adTerminalReject(runtime.lastRewardedAdError);
+          console.warn('[NEXORA ads] Rewarded video failed to load:', error);
+          reportAdMobDiagnostic('rewarded_load_failed', error);
+        }),
+        add('onRewardedVideoAdFailedToShow', error => {
+          runtime.lastRewardedAdError = error || new Error('Google could not present the rewarded ad.');
+          if (typeof runtime.adTerminalReject === 'function') runtime.adTerminalReject(runtime.lastRewardedAdError);
+          console.warn('[NEXORA ads] Rewarded video failed to show:', error);
+          reportAdMobDiagnostic('rewarded_show_failed', error);
+        })
+      ]);
+      runtime.admobListenerRegistrationCount = registrations.filter(Boolean).length;
+      if (runtime.admobListenerRegistrationCount !== registrations.length) {
+        console.warn('[NEXORA ads] Optional listeners unavailable; native load/show promises remain active.', {
+          registered: runtime.admobListenerRegistrationCount,
+          expected: registrations.length
+        });
       }
+      return runtime.admobListenerRegistrationCount;
     }
 
     async function withAdMobTimeout(promise, timeoutMs, label) {
@@ -6739,7 +6739,13 @@ import { initializeApp, getApps, deleteApp } from "/vendor/firebase.js";
           if (runtime.adTerminalReject === rejectTerminal) runtime.adTerminalReject = null;
         }
         if (runtime.adAttemptId !== adAttemptId) return;
-        if (!runtime.admobRewardEventSeen) throw new Error('Google did not report a reward-earned event. No coins were added.');
+        // Plugin v8.2.0 documents showRewardVideoAd() as resolving only
+        // when the viewer earns the reward. A dropped event callback must not
+        // reject a real earned reward; the server SSV remains the coin authority.
+        if (!runtime.admobRewardEventSeen) {
+          console.warn('[NEXORA ads] Earned reward confirmed by native show promise; optional reward event was not delivered.');
+          reportAdMobDiagnostic('rewarded_earned');
+        }
         if (!earnedReward || !Number.isFinite(Number(earnedReward.amount)) || Number(earnedReward.amount) <= 0) {
           throw new Error('Google did not return a valid earned-reward result. No coins were added.');
         }
