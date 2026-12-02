@@ -205,6 +205,7 @@ const CLIENT_DIAGNOSTIC_EVENTS = new Set([
   "rewarded_show_failed", "rewarded_tap", "rewarded_show_requested",
   "rewarded_earned", "rewarded_flow_failed", "rewarded_dismissed",
   "rewarded_load_requested", "rewarded_load_request_resolved",
+  "rewarded_listener_registration_failed",
 ]);
 
 function handleClientDiagnostic(body: Record<string, unknown>) {
