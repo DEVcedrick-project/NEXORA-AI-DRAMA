@@ -24,6 +24,10 @@ required = [
     "MessageDigest.getInstance(\"SHA-256\")",
     "PackageInstaller.SessionParams.MODE_FULL_INSTALL",
     "session.commit(pending.getIntentSender())",
+    "public void load()",
+    "PREF_STATUS",
+    "PREF_BYTES",
+    "previous update download was interrupted",
     "release-assets.githubusercontent.com",
 ]
 for item in required:
