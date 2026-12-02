@@ -1060,6 +1060,8 @@ import { initializeApp, getApps, deleteApp } from "/vendor/firebase.js";
       admobListeners: [],
       interstitialListeners: [],
       interstitialListenerEvents: new Set(),
+      interstitialListenerRetryTimer: null,
+      interstitialListenerRetryAttempt: 0,
       interstitialReady: false,
       interstitialPreparing: false,
       interstitialNativeLoadPromise: null,
@@ -3263,6 +3265,21 @@ import { initializeApp, getApps, deleteApp } from "/vendor/firebase.js";
           })
         ]);
         runtime.interstitialListenerRegistrationCount = runtime.interstitialListenerEvents.size;
+        const canFinishPresentedAd = runtime.interstitialListenerEvents.has('interstitialAdDismissed')
+          && runtime.interstitialListenerEvents.has('interstitialAdFailedToShow');
+        if (canFinishPresentedAd) {
+          runtime.interstitialListenerRetryAttempt = 0;
+          if (runtime.interstitialListenerRetryTimer) {
+            clearTimeout(runtime.interstitialListenerRetryTimer);
+            runtime.interstitialListenerRetryTimer = null;
+          }
+        } else if (runtime.interstitialListenerRetryAttempt < 5 && !runtime.interstitialListenerRetryTimer) {
+          runtime.interstitialListenerRetryAttempt += 1;
+          runtime.interstitialListenerRetryTimer = window.setTimeout(() => {
+            runtime.interstitialListenerRetryTimer = null;
+            if (!document.hidden) void setupInterstitialAdListeners(admob);
+          }, 5000);
+        }
         return results.filter(Boolean).length;
       })().finally(() => { runtime.interstitialListenerSetupPromise = null; });
       return runtime.interstitialListenerSetupPromise;
