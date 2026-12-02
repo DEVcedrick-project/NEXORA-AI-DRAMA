@@ -53,9 +53,8 @@ assert(html.includes("getAdMobErrorText(nativeError)") && html.includes("nativeE
   "Rewarded ad failures must surface actionable native SDK diagnostics.");
 assert(html.includes("interstitial_load_requested") && html.includes("interstitial_load_request_resolved") && html.includes("interstitial_load_request_failed"), "Interstitial native load request, resolution, and failure must be distinguishable in production diagnostics.");
 assert(html.includes("rewarded_load_requested") && html.includes("rewarded_load_request_resolved"), "Rewarded native load request and promise resolution must be distinguishable from SDK load events.");
-assert(html.includes("prepareInterstitial") && html.includes("showInterstitial"),
+assert(html.includes("prepareInterstitial") && html.includes("showInterstitial"), "Interstitial ad prepare/show flow must remain connected.");
 assert(html.includes("void setupInterstitialAdListeners(admob).catch") && html.includes("void prepareInterstitialAd();") && html.includes("runtime.interstitialListenerSetupPromise") && html.includes("const results = await Promise.all(["), "Interstitial listener setup must be bounded and best-effort; it must never block the native interstitial load request.");
-  "Interstitial ad prepare/show flow must remain connected.");
 assert(html.includes("INTERSTITIAL_MIN_INTERVAL_MS = 0") && html.includes("INTERSTITIAL_MAX_PER_LOCAL_DAY = 8") && html.includes("recordFeedInterstitialShown()"), "Feed interstitials must honor every second completed swipe without a hidden two-minute cooldown, while retaining the daily cap.");
 assert(html.includes("function canShowFeedInterstitial()") && html.includes("!canShowFeedInterstitial()"), "Feed interstitial presentation must respect frequency caps before opening.");
 assert(html.includes("withAdMobTimeout(nativeLoad, 15000, 'Google feed interstitial load')") && html.includes("runtime.interstitialNativeLoadPromise"), "Interstitial native loading must time out visibly and prevent overlapping native SDK loads.");
