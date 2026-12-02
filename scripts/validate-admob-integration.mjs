@@ -187,3 +187,16 @@ assert(html.includes("event.target?.closest?.('.rewarded-ad-trigger')")
   && !html.includes("onclick=" + String.raw`"event.stopPropagation(); triggerRewardedAd(event)"`)
   && html.includes("Route every rewarded-ad entry point through one module-safe delegated handler"),
   "Profile and episode Watch buttons must share the delegated ES-module-safe rewarded-ad handler without inline calls to module-scoped functions.");
+
+
+assert(html.includes("function reportAdMobDiagnostic(event, error = null)")
+  && html.includes("reportAdMobDiagnostic('sdk_init_failed', error)")
+  && html.includes("reportAdMobDiagnostic('rewarded_load_failed', error)")
+  && html.includes("reportAdMobDiagnostic('rewarded_shown')")
+  && html.includes("reportAdMobDiagnostic('interstitial_shown')")
+  && html.includes("reportAdMobDiagnostic('feed_interstitial_slot')"),
+  "Viewer must report native Google AdMob initialization, load, show, and feed-trigger outcomes.");
+assert(ssv.includes("CLIENT_DIAGNOSTIC_EVENTS")
+  && ssv.includes('body.action === "client_diagnostic"')
+  && ssv.includes("Never log Firebase UIDs, names, emails, tokens, or ad payloads."),
+  "The SSV endpoint must accept only allowlisted, authenticated AdMob diagnostics without recording personal identifiers.");
