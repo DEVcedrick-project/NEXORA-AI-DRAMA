@@ -3010,6 +3010,13 @@ import { initializeApp, getApps, deleteApp } from "/vendor/firebase.js";
           platform: typeof window.Capacitor?.getPlatform === 'function' ? window.Capacitor.getPlatform() : 'web',
           appVersion: APP_CURRENT_VERSION,
           consentStatus: String(state.admob.lastConsentStatus || 'unknown').toLowerCase().replace(/[^a-z_]/g, '').slice(0, 32),
+          sdkInitialized: Boolean(state.admob.initialized),
+          canRequestAds: Boolean(state.admob.canRequestAds),
+          nativeAvailable: Boolean(state.admob.nativeAvailable),
+          interstitialReady: Boolean(runtime.interstitialReady),
+          rewardedPreloadReady: Boolean(runtime.rewardedPreload && runtime.rewardedPreload.uid === user.uid),
+          feedAdPending: Boolean(runtime.feedAdPending),
+          feedTransitionPending: Boolean(runtime.feedTransitionPending),
           errorCode: error?.code == null ? '' : String(error.code).slice(0, 60),
           errorDomain: error?.domain == null ? '' : String(error.domain).slice(0, 80),
           errorName: error?.name == null ? '' : String(error.name).slice(0, 60)
