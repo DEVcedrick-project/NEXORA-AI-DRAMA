@@ -407,10 +407,13 @@ public class NexoraUpdaterPlugin extends Plugin {
             // PackageInstaller has its own staged copy after commit. Remove the
             // private source APK immediately so low-storage phones do not retain
             // a second full package while Android performs the replacement.
-            if (apk.exists() && !apk.delete()) {
-                android.util.Log.w("NexoraUpdater", "Could not remove staged source APK after PackageInstaller commit.");
+            boolean sourceApkRemoved = !apk.exists() || apk.delete();
+            if (!sourceApkRemoved) {
+                android.util.Log.w("NexoraUpdater", "Could not remove staged source APK after PackageInstaller commit; retaining its path for receiver cleanup.");
             }
-            prefs.edit().putString(APK_PATH, "").putBoolean(INSTALL_LAUNCHED, true).commit();
+            SharedPreferences.Editor installState = prefs.edit().putBoolean(INSTALL_LAUNCHED, true);
+            if (sourceApkRemoved) installState.putString(APK_PATH, "");
+            installState.commit();
             JSObject result = new JSObject();
             result.put("status", "installer_session_committed");
             call.resolve(result);
