@@ -237,15 +237,13 @@ assert(savedRetry.includes("let succeeded = false;")
   "Failed My List restoration must not enter the successful-response cooldown.");
 
 
-// The deployed owner-only catalog preview must remain source-controlled and
-// must authenticate against Firebase identity, not a client-supplied email.
-const ownerPreviewSource = fs.readFileSync("supabase/functions/nexora-owner-catalog-preview/index.ts", "utf8");
-assert(ownerPreviewSource.includes("accounts:lookup")
-  && ownerPreviewSource.includes("OWNER_EMAIL")
-  && ownerPreviewSource.includes("user.disabled === true")
-  && ownerPreviewSource.includes("Owner-only draft preview.")
-  && ownerPreviewSource.includes('.eq("status", "draft")'),
-  "Owner catalog preview must remain source-controlled and restricted to the verified owner account.");
+// Retired owner-tool endpoints must be inert: no owner identity lookup,
+// service-role client, draft catalog query, or data access remains.
+const retiredOwnerPreview = fs.readFileSync("supabase/functions/nexora-owner-catalog-preview/index.ts", "utf8");
+assert(retiredOwnerPreview.includes('code: "ENDPOINT_RETIRED"')
+  && retiredOwnerPreview.includes("status: 410")
+  && !/createClient|FIREBASE_API_KEY|OWNER_EMAIL|ai_drama_episodes|ai_dramas/.test(retiredOwnerPreview),
+  "Retired owner preview endpoint must return HTTP 410 and contain no credentials, identity lookup, or draft catalog access.");
 
 
 // Android lifecycle: backgrounding must persist the current episode and pause
