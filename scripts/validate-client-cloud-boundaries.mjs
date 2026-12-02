@@ -2,6 +2,24 @@ import fs from "node:fs";
 
 const source = fs.readFileSync("www/index.html", "utf8");
 
+const viewerRuntimeFiles = [
+  "www/index.html",
+  "package.json",
+  "capacitor.config.json",
+  "scripts/firebase-runtime-entry.js",
+  "scripts/supabase-runtime-entry.js",
+  ".github/workflows/android-apk.yml",
+];
+for (const path of viewerRuntimeFiles) {
+  const content = fs.readFileSync(path, "utf8");
+  assert(!/(?:nexora[-_/ ]studio|studio-content-sync|studio-upload|vercel\\.app)/i.test(content),
+    `Viewer runtime must not depend on retired Studio or Vercel services: ${path}`);
+}
+assert(fs.existsSync("scripts/firebase-runtime-entry.js") &&
+  fs.existsSync("scripts/supabase-runtime-entry.js") &&
+  fs.existsSync("google-services.json"),
+  "Studio isolation must preserve the viewer's Firebase and Supabase runtime integrations.");
+
 function block(start, end) {
   const a = source.indexOf(start);
   if (a < 0) throw new Error(`Missing source function: ${start}`);
