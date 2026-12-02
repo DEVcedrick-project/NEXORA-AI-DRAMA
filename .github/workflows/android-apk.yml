@@ -122,6 +122,10 @@ jobs:
           npx cap sync android
       - name: Install NEXORA episode deep-link intent filter
         run: python scripts/install-episode-deep-links.py
+      - name: Install native NEXORA in-place updater
+        run: python scripts/install-nexora-updater.py
+      - name: Validate native NEXORA updater registration and install safety
+        run: python scripts/validate-nexora-updater.py
       - name: Configure primary Google Maven Central mirror and verify reachability
         run: |
           python - <<'PY'
