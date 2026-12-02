@@ -12,6 +12,7 @@ const homepage = fs.readFileSync("docs/index.html", "utf8");
 assert.match(html, /NEXORA_EPISODE_SHARE_BASE_URL = 'https:\/\/devcedrick-project\.github\.io\/episode\//, "Episode links must target the official cinematic episode landing page.");
 assert.match(html, /await copyTextToClipboard\(payload\.url\)/, "Episode copy must use the shared native/browser clipboard fallback.");
 assert.match(html, /async function shareSeriesLink\(seriesId\)/, "The exported Share action must have a working native-share/copy fallback.");
+assert.match(html, /shareSeriesLink,\s*copySeriesLink,\s*openEpisodeDrawer/, "The Copy Link inline action must be exported to the app window.");
 assert.match(html, /dailyCheckInStatusRequestId/, "Daily status refreshes must isolate account switches and stale responses.");
 assert.match(html, /runtime\.dailyCheckInStatusRequestId === requestId && runtime\.fbAuth\?\.currentUser\?\.uid === user\.uid/, "A stale account request must not overwrite the active account status UI.");
 assert.match(html, /async function refreshDailyCheckInStatus\(\)/, "Daily check-in state must be read from the authenticated server.");
