@@ -2990,6 +2990,38 @@ import { initializeApp, getApps, deleteApp } from "/vendor/firebase.js";
       }, delay);
     }
 
+    // Send minimal, account-authenticated AdMob lifecycle diagnostics to the server.
+    // This records whether the native SDK actually loads/shows an ad; no email,
+    // display name, ad content, or raw Firebase token is logged.
+    function reportAdMobDiagnostic(event, error = null) {
+      const user = runtime.fbAuth?.currentUser;
+      if (!user || user.isAnonymous) return;
+      const cfg = NEXORA_DEFAULT_CONFIG.aiDramaBackend;
+      const endpoint = String(cfg?.url || '').replace(/\/$/, '') + '/functions/v1/nexora-admob-ssv';
+      if (!cfg?.publishableKey || !endpoint.startsWith('https://')) return;
+      const controller = new AbortController();
+      const timer = window.setTimeout(() => controller.abort(), 3500);
+      Promise.resolve().then(() => user.getIdToken()).then(token => fetch(endpoint, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'apikey': cfg.publishableKey, 'Authorization': 'Bearer ' + token },
+        body: JSON.stringify({
+          action: 'client_diagnostic',
+          event,
+          platform: typeof window.Capacitor?.getPlatform === 'function' ? window.Capacitor.getPlatform() : 'web',
+          appVersion: APP_CURRENT_VERSION,
+          consentStatus: String(state.admob.lastConsentStatus || 'unknown').slice(0, 32),
+          errorCode: error?.code == null ? '' : String(error.code).slice(0, 60),
+          errorDomain: error?.domain == null ? '' : String(error.domain).slice(0, 80),
+          errorName: error?.name == null ? '' : String(error.name).slice(0, 60)
+        }),
+        signal: controller.signal
+      })).then(response => {
+        if (!response.ok) throw new Error('Diagnostic endpoint returned HTTP ' + response.status);
+      }).catch(diagnosticError => {
+        console.debug('[NEXORA ads] Diagnostic telemetry was not delivered:', diagnosticError?.message || diagnosticError);
+      }).finally(() => window.clearTimeout(timer));
+    }
+
     function getCapacitorAdMobPlugin() {
       // The plugin is explicitly imported into the generated native bundle.
       // Capacitor v8 does not guarantee an unimported plugin appears in
@@ -3036,6 +3068,7 @@ import { initializeApp, getApps, deleteApp } from "/vendor/firebase.js";
             state.admob.initialized = true;
           }
           state.admob.lastInitError = '';
+          reportAdMobDiagnostic('sdk_ready');
           runtime.admobRetryAttempt = 0;
           if (runtime.admobRetryTimer) { clearTimeout(runtime.admobRetryTimer); runtime.admobRetryTimer = null; }
           return admob;
@@ -3044,6 +3077,7 @@ import { initializeApp, getApps, deleteApp } from "/vendor/firebase.js";
           state.admob.canRequestAds = false;
           state.admob.lastInitError = getAdMobErrorText(error);
           recordRuntimeError('admob-consent-sdk-init', error, { consentStatus: state.admob.lastConsentStatus });
+          reportAdMobDiagnostic('sdk_init_failed', error);
           console.warn('[NEXORA ads] Consent/SDK initialization failed; app remains usable and initialization will retry:', error);
           throw error;
         } finally {
@@ -3163,6 +3197,7 @@ import { initializeApp, getApps, deleteApp } from "/vendor/firebase.js";
         runtime.interstitialReady = true;
         runtime.interstitialPreparing = false;
         console.info('[NEXORA ads] Feed interstitial is loaded and ready.');
+        reportAdMobDiagnostic('interstitial_loaded');
         // A two-swipe slot can become pending while Google is still filling.
         // Retry as soon as a real ad is loaded instead of waiting for two more swipes.
         void maybeShowPendingFeedInterstitial('feed-ad-loaded');
@@ -3170,11 +3205,12 @@ import { initializeApp, getApps, deleteApp } from "/vendor/firebase.js";
       await add('interstitialAdFailedToLoad', (error) => {
         runtime.interstitialReady = false; runtime.interstitialPreparing = false;
         console.warn('[NEXORA ads] Interstitial failed to load:', error);
+        reportAdMobDiagnostic('interstitial_load_failed', error);
         scheduleInterstitialRetry();
       });
-      await add('interstitialAdDismissed', () => finishInterstitialAd(true));
+      await add('interstitialAdDismissed', () => { reportAdMobDiagnostic('interstitial_dismissed'); finishInterstitialAd(true); });
       await add('interstitialAdFailedToShow', (error) => {
-        console.warn('[NEXORA ads] Interstitial failed to show:', error); finishInterstitialAd(false);
+        console.warn('[NEXORA ads] Interstitial failed to show:', error); reportAdMobDiagnostic('interstitial_show_failed', error); finishInterstitialAd(false);
       });
     }
     // VIP subscriptions have been discontinued; the app remains free and ad-supported.
@@ -3314,6 +3350,7 @@ import { initializeApp, getApps, deleteApp } from "/vendor/firebase.js";
       runtime.interstitialTimeout = window.setTimeout(() => {
         console.warn('[NEXORA ads] Interstitial close event timed out; resuming safely.'); finishInterstitialAd(false);
       }, 60000);
+      reportAdMobDiagnostic('interstitial_show_requested');
       try { await admob.showInterstitial(); }
       catch (error) { console.warn('[NEXORA ads] Interstitial presentation failed:', reason, error); finishInterstitialAd(false); }
       const shown = await result;
@@ -4779,7 +4816,7 @@ import { initializeApp, getApps, deleteApp } from "/vendor/firebase.js";
         if (previousId && previousId !== newId) runtime.feedSwipeCount = (runtime.feedSwipeCount || 0) + 1;
         runtime.isPaused = false;
         const shouldShowFeedAd = runtime.feedSwipeCount > 0 && runtime.feedSwipeCount % 2 === 0;
-        if (shouldShowFeedAd) runtime.feedAdPending = true;
+        if (shouldShowFeedAd) { runtime.feedAdPending = true; reportAdMobDiagnostic('feed_interstitial_slot'); }
         // Preserve the slot through no-fill, slow-load, and cooldown windows.
         // The loaded/prepared callbacks retry it; it is not discarded on this swipe.
         if (runtime.interstitialInFlight) {
@@ -6257,10 +6294,12 @@ import { initializeApp, getApps, deleteApp } from "/vendor/firebase.js";
           add('onRewardedVideoAdLoaded', info => {
             runtime.admobRewardAdLoaded = true;
             console.info('[NEXORA ads] Rewarded video loaded and ready.', info || {});
+            reportAdMobDiagnostic('rewarded_loaded');
           }),
           add('onRewardedVideoAdShowed', () => {
             runtime.admobRewardAdShown = true;
             console.info('[NEXORA ads] Rewarded video is now visible.');
+            reportAdMobDiagnostic('rewarded_shown');
           }),
           add('onRewardedVideoAdReward', reward => {
             runtime.admobRewardEventSeen = true;
@@ -6268,6 +6307,7 @@ import { initializeApp, getApps, deleteApp } from "/vendor/firebase.js";
           }),
           add('onRewardedVideoAdDismissed', () => {
             console.info('[NEXORA ads] Rewarded video dismissed.', { rewardEventSeen: Boolean(runtime.admobRewardEventSeen) });
+            reportAdMobDiagnostic('rewarded_dismissed');
             // Dismissal after earning is normal. Never resolve the show flow with
             // a fake {dismissed:true} value: showRewardVideoAd resolves the real reward.
             if (!runtime.admobRewardEventSeen && typeof runtime.adTerminalReject === 'function') {
@@ -6278,11 +6318,13 @@ import { initializeApp, getApps, deleteApp } from "/vendor/firebase.js";
             runtime.lastRewardedAdError = error || new Error('Google could not fill the rewarded ad request.');
             if (typeof runtime.adTerminalReject === 'function') runtime.adTerminalReject(runtime.lastRewardedAdError);
             console.warn('[NEXORA ads] Rewarded video failed to load:', error);
+            reportAdMobDiagnostic('rewarded_load_failed', error);
           }),
           add('onRewardedVideoAdFailedToShow', error => {
             runtime.lastRewardedAdError = error || new Error('Google could not present the rewarded ad.');
             if (typeof runtime.adTerminalReject === 'function') runtime.adTerminalReject(runtime.lastRewardedAdError);
             console.warn('[NEXORA ads] Rewarded video failed to show:', error);
+            reportAdMobDiagnostic('rewarded_show_failed', error);
           })
         ]);
       } catch (error) {
@@ -6334,6 +6376,7 @@ import { initializeApp, getApps, deleteApp } from "/vendor/firebase.js";
           state.admob.lastAdErrorCode = String(lastError?.code ?? '');
           state.admob.lastAdErrorDomain = String(lastError?.domain ?? '');
           recordRuntimeError('admob-rewarded-load', lastError, { attempt: attempt + 1, adUnitId: options?.adId });
+          reportAdMobDiagnostic('rewarded_load_failed', lastError);
           // A timeout does not prove the native SDK stopped loading. Keep the
           // unresolved native promise as a cross-tap/account concurrency lock.
           const timedOut = /timed out after/i.test(String(lastError?.message || lastError || ''));
@@ -6519,6 +6562,7 @@ import { initializeApp, getApps, deleteApp } from "/vendor/firebase.js";
         || event?.target?.closest?.('.rewarded-ad-trigger')
         || (document.activeElement?.matches?.('.rewarded-ad-trigger') ? document.activeElement : null);
       runtime.adInFlight = true;
+      reportAdMobDiagnostic('rewarded_tap');
       runtime.adRewardClaimed = false;
       runtime.admobRewardAdLoaded = false;
       runtime.admobRewardAdShown = false;
@@ -6635,6 +6679,7 @@ import { initializeApp, getApps, deleteApp } from "/vendor/firebase.js";
         const terminalEvent = new Promise((resolve, reject) => { settleTerminal = resolve; rejectTerminal = reject; });
         runtime.adTerminalResolve = settleTerminal;
         runtime.adTerminalReject = rejectTerminal;
+        reportAdMobDiagnostic('rewarded_show_requested');
         const nativeShow = Promise.resolve().then(() => admob.showRewardVideoAd({ adId }));
         let earnedReward;
         try {
@@ -6649,6 +6694,7 @@ import { initializeApp, getApps, deleteApp } from "/vendor/firebase.js";
           throw new Error('Google did not return a valid earned-reward result. No coins were added.');
         }
         runtime.adRewardClaimed = true;
+        reportAdMobDiagnostic('rewarded_earned');
         setRewardedAdButtonsBusy(true, 'Verifying +5…');
         console.info('[NEXORA ads] Native rewarded-ad promise resolved with an earned reward.', {
           amount: Number(earnedReward.amount),
@@ -6773,6 +6819,7 @@ import { initializeApp, getApps, deleteApp } from "/vendor/firebase.js";
         }
         cleanupAdMobListeners();
         const nativeError = runtime.lastRewardedAdError || error;
+        reportAdMobDiagnostic('rewarded_flow_failed', nativeError);
         const errorCode = nativeError && nativeError.code !== undefined ? ' (code ' + nativeError.code + ')' : '';
         const errorMessage = getAdMobErrorText(nativeError);
         console.warn('[NEXORA ads] Verified rewarded-video flow failed:', nativeError);

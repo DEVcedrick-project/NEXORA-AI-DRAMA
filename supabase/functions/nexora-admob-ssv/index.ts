@@ -191,6 +191,38 @@ async function claimWatchEarn(userId: string, sessionId: string) {
   if (error) throw error;
   return reply(200, data || { ok: false, code: "WATCH_REWARD_UNAVAILABLE" });
 }
+const CLIENT_DIAGNOSTIC_EVENTS = new Set([
+  "sdk_ready", "sdk_init_failed",
+  "interstitial_loaded", "interstitial_load_failed", "interstitial_show_requested", "interstitial_show_failed", "interstitial_dismissed", "feed_interstitial_slot",
+  "rewarded_loaded", "rewarded_shown", "rewarded_load_failed",
+  "rewarded_show_failed", "rewarded_tap", "rewarded_show_requested",
+  "rewarded_earned", "rewarded_flow_failed", "rewarded_dismissed",
+]);
+
+function handleClientDiagnostic(body: Record<string, unknown>) {
+  const event = String(body.event || "");
+  if (!CLIENT_DIAGNOSTIC_EVENTS.has(event)) {
+    return reply(400, { error: "Unsupported AdMob diagnostic event." });
+  }
+  const platformValue = String(body.platform || "unknown");
+  const platform = ["android", "ios", "web"].includes(platformValue) ? platformValue : "unknown";
+  const appVersion = String(body.appVersion || "").slice(0, 32);
+  const consentValue = String(body.consentStatus || "unknown");
+  const consentStatus = ["unknown", "required", "not_required", "obtained", "available"].includes(consentValue)
+    ? consentValue : "other";
+  const errorCode = String(body.errorCode || "").slice(0, 60);
+  const errorDomain = String(body.errorDomain || "").slice(0, 80);
+  const errorName = String(body.errorName || "").slice(0, 60);
+  // Never log Firebase UIDs, names, emails, tokens, or ad payloads.
+  console.info("[nexora-admob-ssv] client AdMob diagnostic", {
+    event, platform, appVersion, consentStatus,
+    errorCode: errorCode || null,
+    errorDomain: errorDomain || null,
+    errorName: errorName || null,
+  });
+  return reply(200, { ok: true });
+}
+
 async function getRewardStatus(userId: string, nonce: string) {
   if (!nonce || nonce.length < 20 || nonce.length > 128) return reply(400, { error: "Invalid reward session." });
   const client = db();
@@ -303,6 +335,7 @@ Deno.serve(async req => {
     const body = await req.json().catch(() => ({}));
     // Episode-watch missions are independent of AdMob configuration. Only
     // rewarded-ad session preparation/status requires an allowed ad unit.
+    if (body.action === "client_diagnostic") return handleClientDiagnostic(body);
     if (body.action === "watch_start") return await startWatchEarn(userId);
     if (body.action === "watch_claim") return await claimWatchEarn(userId, String(body.sessionId || ""));
     if (body.action === "prepare" || body.action === "status") {
