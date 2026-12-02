@@ -1086,6 +1086,7 @@ import { initializeApp, getApps, deleteApp } from "/vendor/firebase.js";
       discoverPreviewHls: null,
       feedSwipeCount: 0,
       feedAdPending: false,
+      feedTransitionPending: false,
       feedAdRetryTimer: null,
       lastSettledFeedSeriesId: '',
       rafId: null,
@@ -3302,7 +3303,7 @@ import { initializeApp, getApps, deleteApp } from "/vendor/firebase.js";
     }
 
     function maybeShowPendingFeedInterstitial(reason = 'feed-swipe') {
-      if (!runtime.feedAdPending || !runtime.interstitialReady || runtime.adInFlight
+      if (!runtime.feedAdPending || runtime.feedTransitionPending !== true || !runtime.interstitialReady || runtime.adInFlight
         || runtime.interstitialInFlight || state.activeMainTab !== 'foryou' || !state.activeSeriesId) return false;
 
       const frequency = getInterstitialFrequencyState();
@@ -3320,9 +3321,10 @@ import { initializeApp, getApps, deleteApp } from "/vendor/firebase.js";
 
       const activeId = state.activeSeriesId;
       runtime.pendingFeedActivationId = activeId;
-      const activeVideo = document.getElementById('video-' + activeId);
-      if (activeVideo && !activeVideo.paused) activeVideo.pause();
+      // Only present at the settled-slide boundary, before the new episode starts.
+      // A late Google load must never pause or interrupt an episode already playing.
       void showInterstitialIfReady(reason).then(shown => {
+        runtime.feedTransitionPending = false;
         if (shown) runtime.feedAdPending = false;
         // showInterstitialIfReady normally resumes the pending slide itself;
         // this fallback covers native SDKs that fail before a close callback.
@@ -4834,12 +4836,17 @@ import { initializeApp, getApps, deleteApp } from "/vendor/firebase.js";
         // Preserve the slot through no-fill, slow-load, and cooldown windows.
         // The loaded/prepared callbacks retry it; it is not discarded on this swipe.
         if (runtime.interstitialInFlight) {
+          runtime.feedTransitionPending = false;
           runtime.pendingFeedActivationId = newId;
           return;
         }
         if (runtime.feedAdPending) {
           runtime.pendingFeedActivationId = newId;
+          runtime.feedTransitionPending = true;
           if (maybeShowPendingFeedInterstitial('feed-swipe')) return;
+          // No fill / cooldown: start playback now. Keep the slot pending for the
+          // next swipe, but do not let a late ad interrupt this episode.
+          runtime.feedTransitionPending = false;
         }
         mountActiveEpisodeMedia(newId);
       };
