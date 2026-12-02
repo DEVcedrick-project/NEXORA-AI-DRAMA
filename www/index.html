@@ -6586,6 +6586,7 @@ import { initializeApp, getApps, deleteApp } from "/vendor/firebase.js";
           runtime.rewardedPreload = null;
           updateAdMobStatusBadges();
           cleanupAdMobListeners();
+          reportAdMobDiagnostic('rewarded_preload_failed', error);
           scheduleRewardedPreloadRetry(user);
           recordRuntimeError('admob-rewarded-preload', error);
           console.warn('[NEXORA ads] Background rewarded preload failed; the Watch button can retry:', error);
@@ -6710,17 +6711,29 @@ import { initializeApp, getApps, deleteApp } from "/vendor/firebase.js";
               if (runtime.rewardedPreloadUid !== user.uid) {
                 throw new Error('A previous account’s Google ad request is still finishing. Please try again in a moment.');
               }
+              reportAdMobDiagnostic('rewarded_tap_waiting_for_preload');
               const pending = await withAdMobTimeout(
                 pendingPreload,
                 12000,
                 'Google rewarded ad preparation'
-              );
+              ).catch(error => {
+                reportAdMobDiagnostic('rewarded_tap_preload_wait_failed', error);
+                console.warn('[NEXORA ads] Existing preload did not finish in time; checking whether a safe fresh attempt is possible:', error);
+                return null;
+              });
               if (pending && pending.uid === user.uid && pending.adId === adId
                 && Date.now() - pending.createdAt < 50 * 60 * 1000) {
                 return { ...pending.session, __preloaded: pending };
               }
-              throw new Error('Google has not finished loading a rewarded video yet. Please tap Watch again shortly; no coins were charged.');
+              // A failed background preload must not permanently block the
+              // viewer's explicit Watch action. Retry with a fresh SSV session
+              // when no native load is still running. Never overlap Android SDK loads.
+              if (runtime.rewardedNativeLoadPromise) {
+                throw new Error('Google is still finishing the previous native ad request. Please wait a few seconds and try again.');
+              }
+              reportAdMobDiagnostic('rewarded_tap_preload_fallback');
             }
+            reportAdMobDiagnostic('rewarded_session_requested');
             const idToken = await user.getIdToken();
             const controller = new AbortController();
             const requestTimer = window.setTimeout(() => controller.abort(), 12000);
@@ -6743,6 +6756,7 @@ import { initializeApp, getApps, deleteApp } from "/vendor/firebase.js";
               }
               throw new Error(payload.error || 'Could not prepare a secure reward session.');
             }
+            reportAdMobDiagnostic('rewarded_session_ready');
             return payload;
           })()
         ]);
@@ -6754,10 +6768,15 @@ import { initializeApp, getApps, deleteApp } from "/vendor/firebase.js";
 
         // Preload listeners are retained while the native ad is being prepared.
         // For a cold tap, attach listeners now before calling the SDK load method.
-        if (!preloaded) await setupRewardedAdListeners(admob);
+        if (!preloaded) {
+          reportAdMobDiagnostic('rewarded_listener_setup_started');
+          await setupRewardedAdListeners(admob);
+          reportAdMobDiagnostic('rewarded_listener_setup_completed');
+        }
         if (runtime.adAttemptId !== adAttemptId) return;
         showToast(preloaded ? 'Your Google rewarded video is ready…' : 'Loading your Google rewarded video…');
         const remainingPreparationMs = Math.max(1000, Math.min(15000, rewardedPreparationDeadline - Date.now()));
+        reportAdMobDiagnostic('rewarded_native_load_invocation_started');
         const preparedAd = preloaded?.preparedAd || await prepareRewardedAdWithRetry(admob, {
           adId, isTesting: Boolean(state.admob.isTesting),
           ssv: { userId: session.userId, customData: session.customData }
