@@ -3,16 +3,16 @@ import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { join, relative } from "node:path";
 import { execFileSync } from "node:child_process";
 
-// Studio is not part of the public viewer. Keep these markers broad enough to
+// Studio is not part of the public viewer. Match product names, Studio modules,
+// routes, and native package/resource paths without matching generic prose.
 const forbidden = /nexora[\s._/-]*studio|studio[\s._/-]*(?:v\d+|admin|management|html|js|css)|(?:^|[\\/])studio(?:[\\/._-]|$)|com\.example\.studio/i;
-const forbidden = /nexora[\\s._/-]*studio|studio[\\s._/-]*(?:v\\d+|admin|management|html|js|css)|(?:^|[\\\\/])studio(?:[\\\\/._-]|$)|com\\.example\\.studio/i;
 const scannedExtensions = new Set([
   ".html", ".htm", ".js", ".mjs", ".css", ".json", ".xml", ".txt",
   ".properties", ".gradle", ".java", ".kt", ".pro", ".md", ".dex"
 ]);
 
 function assertClean(label, value) {
-  assert(!forbidden.test(value), `Studio reference found in ${label}`);
+  assert(!forbidden.test(value), "Studio reference found in " + label);
 }
 
 function walk(root) {
@@ -20,7 +20,7 @@ function walk(root) {
   const files = [];
   for (const entry of readdirSync(root, { withFileTypes: true })) {
     const path = join(root, entry.name);
-    assertClean(`packaged path ${path}`, entry.name);
+    assertClean("packaged path " + path, entry.name);
     if (entry.isDirectory()) files.push(...walk(path));
     else if (entry.isFile()) files.push(path);
   }
@@ -32,7 +32,7 @@ for (const marker of [
   "NEXORA STUDIO", "Studio V3", "studio-admin", "studio.html",
   "studio-management.js", "com.example.studio"
 ]) {
-  assert(forbidden.test(marker), `Regression detector missed marker: ${marker}`);
+  assert(forbidden.test(marker), "Regression detector missed marker: " + marker);
 }
 
 const sourceRoots = [
@@ -58,14 +58,14 @@ const entries = execFileSync("unzip", ["-Z1", apk], { encoding: "utf8" })
 assert(entries.length > 0, "APK archive is empty.");
 let apkFiles = 0;
 for (const entry of entries) {
-  assertClean(`APK entry ${entry}`, entry);
+  assertClean("APK entry " + entry, entry);
   const ext = entry.slice(entry.lastIndexOf(".")).toLowerCase();
   if (!scannedExtensions.has(ext)) continue;
   const bytes = execFileSync("unzip", ["-p", apk, entry], { maxBuffer: 64 * 1024 * 1024 });
-  assertClean(`APK content ${entry}`, bytes.toString("latin1"));
+  assertClean("APK content " + entry, bytes.toString("latin1"));
   apkFiles++;
 }
 
 assert(entries.includes("AndroidManifest.xml"), "APK is missing AndroidManifest.xml.");
-assert(entries.some((entry) => /^classes(?:\\d+)?\\.dex$/.test(entry)), "APK is missing DEX bytecode.");
-console.log(`PASS: no Studio paths or content found in ${sourceFiles} source/generated files and ${apkFiles} APK entries (${entries.length} total archive entries).`);
+assert(entries.some((entry) => /^classes(?:\d+)?\.dex$/.test(entry)), "APK is missing DEX bytecode.");
+console.log("PASS: no Studio paths or content found in " + sourceFiles + " source/generated files and " + apkFiles + " APK entries (" + entries.length + " total archive entries).");
