@@ -127,7 +127,8 @@ jobs:
           # Include Groovy and Kotlin Gradle scripts, especially settings.gradle.kts.
           files = sorted(p for p in root.rglob("*") if p.is_file() and
                          (p.name.endswith(".gradle") or p.name.endswith(".gradle.kts")))
-          mirror = "maven { url 'https://maven-central.storage-download.googleapis.com/maven2/' }"
+          groovy_mirror = "maven { url 'https://maven-central.storage-download.googleapis.com/maven2/' }"
+          kotlin_mirror = 'maven { url = uri("https://maven-central.storage-download.googleapis.com/maven2/") }'
           changed = 0
           inspected = 0
           for path in files:
@@ -135,12 +136,13 @@ jobs:
               if "mavenCentral()" not in source:
                   continue
               inspected += 1
+              mirror = kotlin_mirror if path.name.endswith(".gradle.kts") else groovy_mirror
               if mirror in source:
                   continue
               # Put the mirror before Maven Central so Gradle never hits the
               # rate-limited endpoint first for artifacts hosted on Central.
-              source, count = re.subn(r"mavenCentral\\s*\\(\\s*\\)",
-                                      mirror + "\\n        mavenCentral()", source)
+              source, count = re.subn(r"mavenCentral\s*\(\s*\)",
+                                      mirror + "\n        mavenCentral()", source)
               if count:
                   path.write_text(source)
                   changed += 1
