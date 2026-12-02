@@ -70,6 +70,11 @@ assert(html.includes("function scheduleAdMobInitializationRetry()") && html.incl
   "AdMob startup must retry initialization failures without requiring a network or foreground event.");
 assert(html.includes("scheduleAdMobInitializationRetry();") && html.includes("void initCapacitorAdMobBridge();"),
   "AdMob startup retry must re-enter the full consent and initialization flow.");
+assert(html.includes("native_plugin_unavailable") && html.includes("scheduleAdMobInitializationRetry();")
+  && html.includes("Attach resume/network recovery before any early exit")
+  && html.includes("runtime.admobLifecycleListenersAttached = true")
+  && html.includes("document.addEventListener('visibilitychange'"),
+  "A late Android Capacitor bridge/plugin registration must trigger bounded startup retry and recover on app resume/network return, even when the first startup probe cannot find the plugin.");
 assert(capacitor.plugins?.SplashScreen?.launchShowDuration === 450,
   "Native logo splash must be brief before the animated in-app splash.");
 assert(html.includes("minimumVisibleMs = 2500") && html.includes("setStartupProgress") && html.includes("Getting your dramas ready"), "Animated in-app progress splash must run for approximately 2.5 seconds.");

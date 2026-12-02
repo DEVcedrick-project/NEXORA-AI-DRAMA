@@ -3143,9 +3143,40 @@ import { initializeApp, getApps, deleteApp } from "/vendor/firebase.js";
       const admob = getCapacitorAdMobPlugin();
       const isNative = Boolean(window.Capacitor && typeof window.Capacitor.isNativePlatform === 'function' && window.Capacitor.isNativePlatform());
       state.admob.nativeAvailable = Boolean(admob && isNative);
-      if (!state.admob.nativeAvailable) { updateAdMobStatusBadges(); return false; }
+
+      // Attach resume/network recovery before any early exit. On some Android
+      // cold starts the Capacitor bridge/plugin registry becomes available
+      // after the first WebView timer; returning here without listeners left
+      // AdMob permanently in web-fallback mode until the process restarted.
+      if (!runtime.admobLifecycleListenersAttached) {
+        runtime.admobLifecycleListenersAttached = true;
+        window.addEventListener('online', () => {
+          runtime.admobRetryAttempt = 0;
+          if (runtime.admobRetryTimer) { clearTimeout(runtime.admobRetryTimer); runtime.admobRetryTimer = null; }
+          void initCapacitorAdMobBridge();
+        });
+        document.addEventListener('visibilitychange', () => {
+          if (!document.hidden) {
+            runtime.admobRetryAttempt = 0;
+            if (runtime.admobRetryTimer) { clearTimeout(runtime.admobRetryTimer); runtime.admobRetryTimer = null; }
+            if (!state.admob.initialized || !runtime.interstitialReady) void initCapacitorAdMobBridge();
+          }
+        });
+      }
+
+      if (!isNative) {
+        updateAdMobStatusBadges();
+        return false; // Browser preview is intentionally not an AdMob runtime.
+      }
+      if (!admob) {
+        reportAdMobDiagnostic('native_plugin_unavailable');
+        updateAdMobStatusBadges();
+        scheduleAdMobInitializationRetry();
+        return false;
+      }
 
       try {
+        reportAdMobDiagnostic('native_plugin_detected');
         await ensureAdMobReady();
         // Warm a rewarded placement immediately after consent/SDK readiness.
         // Do not wait for Firebase Realtime Database catalog synchronization:
@@ -3171,29 +3202,12 @@ import { initializeApp, getApps, deleteApp } from "/vendor/firebase.js";
         updateAdMobStatusBadges();
         return false;
       } finally {
-        if (!runtime.admobLifecycleListenersAttached) {
-          runtime.admobLifecycleListenersAttached = true;
-          window.addEventListener('online', () => {
-            const signedInUser = runtime.fbAuth?.currentUser;
-            if (signedInUser && !signedInUser.isAnonymous && !runtime.rewardedPreload && !runtime.rewardedPreloadPromise) {
-              cancelRewardedPreloadRetry();
-              void preloadRewardedAdForUser(signedInUser);
-            }
-            runtime.admobRetryAttempt = 0;
-            if (runtime.admobRetryTimer) { clearTimeout(runtime.admobRetryTimer); runtime.admobRetryTimer = null; }
-            void initCapacitorAdMobBridge();
-          });
-          document.addEventListener('visibilitychange', () => {
-            if (!document.hidden) {
-              const signedInUser = runtime.fbAuth?.currentUser;
-              if (signedInUser && !signedInUser.isAnonymous && !runtime.rewardedPreload && !runtime.rewardedPreloadPromise) {
-                cancelRewardedPreloadRetry();
-                void preloadRewardedAdForUser(signedInUser);
-              }
-              if (!state.admob.initialized) void initCapacitorAdMobBridge();
-              else if (!runtime.interstitialReady) void prepareInterstitialAd();
-            }
-          });
+        // The listeners were attached before native/plugin detection so a
+        // delayed Capacitor registration can recover without killing/reopening
+        // the app. Resume also warms account-bound rewarded inventory.
+        if (!document.hidden && runtime.fbAuth?.currentUser && !runtime.fbAuth.currentUser.isAnonymous
+          && !runtime.rewardedPreload && !runtime.rewardedPreloadPromise && state.admob.initialized) {
+          void preloadRewardedAdForUser(runtime.fbAuth.currentUser);
         }
       }
     }
