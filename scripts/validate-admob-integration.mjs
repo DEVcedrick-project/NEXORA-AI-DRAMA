@@ -5,11 +5,13 @@ const html = fs.readFileSync("www/index.html", "utf8");
 const pkg = JSON.parse(fs.readFileSync("package.json", "utf8"));
 const capacitor = JSON.parse(fs.readFileSync("capacitor.config.json", "utf8"));
 const workflow = fs.readFileSync(".github/workflows/android-apk.yml", "utf8");
+const supabaseConfig = fs.readFileSync("supabase/config.toml", "utf8");
 function assert(condition, message) {
   if (!condition) throw new Error(message);
 }
 
 assert(pkg.dependencies?.["@capacitor-community/admob"] === "8.2.0", "Pin the AdMob Capacitor 8 plugin release with Android initialization fixes.");
+assert(supabaseConfig.includes("[functions.nexora-wallet]") && supabaseConfig.includes("[functions.nexora-admob-ssv]") && (supabaseConfig.match(/verify_jwt = false/g) || []).length === 2, "Firebase-token-verified wallet requests and Google-signed AdMob SSV callbacks must bypass Supabase JWT gateway verification and be authenticated inside their handlers.");
 assert(workflow.includes('name: Configure AdMob application ID') &&
   workflow.includes('com.google.android.gms.ads.APPLICATION_ID') &&
   workflow.includes('ADMOB_APP_ID') &&
