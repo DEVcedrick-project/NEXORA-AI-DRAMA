@@ -4338,15 +4338,28 @@ import { initializeApp, getApps, deleteApp } from "/vendor/firebase.js";
 
         recordContinueWatchingProgress(series.id, ep.num, pct);
 
+        // Some Android WebView media pipelines miss the final ended callback.
+        // Detect the end from timeupdate as a guarded fallback.
+        if (Number.isFinite(videoEl.duration) && videoEl.duration > 0
+            && videoEl.duration - videoEl.currentTime <= 0.75) {
+          finishCurrentEpisode();
+          return;
+        }
+
         if (pct >= 70) {
           preloadNextEpisodeMedia(series, ep.num);
         }
       };
 
-      videoEl.onended = () => {
+      videoEl._nexoraEndHandledKey = '';
+      const finishCurrentEpisode = () => {
         if (state.activeSeriesId !== series.id) return;
+        const endKey = `${series.id}:ep${ep.num}`;
+        if (videoEl._nexoraEndHandledKey === endKey) return;
+        videoEl._nexoraEndHandledKey = endKey;
         handleEpisodePlaybackEnded(series, ep.num);
       };
+      videoEl.onended = finishCurrentEpisode;
 
       videoEl.onerror = () => {
         videoEl.classList.remove('is-frame-ready');
@@ -4472,19 +4485,26 @@ import { initializeApp, getApps, deleteApp } from "/vendor/firebase.js";
     }
 
     function handleEpisodePlaybackEnded(series, finishedEpNum) {
+      const transitionKey = `${series.id}:ep${finishedEpNum}`;
+      if (runtime.lastEpisodeTransitionKey === transitionKey) return;
+      runtime.lastEpisodeTransitionKey = transitionKey;
       const nextEp = series.episodes.find(e => e.num === finishedEpNum + 1);
-      if (!nextEp) { showToast(`🏁 Season finale of "${series.title}" completed!`); return; }
-      const advanceEpisode = () => {
-        state.activeEpisodeBySeries[series.id] = nextEp.num;
-        recordContinueWatchingProgress(series.id, nextEp.num, 5);
-        saveAppState(); renderVerticalFeed();
-        if (isEpisodeUnlocked(series, nextEp)) showToast(`⏭️ Auto-playing Episode ${nextEp.num}`);
-        else showToast(`🔒 Episode ${nextEp.num} requires Coins or a rewarded ad`);
-      };
-      // Only show after playback has ended; an unavailable ad never delays playback.
-      if (runtime.interstitialReady && !runtime.interstitialInFlight) {
-        void showInterstitialIfReady('episode-end').then(advanceEpisode);
-      } else advanceEpisode();
+      if (!nextEp) {
+        showToast(`🏁 Season finale of "${series.title}" completed!`);
+        return;
+      }
+
+      // Episode continuity must never wait for an interstitial callback. Ads are
+      // reserved for the feed-swipe placements; episode-end handoff is immediate.
+      state.activeEpisodeBySeries[series.id] = nextEp.num;
+      recordContinueWatchingProgress(series.id, nextEp.num, 5);
+      saveAppState();
+      renderVerticalFeed();
+      if (isEpisodeUnlocked(series, nextEp)) {
+        showToast(`⏭️ Opening Episode ${nextEp.num}`);
+      } else {
+        showToast(`🔒 Episode ${nextEp.num} requires Coins or a rewarded ad`);
+      }
     }
 
     function cyclePlaybackSpeed() {
