@@ -9,7 +9,7 @@ const timezoneMigration = fs.readFileSync("supabase/migrations/20261202070000_lo
 const pages = fs.readFileSync(".github/workflows/github-pages.yml", "utf8");
 const homepage = fs.readFileSync("docs/index.html", "utf8");
 
-assert.match(html, /NEXORA_EPISODE_SHARE_BASE_URL = 'https:\/\/devcedrick-project\.github\.io\/NEXORA-AI-DRAMA\/share-site\/'/, "Episode links must target the deployed episode landing page.");
+assert.match(html, /NEXORA_EPISODE_SHARE_BASE_URL = 'https:\/\/devcedrick-project\.github\.io\/NEXORA-AI-DRAMA\//, "Episode links must target the canonical GitHub Pages homepage.");
 assert.match(html, /await copyTextToClipboard\(payload\.url\)/, "Episode copy must use the shared native/browser clipboard fallback.");
 assert.match(html, /async function shareSeriesLink\(seriesId\)/, "The exported Share action must have a working native-share/copy fallback.");
 assert.match(html, /dailyCheckInStatusRequestId/, "Daily status refreshes must isolate account switches and stale responses.");
