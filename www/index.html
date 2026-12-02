@@ -2548,7 +2548,14 @@ import { initializeApp, getApps, deleteApp } from "/vendor/firebase.js";
         }
 
         const user = auth.currentUser;
-        if (user && !user.isAnonymous) void loadNexoraSavedSeries();
+        if (user && !user.isAnonymous) {
+          void loadNexoraSavedSeries();
+          // Start account-bound rewarded preload as soon as Firebase restores
+          // the permanent account. This must not depend on RTDB availability.
+          if (!runtime.rewardedPreload && !runtime.rewardedPreloadPromise) {
+            void preloadRewardedAdForUser(user);
+          }
+        }
         if (!user || !cfg.databaseURL) {
           state.firebase.connected = false;
           state.firebase.lastError = user
@@ -2567,7 +2574,6 @@ import { initializeApp, getApps, deleteApp } from "/vendor/firebase.js";
           state.user.email = user.email;
           state.user.isGuest = false;
           if (user.displayName) state.user.name = user.displayName;
-          void preloadRewardedAdForUser(user);
         }
 
         try {
@@ -3053,6 +3059,14 @@ import { initializeApp, getApps, deleteApp } from "/vendor/firebase.js";
 
       try {
         await ensureAdMobReady();
+        // Warm a rewarded placement immediately after consent/SDK readiness.
+        // Do not wait for Firebase Realtime Database catalog synchronization:
+        // the SSV session is authenticated with Firebase Auth and issued by Supabase.
+        const signedInUser = runtime.fbAuth?.currentUser;
+        if (signedInUser && !signedInUser.isAnonymous
+          && !runtime.rewardedPreload && !runtime.rewardedPreloadPromise) {
+          void preloadRewardedAdForUser(signedInUser);
+        }
         await setupInterstitialAdListeners(admob);
         void prepareInterstitialAd();
         runtime.admobRetryAttempt = 0;
