@@ -31,6 +31,10 @@ public class NexoraUpdaterPlugin extends Plugin {
     private static final String PREFS = "nexora_native_updater_v1";
     private static final String PREF_SESSION = "session_id";
     private static final String PREF_SHA = "sha256";
+    private static final String PREF_STATUS = "status";
+    private static final String PREF_BYTES = "downloaded_bytes";
+    private static final String PREF_TOTAL = "total_bytes";
+    private static final String PREF_REASON = "failure_reason";
     private static final ExecutorService EXECUTOR = Executors.newSingleThreadExecutor();
 
     private volatile boolean downloading = false;
@@ -41,6 +45,32 @@ public class NexoraUpdaterPlugin extends Plugin {
     private volatile int activeSessionId = -1;
     private volatile String activeSha256 = "";
     private volatile boolean installerLaunchRequested = false;
+
+    @Override
+    public void load() {
+        super.load();
+        SharedPreferences preferences = getPreferences();
+        String savedStatus = preferences.getString(PREF_STATUS, "idle");
+        int savedSession = preferences.getInt(PREF_SESSION, -1);
+        if ("completed".equals(savedStatus) && savedSession > 0) {
+            activeSessionId = savedSession;
+            activeSha256 = preferences.getString(PREF_SHA, "");
+            downloadedBytes = preferences.getLong(PREF_BYTES, 0L);
+            totalBytes = preferences.getLong(PREF_TOTAL, 0L);
+            status = "completed";
+            failureReason = "";
+        } else if ("downloading".equals(savedStatus)) {
+            if (savedSession > 0) {
+                try { getContext().getPackageManager().getPackageInstaller().abandonSession(savedSession); } catch (Exception ignored) {}
+            }
+            status = "failed";
+            failureReason = "The previous update download was interrupted. Tap Update Now to safely retry.";
+            activeSessionId = -1;
+            downloading = false;
+            preferences.edit().remove(PREF_SESSION).remove(PREF_SHA)
+                .putString(PREF_STATUS, "failed").putString(PREF_REASON, failureReason).apply();
+        }
+    }
 
     @PluginMethod
     public void downloadAndInstall(PluginCall call) {
@@ -75,6 +105,9 @@ public class NexoraUpdaterPlugin extends Plugin {
             totalBytes = 0L;
             activeSha256 = expectedSha;
             activeSessionId = -1;
+            getPreferences().edit().remove(PREF_SESSION).putString(PREF_SHA, expectedSha)
+                .putString(PREF_STATUS, "downloading").putLong(PREF_BYTES, 0L).putLong(PREF_TOTAL, 0L)
+                .remove(PREF_REASON).apply();
         }
         call.resolve(statusPayload());
         EXECUTOR.execute(() -> downloadIntoInstallSession(rawUrl, expectedSha));
@@ -189,7 +222,7 @@ public class NexoraUpdaterPlugin extends Plugin {
                 if (length > 0L) params.setSize(length);
                 sessionId = installer.createSession(params);
                 activeSessionId = sessionId;
-                getPreferences().edit().putInt(PREF_SESSION, sessionId).putString(PREF_SHA, expectedSha).apply();
+                getPreferences().edit().putInt(PREF_SESSION, sessionId).putString(PREF_SHA, expectedSha).putLong(PREF_TOTAL, totalBytes).apply();
                 session = installer.openSession(sessionId);
 
                 MessageDigest digest = MessageDigest.getInstance("SHA-256");
@@ -200,6 +233,9 @@ public class NexoraUpdaterPlugin extends Plugin {
                     while ((read = input.read(buffer)) != -1) {
                         if (read == 0) continue;
                         downloadedBytes += read;
+                        if (downloadedBytes % (512L * 1024L) < read) {
+                            getPreferences().edit().putLong(PREF_BYTES, downloadedBytes).putLong(PREF_TOTAL, totalBytes).apply();
+                        }
                         if (downloadedBytes > MAX_APK_BYTES) throw new IllegalStateException("The update package exceeds the safe download size.");
                         digest.update(buffer, 0, read);
                         output.write(buffer, 0, read);
@@ -217,6 +253,9 @@ public class NexoraUpdaterPlugin extends Plugin {
                     downloading = false;
                     failureReason = "";
                     downloadedBytes = Math.max(downloadedBytes, totalBytes);
+                    getPreferences().edit().putString(PREF_STATUS, "completed").putLong(PREF_BYTES, downloadedBytes)
+                        .putLong(PREF_TOTAL, totalBytes).putInt(PREF_SESSION, sessionId).putString(PREF_SHA, expectedSha)
+                        .remove(PREF_REASON).apply();
                 }
                 return;
             }
@@ -234,6 +273,8 @@ public class NexoraUpdaterPlugin extends Plugin {
                 downloading = false;
                 activeSessionId = -1;
                 failureReason = safeMessage(error);
+                getPreferences().edit().putString(PREF_STATUS, "failed").putString(PREF_REASON, failureReason)
+                    .putLong(PREF_BYTES, downloadedBytes).putLong(PREF_TOTAL, totalBytes).apply();
             }
         } finally {
             if (connection != null) connection.disconnect();
