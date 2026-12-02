@@ -13,7 +13,7 @@
 <body>
 <main>
   <h1>Privacy Policy</h1>
-  <p class="muted">NEXORA AI DRAMA · Effective date: November 30, 2026</p>
+  <p class="muted">NEXORA AI DRAMA · Effective date: December 2, 2026</p>
   <p>This Privacy Policy explains how NEXORA AI DRAMA (the “App”), an Android micro-drama viewing application, may collect, use, store, and share information when you use it.</p>
 
   <h2>1. Information and data involved</h2>
@@ -23,10 +23,11 @@
     <li><strong>Catalog and playback requests:</strong> The App requests published drama and episode catalog information from its Supabase-hosted service. When you play an episode, your device requests the relevant video or HLS stream from the host serving that content. Those services and hosts may receive ordinary connection data such as your IP address and request metadata.</li>
     <li><strong>Notifications:</strong> If notification registration is enabled, the App uses Firebase Cloud Messaging (FCM). A device registration token and account-related identifier may be processed to address notifications to the relevant app installation.</li>
     <li><strong>Advertising:</strong> The App may display ads using Google AdMob. Google and its advertising partners may process device identifiers, IP address, ad interactions, and other information as described in Google's own privacy disclosures and controls.</li>
+    <li><strong>Rewarded-ad verification and virtual coins:</strong> If you choose to watch a rewarded ad while signed in to a permanent account, the App creates a short-lived reward-session nonce and sends the account identifier and nonce to Google AdMob as server-side verification custom data. Google may return a signed callback containing the ad unit, reward amount and item, transaction identifier, timestamp, account identifier, nonce, and signature. The App's server verifies Google's signature and checks the session, configured ad unit, reward amount, expiry, daily limit, and duplicate transaction status before adding five bonus coins to the account wallet. Closing an ad before the reward is earned does not qualify. Ad diagnostic events record limited technical status (such as consent state, SDK readiness, and load failures); they are not intended to contain email addresses, passwords, authentication tokens, or ad signatures.</li>
   </ul>
 
   <h2>2. How information is used</h2>
-  <p>Information is used to provide account sign-in and recovery, load the public drama catalog, stream episodes, preserve app state, support notification delivery, show and measure advertising where applicable, maintain security, and troubleshoot service issues.</p>
+  <p>Information is used to provide account sign-in and recovery, load the public drama catalog, stream episodes, preserve app state, support notification delivery, show and measure advertising where applicable, verify eligible rewarded-ad events, maintain account-specific virtual coin balances, prevent duplicate or fraudulent rewards, maintain security, and troubleshoot service issues.</p>
 
   <h2>3. Service providers and sharing</h2>
   <p>The App relies on third-party services, including Firebase/Google, Supabase, video or content hosting providers, and Google AdMob. These providers process information as needed to provide their services and under their own terms and privacy policies. The App does not sell your personal information. Information may also be disclosed where required by law or when reasonably necessary to protect users, the App, or its services.</p>
@@ -38,7 +39,7 @@
   </ul>
 
   <h2>4. Data retention and deletion</h2>
-  <p>Local app data can generally be cleared by clearing the App's storage or uninstalling the App, subject to Android and backup behavior. Server-side account or service records may remain while needed to provide the service, comply with legal obligations, resolve disputes, and enforce agreements. The App does not currently describe an in-app account deletion control in this policy. You may submit an account or privacy request using the contact route below; do not include passwords, authentication codes, or sensitive personal information in a public post.</p>
+  <p>Local app data can generally be cleared by clearing the App's storage or uninstalling the App, subject to Android and backup behavior. Server-side account, wallet, reward-session, and service records may remain while needed to provide the service, prevent fraud and duplicate reward credits, comply with legal obligations, resolve disputes, and enforce agreements. Reward-session nonces are short-lived and expire; wallet ledger entries may be retained to preserve account balances and transaction integrity. The App does not currently describe an in-app account deletion control in this policy. You may submit an account or privacy request using the contact route below; do not include passwords, authentication codes, or sensitive personal information in a public post.</p>
 
   <h2>5. Your choices</h2>
   <p>You can choose whether to create an account, manage app permissions in Android settings, and control or disable notifications through your device settings. You may also manage advertising personalization through Google's available settings and controls. Clearing app storage may remove locally saved app state.</p>
