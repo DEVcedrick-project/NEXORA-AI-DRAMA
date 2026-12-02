@@ -4,7 +4,7 @@ import { join, relative } from "node:path";
 import { execFileSync } from "node:child_process";
 
 // Studio is not part of the public viewer. Keep these markers broad enough to
-// catch UI labels, routes, bundled modules, native resources and renamed files.
+const forbidden = /nexora[\s._/-]*studio|studio[\s._/-]*(?:v\d+|admin|management|html|js|css)|(?:^|[\\/])studio(?:[\\/._-]|$)|com\.example\.studio/i;
 const forbidden = /nexora[\\s._/-]*studio|studio[\\s._/-]*(?:v\\d+|admin|management|html|js|css)|(?:^|[\\\\/])studio(?:[\\\\/._-]|$)|com\\.example\\.studio/i;
 const scannedExtensions = new Set([
   ".html", ".htm", ".js", ".mjs", ".css", ".json", ".xml", ".txt",
