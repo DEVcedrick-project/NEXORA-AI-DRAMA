@@ -10,7 +10,8 @@
     "test:app-check": "node --experimental-strip-types --test scripts/test-app-check-enforcement.mjs",
     "test:playback-performance": "node scripts/validate-playback-performance.mjs",
     "test:admob-integration": "node scripts/validate-admob-integration.mjs",
-    "test:daily-checkin-share": "node scripts/validate-daily-checkin-share.mjs"
+    "test:daily-checkin-share": "node scripts/validate-daily-checkin-share.mjs",
+    "test:update-system": "node --test scripts/test-update-system.mjs"
   },
   "dependencies": {
     "@capacitor-community/admob": "8.2.0",
