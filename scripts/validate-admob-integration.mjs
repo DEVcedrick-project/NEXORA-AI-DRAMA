@@ -26,6 +26,7 @@ assert(html.includes('import { AdMob } from "/vendor/nexora-native-plugins.js";'
   "Viewer must import the bundled AdMob plugin so Capacitor registers it.");
 assert(/function getCapacitorAdMobPlugin\s*\(\)[\s\S]{0,700}AdMob\.initialize/.test(html),
   "AdMob bridge must prefer the explicitly imported plugin, not rely only on global plugin discovery.");
+assert(html.includes("consent_info_request_started") && html.includes("native_sdk_initialize_started") && html.includes("Google consent information request") && html.includes("Google Mobile Ads SDK initialization"), "Consent and SDK native stages must be independently bounded and reported so a stalled UMP/native call is diagnosable.");
 assert(html.includes("await admob.requestConsentInfo()") && html.includes("await admob.initialize();")
   && !html.includes("admob.initialize({ initializeForTesting"),
   "Ad requests must wait for the consent flow and SDK initialization.");
@@ -49,6 +50,8 @@ assert(html.includes("Math.min(5000, 2000 + attempt * 250)") && html.includes("a
   "Reward verification must tolerate delayed Google SSV callbacks for up to 24 bounded polling attempts.");
 assert(html.includes("getAdMobErrorText(nativeError)") && html.includes("nativeError.code"),
   "Rewarded ad failures must surface actionable native SDK diagnostics.");
+assert(html.includes("interstitial_load_requested") && html.includes("interstitial_load_request_resolved") && html.includes("interstitial_load_request_failed"), "Interstitial native load request, resolution, and failure must be distinguishable in production diagnostics.");
+assert(html.includes("rewarded_load_requested") && html.includes("rewarded_load_request_resolved"), "Rewarded native load request and promise resolution must be distinguishable from SDK load events.");
 assert(html.includes("prepareInterstitial") && html.includes("showInterstitial"),
   "Interstitial ad prepare/show flow must remain connected.");
 assert(html.includes("INTERSTITIAL_MIN_INTERVAL_MS = 2 * 60 * 1000") && html.includes("INTERSTITIAL_MAX_PER_LOCAL_DAY = 8") && html.includes("recordFeedInterstitialShown()"), "Feed interstitials must have a two-minute cooldown and a daily frequency cap.");
