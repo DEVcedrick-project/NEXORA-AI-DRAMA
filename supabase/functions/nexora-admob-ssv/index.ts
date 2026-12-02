@@ -193,6 +193,7 @@ async function claimWatchEarn(userId: string, sessionId: string) {
 }
 const CLIENT_DIAGNOSTIC_EVENTS = new Set([
   "sdk_ready", "sdk_init_failed",
+  "native_plugin_detected", "native_plugin_unavailable",
   "consent_info_request_started", "consent_info_request_completed",
   "consent_form_started", "consent_form_completed",
   "native_sdk_initialize_started", "native_sdk_initialize_completed",
