@@ -1,7 +1,10 @@
-name: Retire legacy NEXORA AI DRAMA GitHub Pages site
+name: Deploy official NEXORA AI DRAMA website
 on:
   push:
     branches: [main]
+    paths:
+      - 'docs/**'
+      - '.github/workflows/github-pages.yml'
   workflow_dispatch:
 permissions:
   contents: read
@@ -11,10 +14,11 @@ concurrency:
   group: github-pages
   cancel-in-progress: true
 jobs:
-  retire:
+  deploy:
     runs-on: ubuntu-latest
     environment:
       name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
     steps:
       - name: Checkout
         uses: actions/checkout@v5
@@ -22,9 +26,16 @@ jobs:
         uses: actions/configure-pages@v6
         with:
           enablement: true
-      - name: Upload retired-site artifact (no index page)
+      - name: Verify official website and update entry point
+        run: |
+          test -s docs/index.html
+          test -s docs/update.html
+          test -s docs/privacy.html
+          echo "Verified homepage, update page, and privacy policy."
+      - name: Upload official website
         uses: actions/upload-pages-artifact@v5
         with:
-          path: pages-retired
-      - name: Publish retired site (legacy URL will return 404)
+          path: docs
+      - name: Publish official website
+        id: deployment
         uses: actions/deploy-pages@v5
