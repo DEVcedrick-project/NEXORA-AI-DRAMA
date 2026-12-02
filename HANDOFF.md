@@ -1,7 +1,7 @@
 # NEXORA AI DRAMA — Engineering handoff
 
 ## What it is
-Public-facing vertical micro-drama viewer for Android. The web app lives in `www/` and is packaged with Capacitor 8. Catalog data is read from the dedicated NEXORA AI DRAMA Supabase project; Firebase provides account services; AdMob provides advertising. NEXORA STUDIO is a separate owner/admin publishing tool.
+Public-facing vertical micro-drama viewer for Android. The web app lives in `www/` and is packaged with Capacitor 8. Catalog data is read from the dedicated NEXORA AI DRAMA Supabase project; Firebase provides account services; AdMob provides advertising.
 
 ## Identity and source
 - Display name: **NEXORA AI DRAMA**

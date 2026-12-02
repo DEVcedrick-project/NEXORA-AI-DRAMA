@@ -5,9 +5,9 @@ Date: 2026-11-25
 
 ## Project boundary
 
-The dedicated **NEXORA-NEXORA-AI-DRAMA** Supabase project now exists (`vureiymqoosubwubhvdu`, region `ap-northeast-1`, status `ACTIVE_HEALTHY`). **NEXORA-STUDIO** (`gbpjixlubrmgzqflbkwz`) remains separate and is used only for the Studio product/source integrations. The viewer app reads its published catalog from the dedicated AI DRAMA project; the client wallet backend is not yet integrated.
+The NEXORA AI DRAMA viewer uses its dedicated Supabase project (`vureiymqoosubwubhvdu`, region `ap-northeast-1`). Its published catalog, wallet-related tables, and viewer-specific policies belong only to this project. The client wallet backend is not yet integrated.
 
-Do not put viewer wallet tables, wallet functions, or viewer-specific policies into NEXORA-STUDIO. Keep the studio catalog and existing Studio integrations isolated. The user's current payment instruction is no Xendit and no automatic Maya/GCash verification; this design does not enable checkout or payment fulfillment.
+The user's current payment instruction is no Xendit and no automatic Maya/GCash verification; this design does not enable checkout or payment fulfillment.
 
 ## Required dedicated backend
 
@@ -57,9 +57,9 @@ Provision a separate Supabase project for NEXORA AI DRAMA wallet services (or us
 
 ## Current verified findings (2026-11-27)
 
-- The dedicated NEXORA-NEXORA-AI-DRAMA Supabase project is `ACTIVE_HEALTHY` and is separate from NEXORA-STUDIO.
+- The dedicated NEXORA-NEXORA-AI-DRAMA Supabase project is `ACTIVE_HEALTHY`.
 - The dedicated project contains `user_wallets` and `unlocked_episodes` with RLS enabled and explicit client-deny policies.
 - The viewer client has been changed to stop direct wallet/unlock reads and writes; its wallet and coin unlock state remains local-only until the trusted API is deployed.
 - The live security advisor now reports only the no-policy informational notice on `nexora_payment_orders`, which is outside this plan's scope.
 - Existing local wallet state is not server-authoritative and must not be imported as trusted balances without a verified migration policy.
-- No wallet API or ledger has yet been deployed. The separate project was inspected and its social-table deny policies were hardened, but no Studio project or Studio data was modified.
+- No wallet API or ledger has yet been deployed. The AI DRAMA project was inspected and its social-table deny policies were hardened.
