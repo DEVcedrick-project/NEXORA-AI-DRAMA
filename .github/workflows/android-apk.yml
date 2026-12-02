@@ -117,34 +117,44 @@ jobs:
           npx cap sync android
       - name: Install NEXORA episode deep-link intent filter
         run: python scripts/install-episode-deep-links.py
-      - name: Add resilient Maven Central mirror for Android builds
+      - name: Configure primary Google Maven Central mirror and verify reachability
         run: |
           python - <<'PY'
+          import re
           from pathlib import Path
 
           root = Path("android")
-          files = list(root.rglob("*.gradle"))
+          # Include Groovy and Kotlin Gradle scripts, especially settings.gradle.kts.
+          files = sorted(p for p in root.rglob("*") if p.is_file() and
+                         (p.name.endswith(".gradle") or p.name.endswith(".gradle.kts")))
+          mirror = "maven { url 'https://maven-central.storage-download.googleapis.com/maven2/' }"
           changed = 0
+          inspected = 0
           for path in files:
               source = path.read_text()
               if "mavenCentral()" not in source:
                   continue
-              mirror = "maven { url 'https://maven-central.storage-download.googleapis.com/maven2/' }"
+              inspected += 1
               if mirror in source:
                   continue
-              source = source.replace(
-                  "mavenCentral()",
-                  mirror + "\n        mavenCentral()"
-              )
-              path.write_text(source)
-              changed += 1
+              # Put the mirror before Maven Central so Gradle never hits the
+              # rate-limited endpoint first for artifacts hosted on Central.
+              source, count = re.subn(r"mavenCentral\\s*\\(\\s*\\)",
+                                      mirror + "\\n        mavenCentral()", source)
+              if count:
+                  path.write_text(source)
+                  changed += 1
 
-          if changed < 2:
+          if inspected < 2:
               raise SystemExit(
-                  f"Expected to add Maven Central mirror to at least two Gradle files; changed {changed}."
+                  f"Expected at least two Gradle repository declarations; inspected {inspected}."
               )
-          print(f"Added Google-hosted Maven Central fallback to {changed} Gradle files.")
+          print(f"Verified {inspected} Maven Central declarations; inserted mirror in {changed} Gradle scripts.")
           PY
+          curl --fail --silent --show-error --retry 4 --retry-all-errors --retry-delay 2 \
+            --output /dev/null \
+            https://maven-central.storage-download.googleapis.com/maven2/com/google/guava/guava/33.3.1-jre/guava-33.3.1-jre.pom
+          echo "Google-hosted Maven Central mirror is reachable."
       - name: Install native in-app APK updater
         run: |
           python scripts/install-native-updater.py
