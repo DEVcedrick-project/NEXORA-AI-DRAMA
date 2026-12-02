@@ -87,7 +87,7 @@ jobs:
           java-version: '21'
 
       - name: Install dependencies
-        run: npm install
+        run: npm install --no-audit --no-fund
       # Keep native App Check allow/deny regression coverage ahead of Android packaging.
       - name: Test Firebase App Check enforcement behavior
         run: npm run test:app-check
@@ -403,6 +403,13 @@ jobs:
             echo "enabled=false" >> "$GITHUB_OUTPUT"
             echo "Release signing secrets are unavailable; this non-production run may build a debug APK for testing only."
           fi
+
+      - name: Run Android Lint and native unit tests before packaging
+        working-directory: android
+        run: |
+          set -euo pipefail
+          chmod +x gradlew
+          ./gradlew --no-daemon --stacktrace --max-workers=2 lintDebug testDebugUnitTest
 
       - name: Build debug APK
         if: steps.signing.outputs.enabled != 'true'
