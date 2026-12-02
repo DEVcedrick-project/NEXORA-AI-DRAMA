@@ -335,7 +335,8 @@ Deno.serve(async req => {
     const body = await req.json().catch(() => ({}));
     // Episode-watch missions are independent of AdMob configuration. Only
     // rewarded-ad session preparation/status requires an allowed ad unit.
-    if (body.action === "client_diagnostic") return handleClientDiagnostic(body);\n    if (body.action === "watch_start") return await startWatchEarn(userId);
+    if (body.action === "client_diagnostic") return handleClientDiagnostic(body);
+    if (body.action === "watch_start") return await startWatchEarn(userId);
     if (body.action === "watch_claim") return await claimWatchEarn(userId, String(body.sessionId || ""));
     if (body.action === "prepare" || body.action === "status") {
       if (!ALLOWED_AD_UNIT_IDS.length) return reply(503, { error: "AdMob rewarded ad unit allowlist is not configured. Rewards remain disabled." });
