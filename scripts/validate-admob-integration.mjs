@@ -102,6 +102,12 @@ assert(html.includes("window.addEventListener('online'") && html.includes("docum
 assert(html.includes("REWARDED AD LOADING") && html.includes("Rewarded Loading") && html.includes("Ad Not Loaded"), "The UI must distinguish a loaded rewarded video, an active preload, and an SDK-only state.");
 
 
+const resumeAdMobStart = html.indexOf("document.addEventListener('visibilitychange', () => {", html.indexOf("async function initCapacitorAdMobBridge()"));
+const resumeAdMobEnd = html.indexOf("if (!isNative)", resumeAdMobStart);
+const resumeAdMobBlock = html.slice(resumeAdMobStart, resumeAdMobEnd);
+assert(resumeAdMobStart >= 0 && resumeAdMobBlock.includes("recoverStaleRewardedAdAttempt();"),
+  "A rewarded attempt whose watchdog timer was suspended in Android background must be rechecked immediately when the app resumes.");
+
 assert(html.includes("function scheduleAdMobInitializationRetry()") && html.includes("admobRetryAttempt"),
   "AdMob startup must retry initialization failures without requiring a network or foreground event.");
 const consentClassifierStart = html.indexOf("function isAdMobConsentConfigurationError(error)");
