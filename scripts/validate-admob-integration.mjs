@@ -43,8 +43,14 @@ assert(html.includes("withAdMobTimeout(admob.requestConsentInfo(), 15000") && ht
 assert(html.includes("privacyOptionsRequirementStatus") && html.includes("updateAdPrivacyOptionsEntryPoint")
   && html.includes('id="ad-privacy-options-button"') && html.includes("await admob.showPrivacyOptionsForm()"),
   "UMP privacy options must be shown in the profile only when Google requires an in-app entry point.");
-assert(html.includes('androidRewardedId: ""') && !html.includes("ca-app-pub-4497851143738030/9184937369"),
-  "Retired Android rewarded ad unit must be removed until a fresh unit is configured.");
+assert(html.includes('androidRewardedId: "ca-app-pub-4497851143738030/8164219916"') && !html.includes("ca-app-pub-4497851143738030/9184937369"),
+  "The active NEXORA_REWARDED_COINS unit must be configured and the retired Android rewarded unit must remain absent.");
+assert(ssv.includes('const DEFAULT_REWARDED_AD_UNIT_ID = "ca-app-pub-4497851143738030/8164219916";')
+  && !ssv.includes('ca-app-pub-4497851143738030/9184937369'),
+  "AdMob SSV must allowlist the active five-coin placement and reject the retired rewarded unit.");
+assert(html.includes("The NEXORA rewarded ad unit is missing.")
+  && html.includes("publisher ID does not match NEXORA publisher"),
+  "Rewarded configuration errors must distinguish a missing unit from a publisher mismatch.");
 assert(html.includes('androidInterstitialId: ""') && !html.includes("ca-app-pub-4497851143738030/8898282310"),
   "Retired Android interstitial ad unit must be removed until a fresh unit is configured.");
 assert(!html.includes("nexora_admob_config_v1") &&
@@ -74,6 +80,16 @@ assert(html.includes("rewarded_session_requested") && html.includes("rewarded_se
 assert(html.includes("prepareInterstitial") && html.includes("showInterstitial"), "Interstitial ad prepare/show flow must remain connected.");
 assert(!html.includes("|| !runtime.interstitialListenerEvents?.has('interstitialAdDismissed')") && !html.includes("|| !runtime.interstitialListenerEvents?.has('interstitialAdFailedToShow')"), "Optional interstitial listener registration must never gate a valid loaded ad from being shown.");
 assert(html.includes("bounded presentation timeout below") && html.includes("runtime.interstitialTimeout"), "If Android drops an interstitial terminal callback, the bounded fallback must release the feed transition.");
+const interstitialShowStart = html.indexOf("async function showInterstitialIfReady(");
+const interstitialShowEnd = html.indexOf("function updateAdMobStatusBadges", interstitialShowStart);
+const interstitialShowBlock = html.slice(interstitialShowStart, interstitialShowEnd);
+assert(interstitialShowStart >= 0 && interstitialShowEnd > interstitialShowStart
+  && interstitialShowBlock.includes("Promise.resolve(admob.showInterstitial()).catch")
+  && interstitialShowBlock.includes("const shown = await result;")
+  && !interstitialShowBlock.includes("await admob.showInterstitial()")
+  && interstitialShowBlock.includes("finishInterstitialAd(false);")
+  && interstitialShowBlock.includes("}, 15000);"),
+  "A hung or rejected native interstitial show promise must not block the terminal-event watchdog or feed recovery.");
 assert(html.includes("void setupInterstitialAdListeners(admob).catch") && html.includes("void prepareInterstitialAd();") && html.includes("runtime.interstitialListenerSetupPromise") && html.includes("const results = await Promise.all(["), "Interstitial listener setup must be bounded and best-effort; it must never block the native interstitial load request.");
 assert(html.includes("INTERSTITIAL_MIN_INTERVAL_MS = 0") && html.includes("INTERSTITIAL_MAX_PER_LOCAL_DAY = 8") && html.includes("recordFeedInterstitialShown()"), "Feed interstitials must honor every second completed swipe without a hidden two-minute cooldown, while retaining the daily cap.");
 assert(html.includes("function canShowFeedInterstitial()") && html.includes("!canShowFeedInterstitial()"), "Feed interstitial presentation must respect frequency caps before opening.");

@@ -912,7 +912,7 @@ import { initializeApp, getApps, deleteApp } from "/vendor/firebase.js";
         publishableKey: "sb_publishable_n3SFNRbJ-C_0G6_2n6uTqg_LpxF38hf"
       },
       admob: {
-        androidRewardedId: "",
+        androidRewardedId: "ca-app-pub-4497851143738030/8164219916",
         iosRewardedId: "",
         androidInterstitialId: "",
         iosInterstitialId: "",
@@ -3443,11 +3443,22 @@ import { initializeApp, getApps, deleteApp } from "/vendor/firebase.js";
       }
       const result = new Promise(resolve => { runtime.interstitialResolve = resolve; });
       runtime.interstitialTimeout = window.setTimeout(() => {
-        console.warn('[NEXORA ads] Interstitial close event timed out; resuming safely.'); finishInterstitialAd(false);
-      }, 60000);
+        console.warn('[NEXORA ads] Interstitial terminal event timed out; releasing the feed safely.');
+        finishInterstitialAd(false);
+      }, 15000);
       reportAdMobDiagnostic('interstitial_show_requested');
-      try { await admob.showInterstitial(); }
-      catch (error) { console.warn('[NEXORA ads] Interstitial presentation failed:', reason, error); finishInterstitialAd(false); }
+      // Never await the native bridge promise here: some plugin/Android paths
+      // fail to settle it when a terminal ad callback is dropped. The independent
+      // watchdog above must remain able to release the feed transition.
+      try {
+        Promise.resolve(admob.showInterstitial()).catch(error => {
+          console.warn('[NEXORA ads] Interstitial presentation failed:', reason, error);
+          finishInterstitialAd(false);
+        });
+      } catch (error) {
+        console.warn('[NEXORA ads] Interstitial presentation failed:', reason, error);
+        finishInterstitialAd(false);
+      }
       const shown = await result;
       if (runtime.pendingFeedActivationId) {
         const pendingId = state.activeSeriesId || runtime.pendingFeedActivationId;
@@ -6753,10 +6764,12 @@ import { initializeApp, getApps, deleteApp } from "/vendor/firebase.js";
         const adId = platform === 'ios'
           ? state.admob.iosRewardedId
           : (state.admob.androidRewardedId || NEXORA_DEFAULT_CONFIG.admob.androidRewardedId);
-        if (platform === 'android' && !isNexoraAdUnitId(adId)) {
-          throw new Error('The Android rewarded ad unit does not belong to NEXORA publisher 4497851143738030.');
+        if (!adId || adId.includes('3940256099942544')) {
+          throw new Error('The NEXORA rewarded ad unit is missing. Check the production placement configuration.');
         }
-        if (!adId || adId.includes('3940256099942544')) throw new Error('A production rewarded video ad unit ID is not configured.');
+        if (platform === 'android' && !isNexoraAdUnitId(adId)) {
+          throw new Error('The Android rewarded ad unit publisher ID does not match NEXORA publisher 4497851143738030.');
+        }
 
         const cfg = NEXORA_DEFAULT_CONFIG.aiDramaBackend;
         const endpoint = String(cfg?.url || '').replace(/\/$/, '') + '/functions/v1/nexora-admob-ssv';
