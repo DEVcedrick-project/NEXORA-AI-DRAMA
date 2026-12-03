@@ -13,7 +13,7 @@ const V2_REWARDED_AD_UNIT_ID = "ca-app-pub-4497851143738030/7456409377";
 const REWARD_ITEM = "coins";
 const REWARDED_AD_UNITS = new Map<string, { amount: number; item: string }>([
   [DEFAULT_REWARDED_AD_UNIT_ID, { amount: 5, item: REWARD_ITEM }],
-  [V2_REWARDED_AD_UNIT_ID, { amount: 20, item: REWARD_ITEM }],
+  [V2_REWARDED_AD_UNIT_ID, { amount: 20, item: "Bonus Coins" }],
 ]);
 const configuredAdUnitIds = (Deno.env.get("ADMOB_REWARDED_AD_UNIT_IDS") || "").split(",").map(v => v.trim()).filter(Boolean);
 // Optional configured legacy placements retain the historical five-coin amount.
@@ -23,7 +23,7 @@ for (const adUnitId of configuredAdUnitIds) {
   }
 }
 const ALLOWED_AD_UNIT_IDS = [...REWARDED_AD_UNITS.keys()];
-const ALLOWED_REWARD_ITEMS = new Set([REWARD_ITEM.toLowerCase(), "in-app currency"]);
+const ALLOWED_REWARD_ITEMS = new Set([REWARD_ITEM.toLowerCase(), "bonus coins", "in-app currency"]);
 // Production callbacks must be verified only with production keys. The AdMob
 // Console synthetic verification probe is handled separately as a no-credit no-op.
 const KEY_URLS = ["https://www.gstatic.com/admob/reward/verifier-keys.json"];
