@@ -8,7 +8,7 @@ const SUPABASE_URL = Deno.env.get("SUPABASE_URL") || "";
 const SERVICE_ROLE_KEY = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") || "";
 // Ad unit IDs are public identifiers, not secrets. Keep the app's production rewarded unit
 // allowlisted by default so missing optional project secrets cannot disable all rewards.
-const DEFAULT_REWARDED_AD_UNIT_ID = "ca-app-pub-4497851143738030/9184937369";
+const DEFAULT_REWARDED_AD_UNIT_ID = "ca-app-pub-4497851143738030/8164219916";
 const configuredAdUnitIds = (Deno.env.get("ADMOB_REWARDED_AD_UNIT_IDS") || "").split(",").map(v => v.trim()).filter(Boolean);
 // Blank/whitespace-only optional configuration must not disable the known production unit.
 const ALLOWED_AD_UNIT_IDS = [...new Set([DEFAULT_REWARDED_AD_UNIT_ID, ...configuredAdUnitIds])];

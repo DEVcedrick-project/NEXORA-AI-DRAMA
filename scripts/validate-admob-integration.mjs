@@ -6,6 +6,7 @@ const pkg = JSON.parse(fs.readFileSync("package.json", "utf8"));
 const capacitor = JSON.parse(fs.readFileSync("capacitor.config.json", "utf8"));
 const workflow = fs.readFileSync(".github/workflows/android-apk.yml", "utf8");
 const supabaseConfig = fs.readFileSync("supabase/config.toml", "utf8");
+const ssv = fs.readFileSync("supabase/functions/nexora-admob-ssv/index.ts", "utf8");
 function assert(condition, message) {
   if (!condition) throw new Error(message);
 }
@@ -43,10 +44,16 @@ assert(html.includes("withAdMobTimeout(admob.requestConsentInfo(), 15000") && ht
 assert(html.includes("privacyOptionsRequirementStatus") && html.includes("updateAdPrivacyOptionsEntryPoint")
   && html.includes('id="ad-privacy-options-button"') && html.includes("await admob.showPrivacyOptionsForm()"),
   "UMP privacy options must be shown in the profile only when Google requires an in-app entry point.");
-assert(html.includes('androidRewardedId: ""') && !html.includes("ca-app-pub-4497851143738030/9184937369"),
-  "Retired Android rewarded ad unit must be removed until a fresh unit is configured.");
-assert(html.includes('androidInterstitialId: ""') && !html.includes("ca-app-pub-4497851143738030/8898282310"),
-  "Retired Android interstitial ad unit must be removed until a fresh unit is configured.");
+assert(html.includes('androidRewardedId: "ca-app-pub-4497851143738030/8164219916"')
+  && !html.includes("ca-app-pub-4497851143738030/9184937369"),
+  "The fresh NEXORA_REWARDED_COINS unit must replace the retired Android rewarded unit.");
+assert(html.includes('androidInterstitialId: "ca-app-pub-4497851143738030/6467994865"')
+  && !html.includes("ca-app-pub-4497851143738030/8898282310"),
+  "The fresh NEXORA_INTERSTITIAL_SWIPE unit must replace the retired Android interstitial unit.");
+assert(ssv.includes('const DEFAULT_REWARDED_AD_UNIT_ID = "ca-app-pub-4497851143738030/8164219916"')
+  && !ssv.includes("ca-app-pub-4497851143738030/9184937369")
+  && !ssv.includes("ca-app-pub-4497851143738030/9389671677"),
+  "Server-side coin reward verification must accept only the fresh coins unit, never the retired or episode-unlock unit.");
 assert(!html.includes("nexora_admob_config_v1") &&
   html.includes("state.admob.androidRewardedId = NEXORA_DEFAULT_CONFIG.admob.androidRewardedId;") &&
   html.includes("state.admob.androidInterstitialId = NEXORA_DEFAULT_CONFIG.admob.androidInterstitialId;") &&
@@ -187,7 +194,6 @@ assert(html.includes("const startingUid = runtime.fbAuth?.currentUser?.uid || ''
 assert(!html.includes("Watch-to-Earn rewards are temporarily paused") && !html.includes("ringText.textContent = 'PAUSED'"), "The episode Watch-to-Earn timer and claim controls must not remain hard-disabled.");
 const watchEarnMigration = fs.readFileSync("supabase/migrations/20261201052000_enable_server_watch_to_earn.sql", "utf8");
 assert(watchEarnMigration.includes("nexora_start_watch_earn") && watchEarnMigration.includes("nexora_claim_watch_earn") && watchEarnMigration.includes("Asia/Manila") && watchEarnMigration.includes("interval '15 seconds'"), "Watch-to-Earn must be server-timed, account-bound, and daily-limited.");
-const ssv = fs.readFileSync("supabase/functions/nexora-admob-ssv/index.ts", "utf8");
 assert(ssv.includes("ADMOB_KEY_CACHE_TTL_MS = 24 * 60 * 60 * 1000")
   && ssv.includes("getGoogleAdMobKeySet(true)")
   && ssv.includes("if (!matchingKeys.length && keySet.fromCache)"),
