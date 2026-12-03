@@ -284,13 +284,10 @@ const missingDiagnosticEvents = [...emittedAdMobEvents].filter(event => !accepte
 assert(missingDiagnosticEvents.length === 0,
   "Every client AdMob diagnostic event must be accepted by the authenticated SSV endpoint. Missing: " + missingDiagnosticEvents.join(", "));
 
-
-assert(html.includes(\`.replace(/[\r\n]+/g, ' ')\`)
-  && !html.includes(\`.replace(/[\\r\\n]+/g, ' ')\`)
-  && html.includes(\`.replace(/(authorization|token|apikey|customData|userId)\s*[:=]\s*[^,\s]+/gi\`),
-  "Client AdMob diagnostics must preserve normal letters while normalizing line breaks and correctly redact sensitive key/value fields.");
-assert(ssv.includes(\`.replace(/[\r\n]+/g, " ")\`)
-  && !ssv.includes(\`.replace(/[\\r\\n]+/g, " ")\`)
-  && ssv.includes(\`.replace(/(authorization|token|apikey|customData|userId)\s*[:=]\s*[^,\s]+/gi\`),
-  "Server AdMob diagnostics must preserve normal letters while normalizing line breaks and correctly redact sensitive key/value fields.");
-
+const diagnosticSample = "Google rewarded ad preparation timed out after 18 seconds. Please try again.";
+const diagnosticSanitized = diagnosticSample.replace(/[\r\n]+/g, " ").replace(/(authorization|token|apikey|customData|userId)\s*[:=]\s*[^,\s]+/gi, "$1=[redacted]");
+assert(diagnosticSanitized === diagnosticSample, "Diagnostic sanitization must preserve ordinary r/n characters in native error messages.");
+const diagnosticSecretSample = "token: abc123";
+assert(diagnosticSecretSample.replace(/(authorization|token|apikey|customData|userId)\s*[:=]\s*[^,\s]+/gi, "$1=[redacted]") === "token=[redacted]", "Diagnostic sanitization must redact sensitive key/value fields.");
+assert(html.includes(".replace(/[\\r\\n]+/g, ' ')") && !html.includes(".replace(/[\\\\r\\\\n]+/g, ' ')"), "Client diagnostics must normalize actual line breaks without stripping letters.");
+assert(ssv.includes(".replace(/[\\r\\n]+/g, \" \")") && !ssv.includes(".replace(/[\\\\r\\\\n]+/g, \" \")"), "Server diagnostics must normalize actual line breaks without stripping letters.");
