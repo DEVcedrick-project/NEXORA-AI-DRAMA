@@ -233,7 +233,7 @@
       <!-- Right: Notification Bell + Auth Button + VIP Badge + Coin Balance -->
       <div class="flex items-center gap-1.5 shrink-0">
         <!-- Notification Bell with Unread Badge -->
-        <button onclick="openNotificationDrawer()" id="header-notif-btn" title="Notifications, New Uploads & Safe OTA Updates" aria-label="Open notifications and updates" class="relative min-w-[44px] min-h-[44px] w-11 h-11 rounded-full bg-zinc-900/90 hover:bg-zinc-800 border border-white/15 flex items-center justify-center text-xs text-zinc-200 transition active:scale-95">
+        <button onclick="openNotificationDrawer()" id="header-notif-btn" title="Notifications and New Episodes" aria-label="Open notifications" class="relative min-w-[44px] min-h-[44px] w-11 h-11 rounded-full bg-zinc-900/90 hover:bg-zinc-800 border border-white/15 flex items-center justify-center text-xs text-zinc-200 transition active:scale-95">
           <span>🔔</span>
           <span id="header-notif-badge" class="hidden absolute -top-1 -right-1 min-w-[15px] h-[15px] px-1 rounded-full bg-[#ff2e63] text-white text-[9px] font-black flex items-center justify-center shadow">
             1
@@ -764,14 +764,14 @@
     </div>
 
     <!-- ===================================================================== -->
-    <!-- SHEET 9: NOTIFICATION CENTER (UPLOADS, SAFE OTA UPDATES & CONTINUE)   -->
+    <!-- SHEET 9: NOTIFICATION CENTER (UPLOADS & CONTINUE WATCHING) -->
     <!-- ===================================================================== -->
     <div id="notification-sheet" class="translate-y-full pointer-events-none transition-transform duration-300 absolute bottom-0 inset-x-0 z-50 bg-[#12121a] border-t border-zinc-800 rounded-t-3xl p-5 max-h-[86%] flex flex-col" aria-hidden="true" inert>
       <div class="w-10 h-1 bg-zinc-700 rounded-full mx-auto mb-3 shrink-0"></div>
       <div class="flex items-start justify-between gap-2 pb-3 border-b border-zinc-800 shrink-0">
         <div>
-          <span class="text-[10px] font-extrabold uppercase tracking-wider text-amber-400">Real-Time Alerts &amp; OTA Sync</span>
-          <h3 class="text-base font-black text-white mt-0.5">Notifications &amp; Updates</h3>
+          <span class="text-[10px] font-extrabold uppercase tracking-wider text-amber-400">Real-Time Alerts</span>
+          <h3 class="text-base font-black text-white mt-0.5">Notifications</h3>
         </div>
         <div class="flex items-center gap-1.5">
           <button onclick="markAllNotificationsRead()" class="px-2.5 py-1 rounded-xl bg-zinc-800 hover:bg-zinc-700 text-[10px] font-bold text-zinc-300">
@@ -816,8 +816,7 @@ import { initializeApp, getApps, deleteApp } from "/vendor/firebase.js";
     } from "/vendor/firebase.js";
     import { getDatabase, ref, get, onValue, update, serverTimestamp } from "/vendor/firebase.js";
     import { createClient } from "/vendor/supabase.js";
-    import { normalizeNexoraUpdateManifest } from "./update-manifest.mjs";
-
+    
     // =========================================================================
     // PRE-CONFIGURED DEFAULT KEYS (PASTE YOUR PRODUCTION KEYS HERE FOR APK)
     // =========================================================================
@@ -1276,7 +1275,7 @@ import { initializeApp, getApps, deleteApp } from "/vendor/firebase.js";
     }
 
     // =========================================================================
-    // 2C. LIVE POP-UP NOTIFICATIONS, CONTINUE WATCHING & SAFE OTA UPDATES
+    // 2C. LIVE NOTIFICATIONS & CONTINUE WATCHING
     // =========================================================================
     function syncNotificationBadge() {
       const unreadCount = state.notifications.filter(n => n.unread).length;
@@ -2011,7 +2010,7 @@ import { initializeApp, getApps, deleteApp } from "/vendor/firebase.js";
         await PushNotifications.addListener("pushNotificationReceived", async (notification) => {
           const data = notification?.data || {};
           const type = String(data.type || "new_content");
-          const channelId = type === "app_update" ? "nexora_updates"
+          const channelId = ["app_update", "update"].includes(type) ? "nexora_updates"
             : type === "continue_watching" ? "nexora_reminders" : "nexora_content";
           const title = notification?.title || data.title || "NEXORA AI DRAMA";
           const body = notification?.body || data.body || data.synopsis || "There's something new waiting for you.";
@@ -3834,10 +3833,7 @@ import { initializeApp, getApps, deleteApp } from "/vendor/firebase.js";
       videoEl.onloadedmetadata = () => {
         if (state.activeSeriesId !== series.id) return;
         videoEl.playbackRate = runtime.playbackSpeed;
-        // If an APK update restarted the app, seek back before playback resumes.
-        if (restorePlaybackAfterUpdate(videoEl, series.id, ep.num, streamUrl)) {
-          if (runtime.isPaused === false && state.activeMainTab === 'foryou' && !runtime.isSheetOpen) videoEl.play().catch(() => {});
-        }
+        if (runtime.isPaused === false && state.activeMainTab === 'foryou' && !runtime.isSheetOpen) videoEl.play().catch(() => {});
         const timeEl = document.getElementById(`timecode-${series.id}`);
         if (timeEl) timeEl.textContent = `00:00 / ${formatTimecode(videoEl.duration)}`;
       };
@@ -3926,7 +3922,6 @@ import { initializeApp, getApps, deleteApp } from "/vendor/firebase.js";
 
       const startPlayback = () => {
         if (runtime.isPaused || runtime.isSheetOpen || state.activeMainTab !== 'foryou') return;
-        if (!restorePlaybackAfterUpdate(videoEl, series.id, ep.num, streamUrl)) return;
         videoEl.muted = false;
         runtime.isMuted = false;
         syncMuteHudButton();
