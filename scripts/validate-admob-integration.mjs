@@ -45,6 +45,12 @@ assert(html.includes("privacyOptionsRequirementStatus") && html.includes("update
   "UMP privacy options must be shown in the profile only when Google requires an in-app entry point.");
 assert(html.includes('androidRewardedId: "ca-app-pub-4497851143738030/8164219916"') && !html.includes("ca-app-pub-4497851143738030/9184937369"),
   "The active NEXORA_REWARDED_COINS unit must be configured and the retired Android rewarded unit must remain absent.");
+assert(ssv.includes('const DEFAULT_REWARDED_AD_UNIT_ID = "ca-app-pub-4497851143738030/8164219916";')
+  && !ssv.includes('ca-app-pub-4497851143738030/9184937369'),
+  "AdMob SSV must allowlist the active five-coin placement and reject the retired rewarded unit.");
+assert(html.includes("The NEXORA rewarded ad unit is missing.")
+  && html.includes("publisher ID does not match NEXORA publisher"),
+  "Rewarded configuration errors must distinguish a missing unit from a publisher mismatch.");
 assert(html.includes('androidInterstitialId: ""') && !html.includes("ca-app-pub-4497851143738030/8898282310"),
   "Retired Android interstitial ad unit must be removed until a fresh unit is configured.");
 assert(!html.includes("nexora_admob_config_v1") &&
