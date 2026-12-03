@@ -6880,7 +6880,7 @@ import { initializeApp, getApps, deleteApp } from "/vendor/firebase.js";
         // For a cold tap, attach listeners now before calling the SDK load method.
         if (!preloaded) {
           reportAdMobDiagnostic('rewarded_listener_setup_started');
-          await setupRewardedAdListeners(admob);
+          await setupRewardedAdListeners(admob, NEXORA_DEFAULT_CONFIG.admob.androidRewardedFormat);
           reportAdMobDiagnostic('rewarded_listener_setup_completed');
         }
         if (runtime.adAttemptId !== adAttemptId) {
