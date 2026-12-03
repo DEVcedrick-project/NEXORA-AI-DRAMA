@@ -3396,11 +3396,15 @@ import { initializeApp, getApps, deleteApp } from "/vendor/firebase.js";
         () => { if (runtime.interstitialNativeLoadPromise === nativeLoad) runtime.interstitialNativeLoadPromise = null; }
       );
       try {
-        await withAdMobTimeout(nativeLoad, 15000, 'Google feed interstitial load');
+        const loadedInfo = await withAdMobTimeout(nativeLoad, 15000, 'Google feed interstitial load');
+        const loadedAdId = String(loadedInfo?.adUnitId || '');
+        if (loadedAdId !== adId) {
+          throw new Error('Google returned a different interstitial ad unit than requested.');
+        }
         reportAdMobDiagnostic('interstitial_load_request_resolved');
         runtime.interstitialReady = true;
-        runtime.interstitialReadyAdId = adId;
-        runtime.interstitialLoadingAdId = adId;
+        runtime.interstitialReadyAdId = loadedAdId;
+        runtime.interstitialLoadingAdId = loadedAdId;
         runtime.interstitialPreparing = false;
         if (runtime.interstitialRetryTimer) { clearTimeout(runtime.interstitialRetryTimer); runtime.interstitialRetryTimer = null; }
         void maybeShowPendingFeedInterstitial('feed-ad-prepared');
