@@ -43,8 +43,9 @@ assert(html.includes("withAdMobTimeout(admob.requestConsentInfo(), 15000") && ht
 assert(html.includes("privacyOptionsRequirementStatus") && html.includes("updateAdPrivacyOptionsEntryPoint")
   && html.includes('id="ad-privacy-options-button"') && html.includes("await admob.showPrivacyOptionsForm()"),
   "UMP privacy options must be shown in the profile only when Google requires an in-app entry point.");
-assert(html.includes("androidRewardedId: \"ca-app-pub-4497851143738030/9184937369\""),
-  "Production Android rewarded ad unit must be configured.");
+assert(html.includes("androidRewardedId: \"ca-app-pub-4497851143738030/7456409377\"")
+  && html.includes("androidLegacyRewardedId: \"ca-app-pub-4497851143738030/9184937369\""),
+  "NEXORA V2 must use the 20-coin rewarded unit while retaining the previous five-coin unit for legacy sessions.");
 assert(html.includes("androidInterstitialId: \"ca-app-pub-4497851143738030/8898282310\""),
   "Production Android interstitial ad unit must be configured.");
 assert(!html.includes("nexora_admob_config_v1") &&
@@ -158,7 +159,7 @@ assert(html.includes("const pendingPreload = runtime.rewardedPreloadPromise") &&
 const preloadBlock = html.slice(html.indexOf("async function preloadRewardedAdForUser"), html.indexOf("function setRewardedAdButtonsBusy"));
 assert(preloadBlock.includes("runtime.rewardedPreloadInFlight = true") && preloadBlock.includes("await setupRewardedAdListeners(admob)") && preloadBlock.includes("runtime.rewardedPreloadInFlight = false"), "Preload lifecycle listeners must remain attached through the native preload and be cleaned on account changes.");
 assert(html.includes("(!runtime.adInFlight && !runtime.rewardedPreloadInFlight)") && html.includes("if (runtime.adInFlight) cancelActiveRewardedAd();"), "Closing an unrelated sheet must not tear down a valid idle rewarded-ad preload.");
-assert(html.includes("querySelectorAll('.rewarded-ad-trigger')") && html.includes("runtime.rewardedTriggerElement") && html.includes("only show a loading label on the button the viewer actually tapped") && html.includes("setRewardedAdButtonsBusy(true, 'Verifying +5…')") && html.includes("Every completed or failed attempt must release the visible button state"), "Rewarded-ad attempts must lock duplicate entry points but only show loading on the button actually tapped, and release all controls on completion/failure.");
+assert(html.includes("querySelectorAll('.rewarded-ad-trigger')") && html.includes("runtime.rewardedTriggerElement") && html.includes("only show a loading label on the button the viewer actually tapped") && html.includes("setRewardedAdButtonsBusy(true, 'Verifying +20…')") && html.includes("Every completed or failed attempt must release the visible button state"), "Rewarded-ad attempts must lock duplicate entry points but only show loading on the button actually tapped, and release all controls on completion/failure.");
 assert(html.includes("runtime.rewardedPreloadUid") && html.includes("const activeUid = runtime.rewardedPreloadUid || null") && html.includes("return activePreload.then(() =>") && html.includes("return preloadRewardedAdForUser(user);"), "Account switches must queue the new account's rewarded preload behind the previous native load without reusing the previous account's SSV session.");
 assert(html.includes("runtime.rewardedPreloadUid !== user.uid") && html.includes("A previous account’s Google ad request is still finishing") && !html.includes("Google rewarded ad retry"), "A Watch tap must not wait behind another account's preload or start a duplicate native request.");
 assert(html.includes("const timedOut = /timed out after/i.test") && html.includes("if (timedOut || !isRetryableAdMobLoadError(lastError)"), "A timed-out native load must not start overlapping retries while its original Android request may still be pending.");
@@ -174,10 +175,10 @@ assert(html.includes("body: JSON.stringify({ action: 'status', customData: sessi
 assert(html.includes("wallet.dailyAdCount") && html.includes("state.verifiedAdCount"), "Daily and lifetime verified-ad progress must hydrate from the account wallet.");
 assert(html.includes("shouldShowFeedAd") && html.includes("runtime.feedSwipeCount % 2 === 0") && html.includes("runtime.feedAdPending = true") && html.includes("function maybeShowPendingFeedInterstitial") && html.includes("feed-ad-loaded") && html.includes("feed-ad-prepared") && html.includes("if (shown) runtime.feedAdPending = false"), "Feed interstitials must trigger on every second completed swipe and retry the retained slot when Google finishes loading an ad.");
 assert(html.includes("runtime.feedTransitionPending !== true") && html.includes("runtime.feedTransitionPending = false") && html.includes("Only present at the settled-slide boundary") && !html.includes("const activeVideo = document.getElementById('video-' + activeId);\n      if (activeVideo && !activeVideo.paused) activeVideo.pause();"), "A delayed interstitial must never interrupt an episode after playback has started; only show at a settled-slide transition.");
-assert(html.includes("Episodes 1–3 are free. Unlock later episodes for 30 Coins, or watch a rewarded ad to earn 5 Coins.") && !html.includes("earn 10 Coins"), "Episode unlock copy must match the 30-coin price and five-coin reward.");
+assert(html.includes("Episodes 1–3 are free. Unlock later episodes for 30 Coins, or watch a rewarded ad to earn 20 Coins.") && !html.includes("earn 10 Coins"), "Episode unlock copy must match the 30-coin price and five-coin reward.");
 assert(html.includes("runtime.adInFlight = true;") && html.includes("if (runtime.adInFlight)"), "Rewarded-ad requests must lock before network work to prevent duplicate taps.");
 assert(html.includes("String(session.userId) !== String(user.uid)") && html.includes("ssv: { userId: session.userId, customData: session.customData }"), "SSV reward sessions must remain bound to the authenticated user.");
-assert(html.includes("+5 Bonus Coins") && html.includes("5 bonus coins were added"), "Rewarded ads must award exactly five coins in the viewer.");
+assert(html.includes("+20 Bonus Coins") && html.includes("expectedRewardAmount") && html.includes("expectedRewardAmount + \' bonus coins were added"), "NEXORA V2 must display and confirm the exact 20-coin reward returned by its authenticated session.");
 assert(html.includes("Never expire • Earned via Watch &amp; Ads"), "Earned bonus coins must be labelled as permanent and earned through Watch & Ads.");
 assert(html.includes("async function requestWatchEarn") && html.includes("function advanceWatchToEarnTimer(dt)") && html.includes("async function claimWteReward"), "Episode Watch-to-Earn must only advance during real active playback and claim through the server.");
 assert(html.includes("const requestTimer = window.setTimeout(() => controller.abort(), 12000)") && html.includes("Watch-to-Earn service timed out. Please try again."), "Watch-to-Earn network calls must time out and release their in-flight UI state instead of spinning forever.");
@@ -188,6 +189,7 @@ assert(!html.includes("Watch-to-Earn rewards are temporarily paused") && !html.i
 const watchEarnMigration = fs.readFileSync("supabase/migrations/20261201052000_enable_server_watch_to_earn.sql", "utf8");
 assert(watchEarnMigration.includes("nexora_start_watch_earn") && watchEarnMigration.includes("nexora_claim_watch_earn") && watchEarnMigration.includes("Asia/Manila") && watchEarnMigration.includes("interval '15 seconds'"), "Watch-to-Earn must be server-timed, account-bound, and daily-limited.");
 const ssv = fs.readFileSync("supabase/functions/nexora-admob-ssv/index.ts", "utf8");
+const rewardedV2Migration = fs.readFileSync("supabase/migrations/20261203110000_admob_reward_v2_20_coins.sql", "utf8");
 assert(ssv.includes("ADMOB_KEY_CACHE_TTL_MS = 24 * 60 * 60 * 1000")
   && ssv.includes("getGoogleAdMobKeySet(true)")
   && ssv.includes("if (!matchingKeys.length && keySet.fromCache)"),
@@ -197,15 +199,21 @@ const dailyLimitMigration = fs.readFileSync("supabase/migrations/20261130155647_
 const idempotencyMigration = fs.readFileSync("supabase/migrations/20261130160011_fix_admob_daily_limit_callback_idempotency.sql", "utf8");
 const accountScopeMigration = fs.readFileSync("supabase/migrations/20261130160145_scope_admob_duplicate_transaction_to_account.sql", "utf8");
 const payments = fs.readFileSync("supabase/functions/nexora-payments/index.ts", "utf8");
-assert(ssv.includes("const REWARD_AMOUNT = 5;") && ssv.includes("async function getRewardStatus") && ssv.includes("dailyAdCount >= 5") && ssv.includes('body.action === "status"'), "AdMob SSV must verify the exact reward session and enforce five rewards per day.");
-assert(ssv.includes("ALLOWED_REWARD_ITEMS") && ssv.includes("\"in-app currency\"") && ssv.includes("rewardItemAllowed"), "AdMob SSV must accept the console default reward label as well as coins while keeping the amount fixed at five.");
+assert(rewardedV2Migration.includes("ad_unit_id") && rewardedV2Migration.includes("reward_amount")
+  && rewardedV2Migration.includes("p_ad_unit_id") && rewardedV2Migration.includes("v_session.reward_amount"), "The database must persist the selected unit and reward amount and reject callbacks that do not match their session.");
+assert(ssv.includes("V2_REWARDED_AD_UNIT_ID") && ssv.includes("[V2_REWARDED_AD_UNIT_ID, { amount: 20, item: REWARD_ITEM }]")
+  && ssv.includes("[DEFAULT_REWARDED_AD_UNIT_ID, { amount: 5, item: REWARD_ITEM }]")
+  && ssv.includes("async function getRewardStatus") && ssv.includes("dailyAdCount >= 5") && ssv.includes('body.action === "status"'), "AdMob SSV must bind each production unit to its exact reward amount and enforce five rewards per day.");
+assert(ssv.includes("ALLOWED_REWARD_ITEMS") && ssv.includes("\"in-app currency\"") && ssv.includes("rewardItemAllowed")
+  && ssv.includes("rewardAmount === rewardConfig.amount") && ssv.includes("p_ad_unit_id: adUnit"), "AdMob SSV must accept Google reward labels while validating callback amount and unit against the issued session.");
 assert(ssv.includes("AdMob callback received") && ssv.includes("hasCustomData") && ssv.includes("hasTransactionId"), "AdMob SSV must log safe callback-arrival diagnostics without exposing user IDs, nonces, or signatures.");
 assert(ssv.includes('body.action === "watch_start"') && ssv.includes('body.action === "watch_claim"') && ssv.includes('nexora_start_watch_earn') && ssv.includes('nexora_claim_watch_earn'), "The authenticated AdMob endpoint must expose the secure episode Watch-to-Earn RPC actions.");
 const watchHandlerStart = ssv.indexOf("const userId = await authenticate(req);");
 const watchHandlerEnd = ssv.indexOf('return reply(400, { error: "Unsupported action." });', watchHandlerStart);
 const watchHandler = ssv.slice(watchHandlerStart, watchHandlerEnd);
 assert(watchHandler.indexOf('body.action === "watch_start"') < watchHandler.indexOf('if (!ALLOWED_AD_UNIT_IDS.length)'), "Episode Watch-to-Earn must not depend on AdMob rewarded-ad unit configuration.");
-assert(ssv.includes("new Set([DEFAULT_REWARDED_AD_UNIT_ID, ...configuredAdUnitIds])"), "The live rewarded unit must remain allowlisted even if an optional environment list is stale.");
+assert(ssv.includes("REWARDED_AD_UNITS") && ssv.includes("REWARDED_AD_UNITS.set(adUnitId, { amount: 5, item: REWARD_ITEM })")
+  && ssv.includes("String(body.adUnitId || DEFAULT_REWARDED_AD_UNIT_ID)"), "The V2 and legacy units must remain explicitly mapped, with old clients defaulting safely to the five-coin unit.");
 assert(wallet.includes('client.rpc("nexora_get_ad_reward_progress"') && wallet.includes("...(progress || {})"), "Account wallet responses must include server-authoritative ad progress.");
 assert(dailyLimitMigration.includes("Asia/Manila") && dailyLimitMigration.includes("coalesce(v_daily_count, 0) >= 5"), "Daily reward caps must reset on Philippines local midnight and be enforced in SQL.");
 assert(idempotencyMigration.includes("v_session.transaction_id = p_transaction_id"), "Repeated callbacks rejected by the daily cap must remain idempotent.");
