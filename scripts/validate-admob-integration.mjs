@@ -65,7 +65,7 @@ assert(html.includes('androidEpisodeUnlockRewardedId: "ca-app-pub-44978511437380
   && html.includes("expectedNativeRewardAmount = rewardPurpose === 'episode_unlock' ? 1 : 5"),
   "The locked-episode rewarded placement must use its own unit, target-bound SSV session, exact one-episode reward, and verified unlocked status.");
 assert(ssv.includes('const DEFAULT_REWARDED_AD_UNIT_ID = "ca-app-pub-4497851143738030/8164219916"')
-  && ssv.includes('|| "ca-app-pub-4497851143738030/9389671677"')
+  && ssv.includes('const EPISODE_UNLOCK_AD_UNIT_ID = "ca-app-pub-4497851143738030/9389671677"')
   && ssv.includes("adUnit !== EPISODE_UNLOCK_AD_UNIT_ID")
   && !ssv.includes("ca-app-pub-4497851143738030/9184937369"),
   "Server-side coin rewards must use the Coins unit only; the exact Episode Unlock unit must be independently configured and rejected by the coin callback.");
@@ -329,10 +329,15 @@ assert(episodeRewardMigration.includes("v_session.purpose <> 'coins'")
   "The profile reward must remain exactly +5 coins and retain its Philippines-local daily cap.");
 assert(episodeRewardMigration.includes("nexora_unlock_episode_with_verified_ad")
   && episodeRewardMigration.includes("v_session.purpose <> 'episode_unlock'")
+  && episodeRewardMigration.includes("v_session.ad_unit_id <> 'ca-app-pub-4497851143738030/9389671677'")
+  && episodeRewardMigration.includes("v_session.reward_amount <> 1")
+  && episodeRewardMigration.includes("p_reward_amount <> 1")
   && episodeRewardMigration.includes("insert into public.unlocked_episodes")
   && episodeRewardMigration.includes("'Verified AdMob episode unlock'"),
   "A verified episode reward must unlock only the episode bound to its one-time session and must not credit coins.");
-assert(ssv.includes("ADMOB_EPISODE_UNLOCK_AD_UNIT_ID")
+assert(ssv.includes("const ALLOWED_AD_UNIT_IDS = [DEFAULT_REWARDED_AD_UNIT_ID]")
+  && ssv.includes('const ALLOWED_REWARD_ITEMS = new Set(["5 coins"])')
+  && ssv.includes('rewardItem.trim().toLowerCase() === "episode unlock"')
   && ssv.includes("purpose === \"episode_unlock\"")
   && ssv.includes("ad_unit_id: purpose === \"coins\" ? DEFAULT_REWARDED_AD_UNIT_ID : EPISODE_UNLOCK_AD_UNIT_ID")
   && ssv.includes("reward_amount: purpose === \"coins\" ? REWARD_AMOUNT : EPISODE_UNLOCK_REWARD_AMOUNT")
