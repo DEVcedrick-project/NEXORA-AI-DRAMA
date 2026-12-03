@@ -6618,7 +6618,7 @@ import { initializeApp, getApps, deleteApp } from "/vendor/firebase.js";
             response = await fetch(endpoint, {
               method: 'POST',
               headers: { 'Content-Type': 'application/json', 'apikey': cfg.publishableKey, 'Authorization': 'Bearer ' + idToken },
-              body: JSON.stringify({ action: 'prepare', purpose: rewardPurpose, ...(episodeTarget || {}) }),
+              body: JSON.stringify({ action: 'prepare' }),
               signal: controller.signal
             });
             reportAdMobDiagnostic('rewarded_preload_session_request_completed', null, { message: 'http=' + response.status });
@@ -6855,7 +6855,7 @@ import { initializeApp, getApps, deleteApp } from "/vendor/firebase.js";
               response = await fetch(endpoint, {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json', 'apikey': cfg.publishableKey, 'Authorization': 'Bearer ' + idToken },
-                body: JSON.stringify({ action: 'prepare' }),
+                body: JSON.stringify({ action: 'prepare', purpose: rewardPurpose, ...(episodeTarget || {}) }),
                 signal: controller.signal
               });
               reportAdMobDiagnostic('rewarded_tap_session_request_completed', null, { message: 'http=' + response.status });
@@ -7086,7 +7086,7 @@ import { initializeApp, getApps, deleteApp } from "/vendor/firebase.js";
         const errorCode = nativeError && nativeError.code !== undefined ? ' (code ' + nativeError.code + ')' : '';
         const errorMessage = getAdMobErrorText(nativeError);
         console.warn('[NEXORA ads] Verified rewarded-video flow failed:', nativeError);
-        recordRuntimeError('admob-rewarded-flow', nativeError, { adUnitId: adId, purpose: rewardPurpose });
+        recordRuntimeError('admob-rewarded-flow', nativeError, { adUnitId: rewardPurpose === 'episode_unlock' ? state.admob.androidEpisodeUnlockRewardedId : state.admob.androidRewardedId, purpose: rewardPurpose });
         if (nativeError?.message === 'DAILY_AD_LIMIT_REACHED') {
           state.adsWatchedToday = state.maxAdsPerDay;
           syncWalletUI();
