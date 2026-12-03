@@ -6719,7 +6719,8 @@ import { initializeApp, getApps, deleteApp } from "/vendor/firebase.js";
 
         // These three independent operations used to run one after another.
         // Run them concurrently to remove avoidable network/consent wait time.
-        const rewardedPreparationDeadline = Date.now() + 30000;
+        // Session/consent preparation has its own bounded network/SDK steps.
+        // Do not consume the native Google load budget while those steps run.
         showToast('Preparing your secure reward and Google ad…');
         // Wallet refresh is deliberately non-blocking: a slow wallet RPC must never
         // prevent the native rewarded ad from opening after the viewer taps Watch.
@@ -6811,12 +6812,13 @@ import { initializeApp, getApps, deleteApp } from "/vendor/firebase.js";
         }
         if (runtime.adAttemptId !== adAttemptId) return;
         showToast(preloaded ? 'Your Google rewarded video is ready…' : 'Loading your Google rewarded video…');
-        const remainingPreparationMs = Math.max(1000, Math.min(15000, rewardedPreparationDeadline - Date.now()));
+        // Give Google's native load a full independent 15-second window.
+        // Consent/session latency must not shrink this to the previous 1-second floor.
         reportAdMobDiagnostic('rewarded_native_load_invocation_started');
         const preparedAd = preloaded?.preparedAd || await prepareRewardedAdWithRetry(admob, {
           adId, isTesting: Boolean(state.admob.isTesting),
           ssv: { userId: session.userId, customData: session.customData }
-        }, remainingPreparationMs);
+        }, 15000);
         runtime.rewardedPreload = null;
         if (preparedAd?.adUnitId && preparedAd.adUnitId !== adId) {
           throw new Error('Google loaded a different rewarded ad unit than the one requested.');
