@@ -76,7 +76,11 @@ assert(html.includes("function canShowFeedInterstitial()") && html.includes("!ca
 assert(html.includes("withAdMobTimeout(nativeLoad, 15000, 'Google feed interstitial load')") && html.includes("runtime.interstitialNativeLoadPromise"), "Interstitial native loading must time out visibly and prevent overlapping native SDK loads.");
 assert(html.includes("SDK READY · AD NOT LOADED") && html.includes("REWARDED AD READY") && html.includes("Rewarded Ready"), "The profile must distinguish SDK initialization from an actually preloaded rewarded video.");
 assert(html.includes("function scheduleRewardedPreloadRetry(user)") && html.includes("rewardedPreloadRetryAttempt") && html.includes("scheduleRewardedPreloadRetry(user);"), "Rewarded preload failures must recover automatically with bounded backoff instead of requiring another manual tap.");
-assert(html.includes("const rewardedPreparationDeadline = Date.now() + 30000") && html.includes("remainingPreparationMs") && html.includes("}, remainingPreparationMs)"), "A cold rewarded-ad tap must have a single bounded preparation budget instead of stacking independent 20s, 12s, and 15s waits.");
+assert(html.includes("await prepareRewardedAdWithRetry(admob, {")
+  && html.includes("}, 15000);")
+  && !html.includes("rewardedPreparationDeadline")
+  && !html.includes("remainingPreparationMs"),
+  "Consent/session latency must not consume the native Google rewarded-load timeout; the native load must retain its full bounded 15-second window.");
 
 assert(html.includes("window.addEventListener('online'") && html.includes("document.addEventListener('visibilitychange'") && html.includes("preloadRewardedAdForUser(signedInUser)"), "Rewarded preload must be retried when connectivity returns or the app resumes.");
 assert(html.includes("REWARDED AD LOADING") && html.includes("Rewarded Loading") && html.includes("Ad Not Loaded"), "The UI must distinguish a loaded rewarded video, an active preload, and an SDK-only state.");
