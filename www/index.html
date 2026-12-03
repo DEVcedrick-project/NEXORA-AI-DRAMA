@@ -4661,7 +4661,7 @@ import { initializeApp, getApps, deleteApp } from "/vendor/firebase.js";
                   <button type="button" data-no-swipe="true" onclick="event.stopPropagation(); unlockEpisodeWithCoins('${series.id}', ${ep.num})" class="w-full py-2.5 px-4 rounded-2xl bg-gradient-to-r from-[#ff2e63] to-violet-600 text-white font-black text-xs shadow-lg">
                     🪙 Unlock with 30 Coins (Bal: ${getTotalCoins()})
                   </button>
-                  <button type="button" data-no-swipe="true" onclick="event.stopPropagation(); triggerEpisodeUnlockRewardedAd('${series.id}', ${ep.num}, event)" class="w-full py-2.5 px-4 rounded-2xl bg-zinc-900 hover:bg-zinc-800 border border-amber-500/40 text-amber-300 font-extrabold text-xs">
+                  <button type="button" data-no-swipe="true" data-reward-purpose="episode_unlock" data-series-id="${escapeHtml(series.id)}" data-episode-number="${ep.num}" data-idle-label="▶ Watch Ad to Unlock Episode" data-busy-label="Preparing Episode Unlock…" class="rewarded-ad-trigger w-full py-2.5 px-4 rounded-2xl bg-zinc-900 hover:bg-zinc-800 border border-amber-500/40 text-amber-300 font-extrabold text-xs">
                     ▶ Watch Ad to Unlock Episode
                   </button>
                 </div>
@@ -6956,8 +6956,9 @@ import { initializeApp, getApps, deleteApp } from "/vendor/firebase.js";
           console.warn('[NEXORA ads] Earned reward confirmed by native show promise; optional reward event was not delivered.');
           reportAdMobDiagnostic('rewarded_earned');
         }
-        if (!earnedReward || !Number.isFinite(Number(earnedReward.amount)) || Number(earnedReward.amount) <= 0) {
-          throw new Error('Google did not return a valid earned-reward result. No coins were added.');
+        const expectedNativeRewardAmount = rewardPurpose === 'episode_unlock' ? 1 : 5;
+        if (!earnedReward || !Number.isFinite(Number(earnedReward.amount)) || Number(earnedReward.amount) !== expectedNativeRewardAmount) {
+          throw new Error('Google returned a reward amount that does not match this placement. No wallet credit or episode unlock was applied.');
         }
         runtime.adRewardClaimed = true;
         setRewardedAdButtonsBusy(true, 'Verifying +5…');
@@ -7264,7 +7265,10 @@ import { initializeApp, getApps, deleteApp } from "/vendor/firebase.js";
       event.preventDefault();
       event.stopImmediatePropagation();
       if (button.disabled) return;
-      void triggerRewardedAd(event).catch(error => {
+      const rewardOptions = button.dataset.rewardPurpose === 'episode_unlock'
+        ? { purpose: 'episode_unlock', seriesId: button.dataset.seriesId, episodeNumber: Number(button.dataset.episodeNumber) }
+        : { purpose: 'coins' };
+      void triggerRewardedAd(event, rewardOptions).catch(error => {
         console.error('[NEXORA ads] Watch button handler failed:', error);
         showToast('Could not start the rewarded ad: ' + getAdMobErrorText(error));
       });
