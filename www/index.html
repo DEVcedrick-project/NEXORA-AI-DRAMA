@@ -1065,6 +1065,7 @@ import { initializeApp, getApps, deleteApp } from "/vendor/firebase.js";
       interstitialListenerRetryTimer: null,
       interstitialListenerRetryAttempt: 0,
       interstitialReady: false,
+      interstitialReadyAdIds: new Set(),
       interstitialPreparing: false,
       interstitialNativeLoadPromise: null,
       admobInitInFlight: null,
@@ -3267,8 +3268,9 @@ import { initializeApp, getApps, deleteApp } from "/vendor/firebase.js";
             // whose prepare call is currently in flight; otherwise a late event
             // for Episode-End can incorrectly mark a stale Swipe unit as ready.
             const loadedAdId = runtime.interstitialLoadingAdId || '';
-            runtime.interstitialReadyAdId = loadedAdId;
-            runtime.interstitialReady = Boolean(loadedAdId);
+            if (loadedAdId) runtime.interstitialReadyAdIds.add(loadedAdId);
+            runtime.interstitialReady = runtime.interstitialReadyAdIds.size > 0;
+            runtime.interstitialReadyAdId = loadedAdId || runtime.interstitialReadyAdId;
             runtime.interstitialPreparing = false;
             console.info('[NEXORA ads] Interstitial is loaded and ready for placement:', loadedAdId || 'unknown');
             reportAdMobDiagnostic('interstitial_loaded');
@@ -3277,8 +3279,9 @@ import { initializeApp, getApps, deleteApp } from "/vendor/firebase.js";
             }
           }),
           add('interstitialAdFailedToLoad', (error) => {
-            runtime.interstitialReady = false;
-            runtime.interstitialReadyAdId = '';
+            if (runtime.interstitialLoadingAdId) runtime.interstitialReadyAdIds.delete(runtime.interstitialLoadingAdId);
+            runtime.interstitialReady = runtime.interstitialReadyAdIds.size > 0;
+            runtime.interstitialReadyAdId = runtime.interstitialReadyAdIds.values().next().value || '';
             runtime.interstitialLoadingAdId = '';
             runtime.interstitialPreparing = false;
             console.warn('[NEXORA ads] Interstitial failed to load:', error);
@@ -3373,13 +3376,9 @@ import { initializeApp, getApps, deleteApp } from "/vendor/firebase.js";
       if (!native || !admob || !state.admob.initialized || !adId || isVipEntitled()
         || runtime.interstitialPreparing || runtime.interstitialInFlight
         || typeof admob.prepareInterstitial !== 'function') return false;
-      if (runtime.interstitialReady && runtime.interstitialReadyAdId === adId) return true;
-      // Capacitor's interstitial bridge exposes one loaded slot. Replace a stale
-      // placement only when no ad is currently being presented.
-      if (runtime.interstitialReady && runtime.interstitialReadyAdId !== adId) {
-        runtime.interstitialReady = false;
-        runtime.interstitialReadyAdId = '';
-      }
+      if (runtime.interstitialReadyAdIds.has(adId)) return true;
+      // Keep each placement's readiness: the v8.2 bridge supports showing a
+      // specific prepared ad by adId, so preparing one unit must not forget another.
       // A JS timeout cannot cancel Android's native load. Keep the native promise
       // as a lock to prevent overlapping requests during retries.
       if (runtime.interstitialNativeLoadPromise) {
@@ -3402,6 +3401,7 @@ import { initializeApp, getApps, deleteApp } from "/vendor/firebase.js";
           throw new Error('Google returned a different interstitial ad unit than requested.');
         }
         reportAdMobDiagnostic('interstitial_load_request_resolved');
+        runtime.interstitialReadyAdIds.add(loadedAdId);
         runtime.interstitialReady = true;
         runtime.interstitialReadyAdId = loadedAdId;
         runtime.interstitialLoadingAdId = loadedAdId;
@@ -3410,8 +3410,9 @@ import { initializeApp, getApps, deleteApp } from "/vendor/firebase.js";
         void maybeShowPendingFeedInterstitial('feed-ad-prepared');
         return true;
       } catch (error) {
-        runtime.interstitialReady = false;
-        runtime.interstitialReadyAdId = '';
+        runtime.interstitialReadyAdIds.delete(adId);
+        runtime.interstitialReady = runtime.interstitialReadyAdIds.size > 0;
+        runtime.interstitialReadyAdId = runtime.interstitialReadyAdIds.values().next().value || '';
         if (runtime.interstitialLoadingAdId === adId) runtime.interstitialLoadingAdId = '';
         runtime.interstitialPreparing = false;
         console.warn('[NEXORA ads] Interstitial preload failed or timed out:', error);
@@ -3425,7 +3426,7 @@ import { initializeApp, getApps, deleteApp } from "/vendor/firebase.js";
       if (!runtime.feedAdPending || runtime.feedTransitionPending !== true || runtime.adInFlight
         || runtime.interstitialInFlight || state.activeMainTab !== 'foryou' || !state.activeSeriesId) return false;
       const swipeAdId = getInterstitialAdUnitId('swipe');
-      if (!runtime.interstitialReady || runtime.interstitialReadyAdId !== swipeAdId) {
+      if (!runtime.interstitialReadyAdIds.has(swipeAdId)) {
         if (!runtime.interstitialPreparing) void prepareInterstitialAd(swipeAdId);
         return false;
       }
@@ -3471,8 +3472,9 @@ import { initializeApp, getApps, deleteApp } from "/vendor/firebase.js";
       if (!runtime.interstitialInFlight) return;
       runtime.interstitialInFlight = false;
       runtime.interstitialWentBackground = false;
-      runtime.interstitialReady = false;
-      runtime.interstitialReadyAdId = '';
+      runtime.interstitialShowingAdId = '';
+      runtime.interstitialReady = runtime.interstitialReadyAdIds.size > 0;
+      runtime.interstitialReadyAdId = runtime.interstitialReadyAdIds.values().next().value || '';
       runtime.interstitialLoadingAdId = '';
       if (shown) recordFeedInterstitialShown();
       if (runtime.interstitialTimeout) { clearTimeout(runtime.interstitialTimeout); runtime.interstitialTimeout = null; }
@@ -3506,9 +3508,14 @@ import { initializeApp, getApps, deleteApp } from "/vendor/firebase.js";
       // Listener callbacks are supplemental. A missing dismissal/failure listener
       // must not suppress a valid loaded ad; the bounded presentation timeout below
       // always releases the feed transition if Android drops the terminal callback.
-      if (isVipEntitled() || !canShowFeedInterstitial() || runtime.adInFlight || runtime.interstitialInFlight || !runtime.interstitialReady
-        || !admob || typeof admob.showInterstitial !== 'function'
-        || (options.adId ? runtime.interstitialReadyAdId !== options.adId : runtime.interstitialReadyAdId !== getInterstitialAdUnitId('swipe'))) return false;
+      const requestedAdId = options.adId || getInterstitialAdUnitId('swipe');
+      if (isVipEntitled() || !canShowFeedInterstitial() || runtime.adInFlight || runtime.interstitialInFlight
+        || !runtime.interstitialReadyAdIds.has(requestedAdId)
+        || !admob || typeof admob.showInterstitial !== 'function') return false;
+      runtime.interstitialShowingAdId = requestedAdId;
+      runtime.interstitialReadyAdIds.delete(requestedAdId);
+      runtime.interstitialReady = runtime.interstitialReadyAdIds.size > 0;
+      runtime.interstitialReadyAdId = runtime.interstitialReadyAdIds.values().next().value || '';
       runtime.interstitialInFlight = true;
       runtime.interstitialWentBackground = false;
       runtime.interstitialReady = false;
@@ -3529,7 +3536,7 @@ import { initializeApp, getApps, deleteApp } from "/vendor/firebase.js";
       // Do not await the native bridge promise: its resolution is not the
       // dismissal signal, and a pending bridge must not block feed recovery.
       try {
-        Promise.resolve(admob.showInterstitial({ adId: options.adId || runtime.interstitialReadyAdId })).catch(error => {
+        Promise.resolve(admob.showInterstitial({ adId: requestedAdId })).catch(error => {
           console.warn('[NEXORA ads] Interstitial presentation failed:', reason, error);
           finishInterstitialAd(false);
         });
@@ -4595,7 +4602,7 @@ import { initializeApp, getApps, deleteApp } from "/vendor/firebase.js";
           prepareInterstitialAd(endAdId),
           new Promise(resolve => window.setTimeout(() => resolve(false), 5000))
         ]).catch(() => false);
-        if (loaded && runtime.interstitialReady && runtime.interstitialReadyAdId === endAdId) {
+        if (loaded && runtime.interstitialReadyAdIds.has(endAdId)) {
           await showInterstitialIfReady('episode-end', { adId: endAdId });
         }
       }
