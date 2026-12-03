@@ -338,7 +338,7 @@ async function handleSsv(rawQuery: string) {
   const isConsoleProbe = probe.get("ad_network") === "5450213213286189855"
     && probe.get("ad_unit") === "1234567890"
     && probe.get("transaction_id") === "123456789"
-    && REWARDED_AD_UNITS.get(probe.get("ad_unit") || "")?.amount === Number(probe.get("reward_amount"))
+    && probe.get("reward_amount") === "5"
     && probe.get("reward_item") === "In-app currency"
     && !probe.get("user_id")
     && !probe.get("custom_data")
