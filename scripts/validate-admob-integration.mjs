@@ -43,8 +43,8 @@ assert(html.includes("withAdMobTimeout(admob.requestConsentInfo(), 15000") && ht
 assert(html.includes("privacyOptionsRequirementStatus") && html.includes("updateAdPrivacyOptionsEntryPoint")
   && html.includes('id="ad-privacy-options-button"') && html.includes("await admob.showPrivacyOptionsForm()"),
   "UMP privacy options must be shown in the profile only when Google requires an in-app entry point.");
-assert(html.includes('androidRewardedId: ""') && !html.includes("ca-app-pub-4497851143738030/9184937369"),
-  "Retired Android rewarded ad unit must be removed until a fresh unit is configured.");
+assert(html.includes('androidRewardedId: "ca-app-pub-4497851143738030/8164219916"') && !html.includes("ca-app-pub-4497851143738030/9184937369"),
+  "The active NEXORA_REWARDED_COINS unit must be configured and the retired Android rewarded unit must remain absent.");
 assert(html.includes('androidInterstitialId: ""') && !html.includes("ca-app-pub-4497851143738030/8898282310"),
   "Retired Android interstitial ad unit must be removed until a fresh unit is configured.");
 assert(!html.includes("nexora_admob_config_v1") &&
