@@ -6829,7 +6829,7 @@ import { initializeApp, getApps, deleteApp } from "/vendor/firebase.js";
           if (runtime.rewardedNativeLoadPromise) throw new Error('Google is still finishing the previous rewarded load. Please try the episode unlock again in a moment.');
         }
         if (REWARDED_AD_PRELOAD_ENABLED && rewardPurpose === "episode_unlock") runtime.rewardedPreload = null;
-        const [readyAdmob, session] = await Promise.all([
+        const [readyAdmob, session] = await withAdMobTimeout(Promise.all([
           (async () => {
             reportAdMobDiagnostic('rewarded_sdk_ready_wait_started');
             try {
@@ -6889,7 +6889,7 @@ import { initializeApp, getApps, deleteApp } from "/vendor/firebase.js";
             reportAdMobDiagnostic('rewarded_tap_id_token_started');
             let idToken;
             try {
-              idToken = await user.getIdToken();
+              idToken = await withAdMobTimeout(user.getIdToken(), 10000, 'Firebase account token');
               reportAdMobDiagnostic('rewarded_tap_id_token_completed');
             } catch (error) {
               reportAdMobDiagnostic('rewarded_tap_id_token_failed', error);
@@ -6924,7 +6924,7 @@ import { initializeApp, getApps, deleteApp } from "/vendor/firebase.js";
             reportAdMobDiagnostic('rewarded_session_ready');
             return payload;
           })()
-        ]);
+        ]), 25000, 'Rewarded preparation gate');
         reportAdMobDiagnostic('rewarded_parallel_gate_completed');
         const preloaded = session.__preloaded || null;
         delete session.__preloaded;
