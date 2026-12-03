@@ -6,13 +6,14 @@ const PROJECT_ID = "nexora-ai-drama";
 const FIREBASE_JWKS = createRemoteJWKSet(new URL("https://www.googleapis.com/service_accounts/v1/jwk/securetoken@system.gserviceaccount.com"));
 const SUPABASE_URL = Deno.env.get("SUPABASE_URL") || "";
 const SERVICE_ROLE_KEY = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") || "";
-// Bind each production rewarded placement to its exact coin amount. The legacy
-// unit remains active for older APKs and any SSV callbacks already in flight.
+// Bind each production placement to its exact format-specific reward.
+// The first unit is the existing rewarded-interstitial placement; V2 is the
+// standard rewarded placement used by the current Android Watch flow.
 const DEFAULT_REWARDED_AD_UNIT_ID = "ca-app-pub-4497851143738030/9184937369";
 const V2_REWARDED_AD_UNIT_ID = "ca-app-pub-4497851143738030/7456409377";
 const REWARD_ITEM = "coins";
 const REWARDED_AD_UNITS = new Map<string, { amount: number; item: string }>([
-  [DEFAULT_REWARDED_AD_UNIT_ID, { amount: 5, item: REWARD_ITEM }],
+  [DEFAULT_REWARDED_AD_UNIT_ID, { amount: 5, item: "In-app currency" }],
   [V2_REWARDED_AD_UNIT_ID, { amount: 20, item: "Bonus Coins" }],
 ]);
 const configuredAdUnitIds = (Deno.env.get("ADMOB_REWARDED_AD_UNIT_IDS") || "").split(",").map(v => v.trim()).filter(Boolean);
