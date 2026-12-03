@@ -92,6 +92,22 @@ assert(html.includes("REWARDED AD LOADING") && html.includes("Rewarded Loading")
 
 assert(html.includes("function scheduleAdMobInitializationRetry()") && html.includes("admobRetryAttempt"),
   "AdMob startup must retry initialization failures without requiring a network or foreground event.");
+const consentClassifierStart = html.indexOf("function isAdMobConsentConfigurationError(error)");
+const consentClassifierEnd = html.indexOf("function isAdMobPublisherConfigurationError(error)", consentClassifierStart);
+const consentClassifier = html.slice(consentClassifierStart, consentClassifierEnd);
+assert(consentClassifierStart >= 0 && consentClassifierEnd > consentClassifierStart
+  && !consentClassifier.includes("ump has not granted permission")
+  && !consentClassifier.includes("consent form is unavailable")
+  && !consentClassifier.includes("consent form not available"),
+  "A generic UMP canRequestAds=false result or temporarily unavailable form must not be mislabeled as a permanent dashboard error.");
+const initRetryStart = html.indexOf("function scheduleAdMobInitializationRetry()");
+const initRetryEnd = html.indexOf("function ", initRetryStart + 10);
+const initRetryBlock = html.slice(initRetryStart, initRetryEnd);
+assert(initRetryBlock.includes("const delays = [1500, 3500, 8000, 16000, 30000, 60000]")
+  && initRetryBlock.includes("Math.min(runtime.admobRetryAttempt + 1, delays.length - 1)")
+  && !initRetryBlock.includes("runtime.admobRetryAttempt >= 5"),
+  "Transient AdMob startup failures must keep retrying with a capped one-minute backoff rather than permanently stopping after five attempts.");
+
 assert(html.includes("scheduleAdMobInitializationRetry();") && html.includes("void initCapacitorAdMobBridge();"),
   "AdMob startup retry must re-enter the full consent and initialization flow.");
 assert(html.includes("native_plugin_unavailable") && html.includes("scheduleAdMobInitializationRetry();")
