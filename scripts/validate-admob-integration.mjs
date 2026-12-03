@@ -201,10 +201,10 @@ const accountScopeMigration = fs.readFileSync("supabase/migrations/2026113016014
 const payments = fs.readFileSync("supabase/functions/nexora-payments/index.ts", "utf8");
 assert(rewardedV2Migration.includes("ad_unit_id") && rewardedV2Migration.includes("reward_amount")
   && rewardedV2Migration.includes("p_ad_unit_id") && rewardedV2Migration.includes("v_session.reward_amount"), "The database must persist the selected unit and reward amount and reject callbacks that do not match their session.");
-assert(ssv.includes("V2_REWARDED_AD_UNIT_ID") && ssv.includes("[V2_REWARDED_AD_UNIT_ID, { amount: 20, item: REWARD_ITEM }]")
+assert(ssv.includes("V2_REWARDED_AD_UNIT_ID") && ssv.includes('[V2_REWARDED_AD_UNIT_ID, { amount: 20, item: "Bonus Coins" }]')
   && ssv.includes("[DEFAULT_REWARDED_AD_UNIT_ID, { amount: 5, item: REWARD_ITEM }]")
   && ssv.includes("async function getRewardStatus") && ssv.includes("dailyAdCount >= 5") && ssv.includes('body.action === "status"'), "AdMob SSV must bind each production unit to its exact reward amount and enforce five rewards per day.");
-assert(ssv.includes("ALLOWED_REWARD_ITEMS") && ssv.includes("\"in-app currency\"") && ssv.includes("rewardItemAllowed")
+assert(ssv.includes("ALLOWED_REWARD_ITEMS") && ssv.includes("\"in-app currency\"") && ssv.includes("\"bonus coins\"") && ssv.includes("rewardItemAllowed")
   && ssv.includes("rewardAmount === rewardConfig.amount") && ssv.includes("p_ad_unit_id: adUnit"), "AdMob SSV must accept Google reward labels while validating callback amount and unit against the issued session.");
 assert(ssv.includes("AdMob callback received") && ssv.includes("hasCustomData") && ssv.includes("hasTransactionId"), "AdMob SSV must log safe callback-arrival diagnostics without exposing user IDs, nonces, or signatures.");
 assert(ssv.includes('body.action === "watch_start"') && ssv.includes('body.action === "watch_claim"') && ssv.includes('nexora_start_watch_earn') && ssv.includes('nexora_claim_watch_earn'), "The authenticated AdMob endpoint must expose the secure episode Watch-to-Earn RPC actions.");
