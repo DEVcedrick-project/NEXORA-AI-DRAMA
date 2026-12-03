@@ -93,7 +93,7 @@ assert(html.includes("withAdMobTimeout(nativeLoad, 15000, 'Google feed interstit
 assert(html.includes("SDK READY · AD NOT LOADED") && html.includes("REWARDED AD READY") && html.includes("Rewarded Ready"), "The profile must distinguish SDK initialization from an actually preloaded rewarded video.");
 assert(html.includes("function scheduleRewardedPreloadRetry(user)") && html.includes("rewardedPreloadRetryAttempt") && html.includes("scheduleRewardedPreloadRetry(user);"), "Rewarded preload failures must recover automatically with bounded backoff instead of requiring another manual tap.");
 assert(html.includes("await prepareRewardedAdWithRetry(admob, {")
-  && html.includes("}, 15000);")
+  && html.includes("}, 15000, NEXORA_DEFAULT_CONFIG.admob.androidRewardedFormat);")
   && !html.includes("rewardedPreparationDeadline")
   && !html.includes("remainingPreparationMs"),
   "Consent/session latency must not consume the native Google rewarded-load timeout; the native load must retain its full bounded 15-second window.");
