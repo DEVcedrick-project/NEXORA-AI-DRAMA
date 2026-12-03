@@ -3443,11 +3443,22 @@ import { initializeApp, getApps, deleteApp } from "/vendor/firebase.js";
       }
       const result = new Promise(resolve => { runtime.interstitialResolve = resolve; });
       runtime.interstitialTimeout = window.setTimeout(() => {
-        console.warn('[NEXORA ads] Interstitial close event timed out; resuming safely.'); finishInterstitialAd(false);
-      }, 60000);
+        console.warn('[NEXORA ads] Interstitial terminal event timed out; releasing the feed safely.');
+        finishInterstitialAd(false);
+      }, 15000);
       reportAdMobDiagnostic('interstitial_show_requested');
-      try { await admob.showInterstitial(); }
-      catch (error) { console.warn('[NEXORA ads] Interstitial presentation failed:', reason, error); finishInterstitialAd(false); }
+      // Never await the native bridge promise here: some plugin/Android paths
+      // fail to settle it when a terminal ad callback is dropped. The independent
+      // watchdog above must remain able to release the feed transition.
+      try {
+        Promise.resolve(admob.showInterstitial()).catch(error => {
+          console.warn('[NEXORA ads] Interstitial presentation failed:', reason, error);
+          finishInterstitialAd(false);
+        });
+      } catch (error) {
+        console.warn('[NEXORA ads] Interstitial presentation failed:', reason, error);
+        finishInterstitialAd(false);
+      }
       const shown = await result;
       if (runtime.pendingFeedActivationId) {
         const pendingId = state.activeSeriesId || runtime.pendingFeedActivationId;
