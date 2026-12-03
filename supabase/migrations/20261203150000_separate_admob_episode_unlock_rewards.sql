@@ -14,7 +14,7 @@ alter table public.nexora_ad_reward_sessions
     or
     (purpose = 'episode_unlock' and series_id is not null
       and length(series_id) between 1 and 200
-      and episode_number between 4 and 10000)
+      and episode_number is not null and episode_number between 4 and 10000)
   );
 
 create index if not exists nexora_ad_reward_sessions_episode_target_idx
