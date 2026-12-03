@@ -3527,7 +3527,7 @@ import { initializeApp, getApps, deleteApp } from "/vendor/firebase.js";
       runtime.interstitialTimeout = window.setTimeout(() => {
         console.warn('[NEXORA ads] Interstitial terminal callback timed out; releasing the feed instead of leaving playback stuck.');
         finishInterstitialAd(false);
-      }, 120000);
+      }, 15000);
       reportAdMobDiagnostic('interstitial_show_requested');
       // Pass the exact prepared placement to the native bridge. v8.2 supports
       // multiple prepared ads; the Set above tracks each unit independently.
