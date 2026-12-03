@@ -224,6 +224,9 @@ const payments = fs.readFileSync("supabase/functions/nexora-payments/index.ts", 
 assert(ssv.includes("const REWARD_AMOUNT = 5;") && ssv.includes("const EPISODE_UNLOCK_REWARD_AMOUNT = 1;") && ssv.includes('"5 coins"') && ssv.includes("async function getRewardStatus") && ssv.includes("dailyAdCount >= 5") && ssv.includes('body.action === "status"'), "AdMob SSV must verify the exact reward session and enforce five rewards per day.");
 assert(ssv.includes('const ALLOWED_REWARD_ITEMS = new Set(["5 coins"])') && ssv.includes("rewardItemAllowed") && ssv.includes("rewardAmount === REWARD_AMOUNT"), "AdMob SSV must accept only the confirmed 5 Coins reward label and exact five-coin amount.");
 assert(ssv.includes("AdMob callback received") && ssv.includes("hasCustomData") && ssv.includes("hasTransactionId"), "AdMob SSV must log safe callback-arrival diagnostics without exposing user IDs, nonces, or signatures.");
+assert(ssv.includes("sameTransactionReplay") && ssv.includes("rewardSession.transaction_id === transactionId")
+  && ssv.includes("consumed_at, transaction_id"),
+  "A signed Google SSV callback retry must be idempotently accepted only when it matches the already-consumed session transaction.");
 assert(ssv.includes('body.action === "watch_start"') && ssv.includes('body.action === "watch_claim"') && ssv.includes('nexora_start_watch_earn') && ssv.includes('nexora_claim_watch_earn'), "The authenticated AdMob endpoint must expose the secure episode Watch-to-Earn RPC actions.");
 const watchHandlerStart = ssv.indexOf("const userId = await authenticate(req);");
 const watchHandlerEnd = ssv.indexOf('return reply(400, { error: "Unsupported action." });', watchHandlerStart);
