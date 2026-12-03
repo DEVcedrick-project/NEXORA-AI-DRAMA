@@ -5,6 +5,22 @@ alter table public.nexora_ad_reward_sessions
   add column if not exists series_id text,
   add column if not exists episode_number integer;
 
+-- The live schema still has the previous 5/20 reward-unit constraint and an
+-- obsolete default unit. Replace it so new sessions can use the distinct
+-- one-unit Episode Unlock placement. Keep the old 9184937369/5 pair valid only
+-- for already-created legacy rows; the Edge Function rejects that retired unit.
+alter table public.nexora_ad_reward_sessions
+  alter column ad_unit_id set default 'ca-app-pub-4497851143738030/8164219916';
+alter table public.nexora_ad_reward_sessions
+  drop constraint if exists nexora_ad_reward_sessions_unit_reward_check;
+alter table public.nexora_ad_reward_sessions
+  add constraint nexora_ad_reward_sessions_unit_reward_check
+  check (
+    (ad_unit_id = 'ca-app-pub-4497851143738030/8164219916' and reward_amount = 5)
+    or (ad_unit_id = 'ca-app-pub-4497851143738030/9389671677' and reward_amount = 1)
+    or (ad_unit_id = 'ca-app-pub-4497851143738030/9184937369' and reward_amount = 5)
+  );
+
 alter table public.nexora_ad_reward_sessions
   drop constraint if exists nexora_ad_reward_sessions_episode_target_check;
 alter table public.nexora_ad_reward_sessions
