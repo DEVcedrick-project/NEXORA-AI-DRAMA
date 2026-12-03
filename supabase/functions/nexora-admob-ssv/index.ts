@@ -214,6 +214,8 @@ async function issueSession(userId: string, purposeValue: unknown = "coins", ser
   const nonce = Array.from(nonceBytes, b => b.toString(16).padStart(2, "0")).join("");
   const { error } = await client.from("nexora_ad_reward_sessions").insert({
     nonce, user_id: userId, purpose, series_id: seriesId, episode_number: episodeNumber,
+    ad_unit_id: purpose === "coins" ? DEFAULT_REWARDED_AD_UNIT_ID : EPISODE_UNLOCK_AD_UNIT_ID,
+    reward_amount: purpose === "coins" ? REWARD_AMOUNT : EPISODE_UNLOCK_REWARD_AMOUNT,
     expires_at: new Date(Date.now() + 15 * 60 * 1000).toISOString(),
   });
   if (error) throw error;
@@ -397,15 +399,18 @@ async function handleSsv(rawQuery: string) {
   const callbackAgeMs = Math.abs(Date.now() - timestamp);
   const client = db();
   const { data: rewardSession, error: sessionError } = await client.from("nexora_ad_reward_sessions")
-    .select("purpose, series_id, episode_number, expires_at, consumed_at")
+    .select("purpose, series_id, episode_number, ad_unit_id, reward_amount, expires_at, consumed_at")
     .eq("nonce", nonce).eq("user_id", userId).maybeSingle();
   if (sessionError) throw sessionError;
   const purpose = String(rewardSession?.purpose || "");
   const coinUnitValid = purpose === "coins" && ALLOWED_AD_UNIT_IDS.includes(adUnit)
-    && adUnit !== EPISODE_UNLOCK_AD_UNIT_ID
+    && adUnit !== EPISODE_UNLOCK_AD_UNIT_ID && rewardSession?.ad_unit_id === adUnit
+    && Number(rewardSession?.reward_amount) === REWARD_AMOUNT
     && rewardAmount === REWARD_AMOUNT && ALLOWED_REWARD_ITEMS.has(rewardItem.trim().toLowerCase());
   const episodeUnitValid = purpose === "episode_unlock" && Boolean(EPISODE_UNLOCK_AD_UNIT_ID)
-    && adUnit === EPISODE_UNLOCK_AD_UNIT_ID && rewardAmount === EPISODE_UNLOCK_REWARD_AMOUNT
+    && adUnit === EPISODE_UNLOCK_AD_UNIT_ID && rewardSession?.ad_unit_id === adUnit
+    && Number(rewardSession?.reward_amount) === EPISODE_UNLOCK_REWARD_AMOUNT
+    && rewardAmount === EPISODE_UNLOCK_REWARD_AMOUNT
     && ["episode_unlock", "episode unlock"].includes(rewardItem.trim().toLowerCase())
     && Boolean(rewardSession?.series_id) && Number(rewardSession?.episode_number) >= 4;
   const callbackValid = Boolean(rewardSession && !rewardSession.consumed_at
