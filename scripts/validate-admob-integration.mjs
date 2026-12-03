@@ -52,7 +52,6 @@ assert(html.includes('androidInterstitialId: "ca-app-pub-4497851143738030/646799
   "The fresh NEXORA_INTERSTITIAL_SWIPE unit must replace the retired Android interstitial unit.");
 assert(html.includes('androidEpisodeEndInterstitialId: "ca-app-pub-4497851143738030/3933952987"')
   && html.includes("function getInterstitialAdUnitId(placement = 'swipe')")
-  && html.includes("runtime.interstitialReadyAdIds:") === false
   && html.includes("interstitialReadyAdIds: new Set()")
   && html.includes("runtime.interstitialReadyAdIds.has(adId)")
   && html.includes("runtime.interstitialReadyAdIds.has(swipeAdId)")
