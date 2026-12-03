@@ -55,6 +55,8 @@ assert(html.includes('androidEpisodeEndInterstitialId: "ca-app-pub-4497851143738
   && html.includes("runtime.interstitialReadyAdId === adId")
   && html.includes("runtime.interstitialReadyAdId !== getInterstitialAdUnitId('swipe')")
   && html.includes("runtime.interstitialLoadingAdId = adId")
+  && html.includes("const loadedAdId = String(loadedInfo?.adUnitId || '')")
+  && html.includes("if (loadedAdId !== adId)")
   && html.includes("runtime.interstitialReadyAdId = loadedAdId")
   && html.includes("if (loadedAdId === getInterstitialAdUnitId('swipe'))")
   && html.includes("showInterstitialIfReady('episode-end', { adId: endAdId })"),
