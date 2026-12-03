@@ -107,6 +107,15 @@ assert(html.includes("void setupInterstitialAdListeners(admob).catch") && html.i
 assert(html.includes("INTERSTITIAL_MIN_INTERVAL_MS = 0") && html.includes("INTERSTITIAL_MAX_PER_LOCAL_DAY = 8") && html.includes("recordFeedInterstitialShown()"), "Feed interstitials must honor every second completed swipe without a hidden two-minute cooldown, while retaining the daily cap.");
 assert(html.includes("function canShowFeedInterstitial()") && html.includes("!canShowFeedInterstitial()"), "Feed interstitial presentation must respect frequency caps before opening.");
 assert(html.includes("withAdMobTimeout(nativeLoad, 15000, 'Google feed interstitial load')") && html.includes("runtime.interstitialNativeLoadPromise"), "Interstitial native loading must time out visibly and prevent overlapping native SDK loads.");
+const interstitialShowStart = html.indexOf("async function showInterstitialIfReady(");
+const interstitialShowEnd = html.indexOf("function updateAdMobStatusBadges", interstitialShowStart);
+const interstitialShowBlock = html.slice(interstitialShowStart, interstitialShowEnd);
+assert(interstitialShowStart >= 0 && interstitialShowEnd > interstitialShowStart
+  && interstitialShowBlock.includes("showPromise.catch(error =>")
+  && interstitialShowBlock.includes("const shown = await result;")
+  && !interstitialShowBlock.includes("await admob.showInterstitial()")
+  && interstitialShowBlock.includes("finishInterstitialAd(false);"),
+  "Interstitial bridge rejection must release the pending feed, and the terminal-event watchdog must remain reachable even when the native show promise never settles.");
 assert(html.includes("SDK READY · AD NOT LOADED") && html.includes("REWARDED AD READY") && html.includes("Rewarded Ready"), "The profile must distinguish SDK initialization from an actually preloaded rewarded video.");
 assert(html.includes("function scheduleRewardedPreloadRetry(user)") && html.includes("rewardedPreloadRetryAttempt") && html.includes("scheduleRewardedPreloadRetry(user);"), "Rewarded preload failures must recover automatically with bounded backoff instead of requiring another manual tap.");
 assert(html.includes("await prepareRewardedAdWithRetry(admob, {")
