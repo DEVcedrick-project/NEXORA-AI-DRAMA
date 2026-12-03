@@ -212,7 +212,7 @@ assert(ssv.includes('body.action === "watch_start"') && ssv.includes('body.actio
 const watchHandlerStart = ssv.indexOf("const userId = await authenticate(req);");
 const watchHandlerEnd = ssv.indexOf('return reply(400, { error: "Unsupported action." });', watchHandlerStart);
 const watchHandler = ssv.slice(watchHandlerStart, watchHandlerEnd);
-assert(watchHandler.indexOf('body.action === "watch_start"') < watchHandler.indexOf('if (!ALLOWED_AD_UNIT_IDS.length)'), "Episode Watch-to-Earn must not depend on AdMob rewarded-ad unit configuration.");
+assert(watchHandler.indexOf('body.action === "watch_start"') >= 0 && watchHandler.indexOf('body.action === "watch_claim"') >= 0\n  && watchHandler.indexOf('body.action === "prepare"') > watchHandler.indexOf('body.action === "watch_claim"'),\n  "Episode Watch-to-Earn actions must be routed independently before the rewarded-ad prepare branch.");
 assert(ssv.includes("new Set([DEFAULT_REWARDED_AD_UNIT_ID, ...configuredAdUnitIds])"), "The live rewarded unit must remain allowlisted even if an optional environment list is stale.");
 assert(wallet.includes('client.rpc("nexora_get_ad_reward_progress"') && wallet.includes("...(progress || {})"), "Account wallet responses must include server-authoritative ad progress.");
 assert(dailyLimitMigration.includes("Asia/Manila") && dailyLimitMigration.includes("coalesce(v_daily_count, 0) >= 5"), "Daily reward caps must reset on Philippines local midnight and be enforced in SQL.");
