@@ -225,7 +225,7 @@ assert(html.includes("Background reward verification failed")
   "Late verification errors must not overwrite a newer ad attempt's UI or native listeners.");
 
 
-assert(html.includes("withAdMobTimeout(\n                pendingPreload,\n                12000,\n                'Google rewarded ad preparation'") && html.includes("Google rewarded ad load") && html.includes("}, 15000);"),
+assert(html.includes("withAdMobTimeout(\n                pendingPreload,\n                18000,\n                'Google rewarded ad preparation'") && html.includes("Google rewarded ad load") && html.includes("}, 15000);"),
   "Pending same-account preload waits must be bounded, and a cold native load must keep its independent 15-second timeout.");
 
 assert(html.includes("function maybeShowPendingFeedInterstitial")
