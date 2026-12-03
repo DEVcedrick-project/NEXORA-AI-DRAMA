@@ -3024,7 +3024,7 @@ import { initializeApp, getApps, deleteApp } from "/vendor/firebase.js";
           errorName: error?.name == null ? '' : String(error.name).slice(0, 60),
           errorMessage: String(error?.message || (typeof error === 'string' ? error : '') || '')
             .replace(/[\r\n]+/g, ' ')
-            .replace(/(authorization|token|apikey|customData|userId)\\s*[:=]\\s*[^,\\s]+/gi, '$1=[redacted]')
+            .replace(/(authorization|token|apikey|customData|userId)\s*[:=]\s*[^,\\s]+/gi, '$1=[redacted]')
             .slice(0, 220)
         }),
         signal: controller.signal
