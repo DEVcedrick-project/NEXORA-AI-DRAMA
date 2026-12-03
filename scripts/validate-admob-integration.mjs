@@ -61,6 +61,10 @@ assert(html.includes("Math.min(5000, 2000 + attempt * 250)") && html.includes("a
 assert(html.includes("getAdMobErrorText(nativeError)") && html.includes("nativeError.code"),
   "Rewarded ad failures must surface actionable native SDK diagnostics.");
 assert(html.includes("interstitial_load_requested") && html.includes("interstitial_load_request_resolved") && html.includes("interstitial_load_request_failed"), "Interstitial native load request, resolution, and failure must be distinguishable in production diagnostics.");
+assert(html.includes("interstitialAdImpression") && html.includes("interstitial_paid_event")
+  && html.includes("onRewardedVideoAdImpression") && html.includes("rewarded_paid_event"),
+  "Both interstitial and rewarded placements must report SDK paid-event callbacks separately from loaded/shown events.");
+
 assert(html.includes("rewarded_load_requested") && html.includes("rewarded_load_request_resolved"), "Rewarded native load request and promise resolution must be distinguishable from SDK load events.");
 assert(html.includes("rewarded_tap_preload_fallback") && html.includes("runtime.rewardedNativeLoadPromise"),
   "A failed background preload must fall back to a fresh session on explicit Watch taps without overlapping native loads.");
@@ -227,6 +231,8 @@ assert(html.includes("function reportAdMobDiagnostic(event, error = null)")
   && html.includes("reportAdMobDiagnostic('interstitial_shown')")
   && html.includes("reportAdMobDiagnostic('feed_interstitial_slot')"),
   "Viewer must report native Google AdMob initialization, load, show, and feed-trigger outcomes.");
+assert(ssv.includes('"interstitial_paid_event"') && ssv.includes('"rewarded_paid_event"'),
+  "The authenticated diagnostics endpoint must accept paid-event telemetry for both production ad placements.");
 assert(ssv.includes("CLIENT_DIAGNOSTIC_EVENTS")
   && ssv.includes('body.action === "client_diagnostic"')
   && ssv.includes("Never log Firebase UIDs, names, emails, tokens, or ad payloads."),
