@@ -2962,10 +2962,7 @@ import { initializeApp, getApps, deleteApp } from "/vendor/firebase.js";
           && (message.includes('no form') || message.includes('form(s) configured') || message.includes('input app id')))
         || message.includes('no forms configured for the app')
         || message.includes('no form configured for the app')
-        || message.includes('no consent message configured for the app')
-        || message.includes('ump has not granted permission')
-        || message.includes('consent form is unavailable')
-        || message.includes('consent form not available');
+        || message.includes('no consent message configured for the app');
     }
     function isAdMobPublisherConfigurationError(error) {
       const message = getAdMobErrorText(error).toLowerCase();
@@ -2982,10 +2979,13 @@ import { initializeApp, getApps, deleteApp } from "/vendor/firebase.js";
         || message.includes('temporarily unavailable') || message.includes('internal error');
     }
     function scheduleAdMobInitializationRetry() {
-      if (runtime.admobRetryTimer || runtime.admobRetryAttempt >= 5) return;
-      const delays = [1500, 3500, 8000, 16000, 30000];
+      if (runtime.admobRetryTimer) return;
+      // Retry transient UMP/network/bridge failures for as long as the app is
+      // foregrounded and online. Back off to one attempt per minute instead
+      // of silently giving up after ~60 seconds on a slow connection.
+      const delays = [1500, 3500, 8000, 16000, 30000, 60000];
       const delay = delays[Math.min(runtime.admobRetryAttempt, delays.length - 1)];
-      runtime.admobRetryAttempt += 1;
+      runtime.admobRetryAttempt = Math.min(runtime.admobRetryAttempt + 1, delays.length - 1);
       runtime.admobRetryTimer = window.setTimeout(() => {
         runtime.admobRetryTimer = null;
         if (!document.hidden && navigator.onLine !== false) {
@@ -3261,6 +3261,15 @@ import { initializeApp, getApps, deleteApp } from "/vendor/firebase.js";
             scheduleInterstitialRetry();
           }),
           add('interstitialAdShowed', () => reportAdMobDiagnostic('interstitial_shown')),
+          // Paid events provide a stronger signal than load/show alone: Google
+          // recorded an impression-level monetization event for this placement.
+          add('interstitialAdImpression', data => {
+            console.info('[NEXORA ads] Interstitial paid event recorded.', {
+              currencyCode: data?.currencyCode || '',
+              precision: data?.precision ?? null
+            });
+            reportAdMobDiagnostic('interstitial_paid_event');
+          }),
           add('interstitialAdDismissed', () => { reportAdMobDiagnostic('interstitial_dismissed'); finishInterstitialAd(true); }),
           add('interstitialAdFailedToShow', (error) => {
             console.warn('[NEXORA ads] Interstitial failed to show:', error);
@@ -6416,6 +6425,16 @@ import { initializeApp, getApps, deleteApp } from "/vendor/firebase.js";
           reportAdMobDiagnostic('rewarded_earned');
           console.info('[NEXORA ads] Native SDK reported an earned reward; waiting for server-side verification.', reward || {});
         }),
+        // This callback is emitted when the SDK records a paid impression event.
+        // It is separate from "loaded" and "shown", so telemetry can distinguish
+        // ad rendering from a monetization event without storing user/ad payloads.
+        add('onRewardedVideoAdImpression', data => {
+          console.info('[NEXORA ads] Rewarded paid event recorded.', {
+            currencyCode: data?.currencyCode || '',
+            precision: data?.precision ?? null
+          });
+          reportAdMobDiagnostic('rewarded_paid_event');
+        }),
         add('onRewardedVideoAdDismissed', () => {
           console.info('[NEXORA ads] Rewarded video dismissed.', { rewardEventSeen: Boolean(runtime.admobRewardEventSeen) });
           reportAdMobDiagnostic('rewarded_dismissed');
@@ -6719,7 +6738,8 @@ import { initializeApp, getApps, deleteApp } from "/vendor/firebase.js";
 
         // These three independent operations used to run one after another.
         // Run them concurrently to remove avoidable network/consent wait time.
-        const rewardedPreparationDeadline = Date.now() + 30000;
+        // Session/consent preparation has its own bounded network/SDK steps.
+        // Do not consume the native Google load budget while those steps run.
         showToast('Preparing your secure reward and Google ad…');
         // Wallet refresh is deliberately non-blocking: a slow wallet RPC must never
         // prevent the native rewarded ad from opening after the viewer taps Watch.
@@ -6811,12 +6831,13 @@ import { initializeApp, getApps, deleteApp } from "/vendor/firebase.js";
         }
         if (runtime.adAttemptId !== adAttemptId) return;
         showToast(preloaded ? 'Your Google rewarded video is ready…' : 'Loading your Google rewarded video…');
-        const remainingPreparationMs = Math.max(1000, Math.min(15000, rewardedPreparationDeadline - Date.now()));
+        // Give Google's native load a full independent 15-second window.
+        // Consent/session latency must not shrink this to the previous 1-second floor.
         reportAdMobDiagnostic('rewarded_native_load_invocation_started');
         const preparedAd = preloaded?.preparedAd || await prepareRewardedAdWithRetry(admob, {
           adId, isTesting: Boolean(state.admob.isTesting),
           ssv: { userId: session.userId, customData: session.customData }
-        }, remainingPreparationMs);
+        }, 15000);
         runtime.rewardedPreload = null;
         if (preparedAd?.adUnitId && preparedAd.adUnitId !== adId) {
           throw new Error('Google loaded a different rewarded ad unit than the one requested.');
@@ -6958,7 +6979,12 @@ import { initializeApp, getApps, deleteApp } from "/vendor/firebase.js";
           showToast('Your ad was watched. Google’s secure reward confirmation is still pending; your wallet will update automatically.');
         }
       } catch (error) {
-        if (runtime.adAttemptId === adAttemptId) {
+        // Capture ownership before releasing the attempt. Incrementing the ID
+        // below intentionally invalidates stale callbacks, so comparing it
+        // afterwards would misclassify every current-attempt failure as a
+        // background verification error and suppress its error UI/cleanup.
+        const isCurrentAttempt = runtime.adAttemptId === adAttemptId;
+        if (isCurrentAttempt) {
           runtime.adAttemptId += 1;
           runtime.adInFlight = false;
           runtime.adRewardClaimed = false;
@@ -6966,9 +6992,9 @@ import { initializeApp, getApps, deleteApp } from "/vendor/firebase.js";
           syncWalletUI();
           setRewardedAdButtonsBusy(false);
         }
-        if (runtime.adAttemptId !== adAttemptId) {
+        if (!isCurrentAttempt) {
           // This is a late verification error from an ad whose foreground flow
-          // already ended; never overwrite a newer attempt's UI or listeners.
+          // already ended; never overwrite a newer attempt's UI or native listeners.
           console.warn('[NEXORA ads] Background reward verification failed:', error);
           return;
         }

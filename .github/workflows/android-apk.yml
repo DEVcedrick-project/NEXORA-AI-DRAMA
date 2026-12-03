@@ -128,10 +128,17 @@ jobs:
           import re
           from pathlib import Path
 
-          root = Path("android")
-          # Include Groovy and Kotlin Gradle scripts, especially settings.gradle.kts.
-          files = sorted(p for p in root.rglob("*") if p.is_file() and
-                         (p.name.endswith(".gradle") or p.name.endswith(".gradle.kts")))
+          root = Path(".")
+          # Capacitor Android is included from node_modules as a Gradle subproject.
+          # Scan the whole generated workspace, not only ./android, or its
+          # buildscript classpath silently bypasses the Maven Central mirror.
+          excluded_dirs = {".git", ".gradle", "build", "dist", ".next"}
+          files = sorted(
+              p for p in root.rglob("*")
+              if p.is_file()
+              and not any(part in excluded_dirs for part in p.parts)
+              and (p.name.endswith(".gradle") or p.name.endswith(".gradle.kts"))
+          )
           groovy_mirror = "maven { url 'https://maven-central.storage-download.googleapis.com/maven2/' }"
           kotlin_mirror = 'maven { url = uri("https://maven-central.storage-download.googleapis.com/maven2/") }'
           changed = 0
