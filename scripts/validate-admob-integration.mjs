@@ -54,6 +54,9 @@ assert(html.includes('androidEpisodeEndInterstitialId: "ca-app-pub-4497851143738
   && html.includes("function getInterstitialAdUnitId(placement = 'swipe')")
   && html.includes("runtime.interstitialReadyAdId === adId")
   && html.includes("runtime.interstitialReadyAdId !== getInterstitialAdUnitId('swipe')")
+  && html.includes("runtime.interstitialLoadingAdId = adId")
+  && html.includes("runtime.interstitialReadyAdId = loadedAdId")
+  && html.includes("if (loadedAdId === getInterstitialAdUnitId('swipe'))")
   && html.includes("showInterstitialIfReady('episode-end', { adId: endAdId })"),
   "The episode-end and swipe interstitial placements must load/show only their own exact ad unit.");
 assert(html.includes('androidEpisodeUnlockRewardedId: "ca-app-pub-4497851143738030/9389671677"')
