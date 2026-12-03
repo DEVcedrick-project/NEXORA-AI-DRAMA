@@ -3165,6 +3165,9 @@ import { initializeApp, getApps, deleteApp } from "/vendor/firebase.js";
         });
         document.addEventListener('visibilitychange', () => {
           if (!document.hidden) {
+            // Android may suspend WebView timers while the app is backgrounded.
+            // Recheck the rewarded watchdog immediately on resume before accepting another tap.
+            recoverStaleRewardedAdAttempt();
             runtime.admobRetryAttempt = 0;
             if (runtime.admobRetryTimer) { clearTimeout(runtime.admobRetryTimer); runtime.admobRetryTimer = null; }
             if (!state.admob.initialized || !runtime.interstitialReady) void initCapacitorAdMobBridge();
