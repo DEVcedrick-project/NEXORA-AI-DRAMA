@@ -6598,10 +6598,19 @@ import { initializeApp, getApps, deleteApp } from "/vendor/firebase.js";
             return null;
           }
 
-          const idToken = await user.getIdToken();
+          reportAdMobDiagnostic('rewarded_preload_id_token_started');
+          let idToken;
+          try {
+            idToken = await user.getIdToken();
+            reportAdMobDiagnostic('rewarded_preload_id_token_completed');
+          } catch (error) {
+            reportAdMobDiagnostic('rewarded_preload_id_token_failed', error);
+            throw error;
+          }
           const controller = new AbortController();
           const requestTimer = window.setTimeout(() => controller.abort(), 12000);
           let response;
+          reportAdMobDiagnostic('rewarded_preload_session_request_started');
           try {
             response = await fetch(endpoint, {
               method: 'POST',
@@ -6609,6 +6618,10 @@ import { initializeApp, getApps, deleteApp } from "/vendor/firebase.js";
               body: JSON.stringify({ action: 'prepare' }),
               signal: controller.signal
             });
+            reportAdMobDiagnostic('rewarded_preload_session_request_completed', null, { message: 'http=' + response.status });
+          } catch (error) {
+            reportAdMobDiagnostic('rewarded_preload_session_request_failed', error);
+            throw error;
           } finally {
             window.clearTimeout(requestTimer);
           }
@@ -6818,10 +6831,19 @@ import { initializeApp, getApps, deleteApp } from "/vendor/firebase.js";
               reportAdMobDiagnostic('rewarded_tap_preload_fallback');
             }
             reportAdMobDiagnostic('rewarded_session_requested');
-            const idToken = await user.getIdToken();
+            reportAdMobDiagnostic('rewarded_tap_id_token_started');
+            let idToken;
+            try {
+              idToken = await user.getIdToken();
+              reportAdMobDiagnostic('rewarded_tap_id_token_completed');
+            } catch (error) {
+              reportAdMobDiagnostic('rewarded_tap_id_token_failed', error);
+              throw error;
+            }
             const controller = new AbortController();
             const requestTimer = window.setTimeout(() => controller.abort(), 12000);
             let response;
+            reportAdMobDiagnostic('rewarded_tap_session_request_started');
             try {
               response = await fetch(endpoint, {
                 method: 'POST',
@@ -6829,6 +6851,10 @@ import { initializeApp, getApps, deleteApp } from "/vendor/firebase.js";
                 body: JSON.stringify({ action: 'prepare' }),
                 signal: controller.signal
               });
+              reportAdMobDiagnostic('rewarded_tap_session_request_completed', null, { message: 'http=' + response.status });
+            } catch (error) {
+              reportAdMobDiagnostic('rewarded_tap_session_request_failed', error);
+              throw error;
             } finally {
               window.clearTimeout(requestTimer);
             }
