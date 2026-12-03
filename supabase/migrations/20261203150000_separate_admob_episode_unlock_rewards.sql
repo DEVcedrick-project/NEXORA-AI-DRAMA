@@ -5,20 +5,39 @@ alter table public.nexora_ad_reward_sessions
   add column if not exists series_id text,
   add column if not exists episode_number integer;
 
--- The live schema still has the previous 5/20 reward-unit constraint and an
--- obsolete default unit. Replace it so new sessions can use the distinct
--- one-unit Episode Unlock placement. Keep the old 9184937369/5 pair valid only
--- for already-created legacy rows; the Edge Function rejects that retired unit.
+-- The repository's original session-table migration predates ad_unit_id
+-- and reward_amount. Add them idempotently so a clean migration replay works,
+-- while retaining any values already present in a manually upgraded project.
 alter table public.nexora_ad_reward_sessions
-  alter column ad_unit_id set default 'ca-app-pub-4497851143738030/8164219916';
+  add column if not exists ad_unit_id text,
+  add column if not exists reward_amount integer;
+
+-- Remove the previous constraint before normalizing historical rows. The old
+-- rewarded unit is retained only as legacy metadata; the Edge Function no
+-- longer accepts it for new reward sessions or production SSV credits.
 alter table public.nexora_ad_reward_sessions
   drop constraint if exists nexora_ad_reward_sessions_unit_reward_check;
+
+update public.nexora_ad_reward_sessions
+   set ad_unit_id = coalesce(ad_unit_id, 'ca-app-pub-4497851143738030/9184937369'),
+       reward_amount = coalesce(reward_amount, 5)
+ where ad_unit_id is null or reward_amount is null;
+
+alter table public.nexora_ad_reward_sessions
+  alter column ad_unit_id set default 'ca-app-pub-4497851143738030/8164219916',
+  alter column reward_amount set default 5,
+  alter column ad_unit_id set not null,
+  alter column reward_amount set not null;
+
 alter table public.nexora_ad_reward_sessions
   add constraint nexora_ad_reward_sessions_unit_reward_check
   check (
     (ad_unit_id = 'ca-app-pub-4497851143738030/8164219916' and reward_amount = 5)
     or (ad_unit_id = 'ca-app-pub-4497851143738030/9389671677' and reward_amount = 1)
-    or (ad_unit_id = 'ca-app-pub-4497851143738030/9184937369' and reward_amount = 5)
+    or (ad_unit_id not in (
+      'ca-app-pub-4497851143738030/8164219916',
+      'ca-app-pub-4497851143738030/9389671677'
+    ) and reward_amount in (5, 20))
   );
 
 alter table public.nexora_ad_reward_sessions
