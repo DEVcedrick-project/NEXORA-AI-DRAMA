@@ -12,7 +12,7 @@ const DEFAULT_REWARDED_AD_UNIT_ID = "ca-app-pub-4497851143738030/8164219916";
 const configuredAdUnitIds = (Deno.env.get("ADMOB_REWARDED_AD_UNIT_IDS") || "").split(",").map(v => v.trim()).filter(Boolean);
 // Blank/whitespace-only optional configuration must not disable the known production unit.
 const ALLOWED_AD_UNIT_IDS = [...new Set([DEFAULT_REWARDED_AD_UNIT_ID, ...configuredAdUnitIds])];
-const EPISODE_UNLOCK_AD_UNIT_ID = (Deno.env.get("ADMOB_EPISODE_UNLOCK_AD_UNIT_ID") || "").trim();
+const EPISODE_UNLOCK_AD_UNIT_ID = (Deno.env.get("ADMOB_EPISODE_UNLOCK_AD_UNIT_ID") || "ca-app-pub-4497851143738030/9389671677").trim();
 const EPISODE_UNLOCK_REWARD_AMOUNT = Math.max(1, Math.min(100, Number(Deno.env.get("ADMOB_EPISODE_UNLOCK_REWARD_AMOUNT") || "1")));
 const REWARD_AMOUNT = 5;
 const REWARD_ITEM = "coins";
@@ -402,6 +402,7 @@ async function handleSsv(rawQuery: string) {
   if (sessionError) throw sessionError;
   const purpose = String(rewardSession?.purpose || "");
   const coinUnitValid = purpose === "coins" && ALLOWED_AD_UNIT_IDS.includes(adUnit)
+    && adUnit !== EPISODE_UNLOCK_AD_UNIT_ID
     && rewardAmount === REWARD_AMOUNT && ALLOWED_REWARD_ITEMS.has(rewardItem.trim().toLowerCase());
   const episodeUnitValid = purpose === "episode_unlock" && Boolean(EPISODE_UNLOCK_AD_UNIT_ID)
     && adUnit === EPISODE_UNLOCK_AD_UNIT_ID && rewardAmount === EPISODE_UNLOCK_REWARD_AMOUNT
