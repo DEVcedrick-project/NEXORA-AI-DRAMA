@@ -50,6 +50,8 @@ assert(html.includes('androidRewardedId: "ca-app-pub-4497851143738030/8164219916
 assert(html.includes('androidInterstitialId: "ca-app-pub-4497851143738030/6467994865"')
   && !html.includes("ca-app-pub-4497851143738030/8898282310"),
   "The fresh NEXORA_INTERSTITIAL_SWIPE unit must replace the retired Android interstitial unit.");
+assert(html.includes('androidEpisodeEndInterstitialId: "ca-app-pub-4497851143738030/3933952987"'),
+  "The fresh NEXORA_INTERSTITIAL_EPISODE unit must be configured separately from the Swipe unit.");
 assert(ssv.includes('const DEFAULT_REWARDED_AD_UNIT_ID = "ca-app-pub-4497851143738030/8164219916"')
   && !ssv.includes("ca-app-pub-4497851143738030/9184937369")
   && !ssv.includes("ca-app-pub-4497851143738030/9389671677"),
