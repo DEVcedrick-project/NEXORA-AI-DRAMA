@@ -53,9 +53,10 @@ assert(html.includes('androidInterstitialId: "ca-app-pub-4497851143738030/646799
 assert(html.includes('androidEpisodeEndInterstitialId: "ca-app-pub-4497851143738030/3933952987"'),
   "The fresh NEXORA_INTERSTITIAL_EPISODE unit must be configured separately from the Swipe unit.");
 assert(ssv.includes('const DEFAULT_REWARDED_AD_UNIT_ID = "ca-app-pub-4497851143738030/8164219916"')
-  && !ssv.includes("ca-app-pub-4497851143738030/9184937369")
-  && !ssv.includes("ca-app-pub-4497851143738030/9389671677"),
-  "Server-side coin reward verification must accept only the fresh coins unit, never the retired or episode-unlock unit.");
+  && ssv.includes('|| "ca-app-pub-4497851143738030/9389671677"')
+  && ssv.includes("adUnit !== EPISODE_UNLOCK_AD_UNIT_ID")
+  && !ssv.includes("ca-app-pub-4497851143738030/9184937369"),
+  "Server-side coin rewards must use the Coins unit only; the exact Episode Unlock unit must be independently configured and rejected by the coin callback.");
 assert(!html.includes("nexora_admob_config_v1") &&
   html.includes("state.admob.androidRewardedId = NEXORA_DEFAULT_CONFIG.admob.androidRewardedId;") &&
   html.includes("state.admob.androidInterstitialId = NEXORA_DEFAULT_CONFIG.admob.androidInterstitialId;") &&
