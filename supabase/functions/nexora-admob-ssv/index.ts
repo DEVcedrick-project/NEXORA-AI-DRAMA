@@ -12,6 +12,8 @@ const DEFAULT_REWARDED_AD_UNIT_ID = "ca-app-pub-4497851143738030/8164219916";
 const configuredAdUnitIds = (Deno.env.get("ADMOB_REWARDED_AD_UNIT_IDS") || "").split(",").map(v => v.trim()).filter(Boolean);
 // Blank/whitespace-only optional configuration must not disable the known production unit.
 const ALLOWED_AD_UNIT_IDS = [...new Set([DEFAULT_REWARDED_AD_UNIT_ID, ...configuredAdUnitIds])];
+const EPISODE_UNLOCK_AD_UNIT_ID = (Deno.env.get("ADMOB_EPISODE_UNLOCK_AD_UNIT_ID") || "").trim();
+const EPISODE_UNLOCK_REWARD_AMOUNT = Math.max(1, Math.min(100, Number(Deno.env.get("ADMOB_EPISODE_UNLOCK_REWARD_AMOUNT") || "1")));
 const REWARD_AMOUNT = 5;
 const REWARD_ITEM = "coins";
 // AdMob reward labels are configured in the AdMob console. Accept its default
@@ -185,27 +187,43 @@ async function verifyCallback(rawQuery: string) {
   }
   return params;
 }
-async function issueSession(userId: string) {
-  const client = db();
-  const { data: progress, error: progressError } = await client.rpc("nexora_get_ad_reward_progress", { p_user_id: userId });
-  if (progressError) throw progressError;
-  const dailyAdCount = Math.max(0, Number(progress?.dailyAdCount) || 0);
-  if (dailyAdCount >= 5) {
-    console.info("[nexora-admob-ssv] daily reward limit reached", { dailyAdCount });
-    return reply(429, { error: "DAILY_AD_LIMIT_REACHED", dailyAdCount, maxAdsPerDay: 5 });
+async function issueSession(userId: string, purposeValue: unknown = "coins", seriesIdValue?: unknown, episodeValue?: unknown) {
+  const purpose = String(purposeValue || "coins");
+  if (purpose !== "coins" && purpose !== "episode_unlock") return reply(400, { error: "Unsupported reward purpose." });
+  if (purpose === "episode_unlock" && !EPISODE_UNLOCK_AD_UNIT_ID) {
+    return reply(503, { error: "Episode Unlock rewarded ad unit is not configured." });
   }
-  console.info("[nexora-admob-ssv] reward session prepared", {
-    dailyAdCount, verifiedAdCount: Math.max(0, Number(progress?.verifiedAdCount) || 0),
-  });
+  const seriesId = purpose === "episode_unlock" ? String(seriesIdValue || "").trim() : null;
+  const episodeNumber = purpose === "episode_unlock" ? Number(episodeValue) : null;
+  if (purpose === "episode_unlock" && (!seriesId || seriesId.length > 200 || !Number.isInteger(episodeNumber) || episodeNumber! < 4 || episodeNumber! > 10000)) {
+    return reply(400, { error: "A valid locked episode is required." });
+  }
+  const client = db();
+  let progress: Record<string, unknown> = {};
+  if (purpose === "coins") {
+    const { data, error } = await client.rpc("nexora_get_ad_reward_progress", { p_user_id: userId });
+    if (error) throw error;
+    progress = data || {};
+    const dailyAdCount = Math.max(0, Number(progress.dailyAdCount) || 0);
+    if (dailyAdCount >= 5) {
+      console.info("[nexora-admob-ssv] daily coin reward limit reached", { dailyAdCount });
+      return reply(429, { error: "DAILY_AD_LIMIT_REACHED", dailyAdCount, maxAdsPerDay: 5 });
+    }
+  }
   const nonceBytes = crypto.getRandomValues(new Uint8Array(32));
   const nonce = Array.from(nonceBytes, b => b.toString(16).padStart(2, "0")).join("");
   const { error } = await client.from("nexora_ad_reward_sessions").insert({
-    nonce, user_id: userId, expires_at: new Date(Date.now() + 60 * 60 * 1000).toISOString(),
+    nonce, user_id: userId, purpose, series_id: seriesId, episode_number: episodeNumber,
+    expires_at: new Date(Date.now() + 15 * 60 * 1000).toISOString(),
   });
   if (error) throw error;
   return reply(200, {
-    ok: true, userId, customData: nonce, rewardAmount: REWARD_AMOUNT, rewardItem: REWARD_ITEM,
-    verifiedAdCount: Math.max(0, Number(progress?.verifiedAdCount) || 0), dailyAdCount,
+    ok: true, userId, customData: nonce, purpose,
+    rewardAmount: purpose === "coins" ? REWARD_AMOUNT : EPISODE_UNLOCK_REWARD_AMOUNT,
+    rewardItem: purpose === "coins" ? REWARD_ITEM : "episode_unlock",
+    seriesId, episodeNumber,
+    verifiedAdCount: Math.max(0, Number(progress.verifiedAdCount) || 0),
+    dailyAdCount: Math.max(0, Number(progress.dailyAdCount) || 0),
   });
 }
 async function startWatchEarn(userId: string) {
@@ -310,13 +328,21 @@ async function getRewardStatus(userId: string, nonce: string) {
   if (!nonce || nonce.length < 20 || nonce.length > 128) return reply(400, { error: "Invalid reward session." });
   const client = db();
   const { data: session, error } = await client.from("nexora_ad_reward_sessions")
-    .select("expires_at, consumed_at, transaction_id")
+    .select("expires_at, consumed_at, transaction_id, purpose, series_id, episode_number")
     .eq("nonce", nonce).eq("user_id", userId).maybeSingle();
   if (error) throw error;
   if (!session) return reply(404, { error: "Reward session not found." });
   if (!session.consumed_at) {
     const expired = new Date(session.expires_at).getTime() < Date.now();
     return reply(200, { ok: true, status: expired ? "expired" : "pending" });
+  }
+  if (session.purpose === "episode_unlock") {
+    const { data: entitlement, error: entitlementError } = await client.from("unlocked_episodes")
+      .select("episode_key").eq("user_id", userId)
+      .eq("episode_key", String(session.series_id) + "_ep" + String(session.episode_number)).maybeSingle();
+    if (entitlementError) throw entitlementError;
+    return reply(200, { ok: true, status: entitlement ? "unlocked" : "not_credited",
+      seriesId: session.series_id, episodeNumber: session.episode_number });
   }
   if (!session.transaction_id) return reply(200, { ok: true, status: "not_credited" });
   const { data: ledger, error: ledgerError } = await client.from("nexora_wallet_ledger")
@@ -369,8 +395,21 @@ async function handleSsv(rawQuery: string) {
   // AdMob examples have used microsecond-scale values; normalize them to milliseconds.
   const timestamp = rawTimestamp > 1e14 ? rawTimestamp / 1000 : rawTimestamp;
   const callbackAgeMs = Math.abs(Date.now() - timestamp);
-  const callbackValid = Boolean(userId && nonce && transactionId && ALLOWED_AD_UNIT_IDS.includes(adUnit)
-    && rewardAmount === REWARD_AMOUNT && ALLOWED_REWARD_ITEMS.has(rewardItem.trim().toLowerCase())
+  const client = db();
+  const { data: rewardSession, error: sessionError } = await client.from("nexora_ad_reward_sessions")
+    .select("purpose, series_id, episode_number, expires_at, consumed_at")
+    .eq("nonce", nonce).eq("user_id", userId).maybeSingle();
+  if (sessionError) throw sessionError;
+  const purpose = String(rewardSession?.purpose || "");
+  const coinUnitValid = purpose === "coins" && ALLOWED_AD_UNIT_IDS.includes(adUnit)
+    && rewardAmount === REWARD_AMOUNT && ALLOWED_REWARD_ITEMS.has(rewardItem.trim().toLowerCase());
+  const episodeUnitValid = purpose === "episode_unlock" && Boolean(EPISODE_UNLOCK_AD_UNIT_ID)
+    && adUnit === EPISODE_UNLOCK_AD_UNIT_ID && rewardAmount === EPISODE_UNLOCK_REWARD_AMOUNT
+    && ["episode_unlock", "episode unlock"].includes(rewardItem.trim().toLowerCase())
+    && Boolean(rewardSession?.series_id) && Number(rewardSession?.episode_number) >= 4;
+  const callbackValid = Boolean(rewardSession && !rewardSession.consumed_at
+    && new Date(rewardSession.expires_at).getTime() >= Date.now()
+    && userId && nonce && transactionId && (coinUnitValid || episodeUnitValid)
     && Number.isFinite(timestamp) && callbackAgeMs <= 24 * 60 * 60 * 1000);
   if (!callbackValid) {
     console.warn("[nexora-admob-ssv] signed callback rejected by reward rules", {
@@ -381,9 +420,13 @@ async function handleSsv(rawQuery: string) {
     });
     return reply(400, { error: "Reward callback does not match configured reward rules." });
   }
-  const { data, error } = await db().rpc("nexora_credit_verified_ad_reward", {
-    p_user_id: userId, p_nonce: nonce, p_transaction_id: transactionId, p_reward_amount: rewardAmount,
-  });
+  const { data, error } = purpose === "episode_unlock"
+    ? await db().rpc("nexora_unlock_episode_with_verified_ad", {
+        p_user_id: userId, p_nonce: nonce, p_transaction_id: transactionId, p_reward_amount: rewardAmount,
+      })
+    : await db().rpc("nexora_credit_verified_ad_reward", {
+        p_user_id: userId, p_nonce: nonce, p_transaction_id: transactionId, p_reward_amount: rewardAmount,
+      });
   if (error || !data?.ok) {
     console.error("[nexora-admob-ssv] credit failed", error?.message || data);
     return reply(500, { error: "Reward credit failed; callback retry is safe." });
@@ -422,8 +465,11 @@ Deno.serve(async req => {
     if (body.action === "watch_start") return await startWatchEarn(userId);
     if (body.action === "watch_claim") return await claimWatchEarn(userId, String(body.sessionId || ""));
     if (body.action === "prepare" || body.action === "status") {
-      if (!ALLOWED_AD_UNIT_IDS.length) return reply(503, { error: "AdMob rewarded ad unit allowlist is not configured. Rewards remain disabled." });
-      if (body.action === "prepare") return await issueSession(userId);
+      if (body.action === "prepare") {
+        const purpose = String(body.purpose || "coins");
+        if (purpose === "coins" && !ALLOWED_AD_UNIT_IDS.length) return reply(503, { error: "Coins rewarded ad unit is not configured." });
+        return await issueSession(userId, purpose, body.seriesId, body.episodeNumber);
+      }
       return await getRewardStatus(userId, String(body.customData || ""));
     }
     return reply(400, { error: "Unsupported action." });
