@@ -323,7 +323,7 @@ assert(ssv.includes(".replace(/[\\r\\n]+/g, \" \")") && !ssv.includes(".replace(
 
 
 // Episode-unlock rewards are a separate SSV purpose and must never credit coins.
-const episodeRewardMigration = fs.readFileSync("supabase/migrations/20261203150000_separate_admob_episode_unlock_rewards.sql", "utf8");
+const episodeRewardMigration = fs.readFileSync("supabase/migrations/20261203100858_separate_admob_episode_unlock_rewards.sql", "utf8");
 assert(episodeRewardMigration.includes("purpose in ('coins', 'episode_unlock')")
   && episodeRewardMigration.includes("series_id text")
   && episodeRewardMigration.includes("episode_number integer"),
