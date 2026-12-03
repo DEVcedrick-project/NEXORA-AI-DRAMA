@@ -50,8 +50,20 @@ assert(html.includes('androidRewardedId: "ca-app-pub-4497851143738030/8164219916
 assert(html.includes('androidInterstitialId: "ca-app-pub-4497851143738030/6467994865"')
   && !html.includes("ca-app-pub-4497851143738030/8898282310"),
   "The fresh NEXORA_INTERSTITIAL_SWIPE unit must replace the retired Android interstitial unit.");
-assert(html.includes('androidEpisodeEndInterstitialId: "ca-app-pub-4497851143738030/3933952987"'),
-  "The fresh NEXORA_INTERSTITIAL_EPISODE unit must be configured separately from the Swipe unit.");
+assert(html.includes('androidEpisodeEndInterstitialId: "ca-app-pub-4497851143738030/3933952987"')
+  && html.includes("function getInterstitialAdUnitId(placement = 'swipe')")
+  && html.includes("runtime.interstitialReadyAdId === adId")
+  && html.includes("runtime.interstitialReadyAdId !== getInterstitialAdUnitId('swipe')")
+  && html.includes("showInterstitialIfReady('episode-end', { adId: endAdId })"),
+  "The episode-end and swipe interstitial placements must load/show only their own exact ad unit.");
+assert(html.includes('androidEpisodeUnlockRewardedId: "ca-app-pub-4497851143738030/9389671677"')
+  && html.includes("const rewardPurpose = rewardOptions.purpose === \"episode_unlock\" ? \"episode_unlock\" : \"coins\"")
+  && html.includes("purpose: rewardPurpose")
+  && html.includes("button.dataset.rewardPurpose === 'episode_unlock'")
+  && html.includes("episodeTarget.episodeNumber")
+  && html.includes("statusPayload.status === \"unlocked\"")
+  && html.includes("expectedNativeRewardAmount = rewardPurpose === 'episode_unlock' ? 1 : 5"),
+  "The locked-episode rewarded placement must use its own unit, target-bound SSV session, exact one-episode reward, and verified unlocked status.");
 assert(ssv.includes('const DEFAULT_REWARDED_AD_UNIT_ID = "ca-app-pub-4497851143738030/8164219916"')
   && ssv.includes('|| "ca-app-pub-4497851143738030/9389671677"')
   && ssv.includes("adUnit !== EPISODE_UNLOCK_AD_UNIT_ID")
@@ -179,8 +191,8 @@ assert(html.includes("runtime.fbAuth?.currentUser?.uid !== user.uid") && html.in
 assert(html.includes("let rewardRejected = false") && html.includes("Google did not verify this rewarded ad. No coins were added."), "Expired or uncredited server sessions must be reported as rejected, never displayed as pending or credited.");
 assert(html.includes("function setRewardedAdButtonsBusy(busy, busyLabel = '')") && html.includes('id="rewarded-ad-button"') && html.includes("setRewardedAdButtonsBusy(true)") && html.includes("setRewardedAdButtonsBusy(false)") && html.includes("runtime.rewardedTriggerElement = null"), "The Earn Coins rewarded-ad button must show source-scoped loading state and recover after success, failure, or cancellation.");
 assert(html.includes('id="rewarded-ad-button"') && !html.includes('id="watch-mission-ad-button"') && !html.includes("Watch Mission") && !html.includes("Watch a verified Google ad to earn"), "Earn Coins must expose only one Watch button; the separate Watch Mission UI must be fully removed.");
-assert(html.includes("document.addEventListener('click'") && html.includes("event.target?.closest?.('.rewarded-ad-trigger')") && html.includes("void triggerRewardedAd(event).catch") && html.includes("event.stopImmediatePropagation()") && html.includes("data-idle-label=") && !html.includes('onclick="event.stopPropagation(); triggerRewardedAd(event)"'), "Profile and locked-episode Watch buttons must route through the shared delegated handler, stop gesture bubbling, and surface rejected ad-start errors.");
-assert(html.includes("body: JSON.stringify({ action: 'status', customData: session.customData })") && html.includes("statusPayload.status === 'credited'"), "Reward completion must be confirmed against the exact server-side AdMob session, not a local balance guess.");
+assert(html.includes("document.addEventListener('click'") && html.includes("event.target?.closest?.('.rewarded-ad-trigger')") && html.includes("void triggerRewardedAd(event, rewardOptions).catch") && html.includes("event.stopImmediatePropagation()") && html.includes("data-idle-label=") && !html.includes('onclick="event.stopPropagation(); triggerRewardedAd(event)"'), "Profile and locked-episode Watch buttons must route through the shared delegated handler, stop gesture bubbling, and surface rejected ad-start errors.");
+assert(html.includes("body: JSON.stringify({ action: 'status', customData: session.customData })") && html.includes("statusPayload.status === 'credited'") && html.includes('statusPayload.status === "unlocked"'), "Reward completion must be confirmed against the exact server-side AdMob session, not a local balance guess.");
 assert(html.includes("wallet.dailyAdCount") && html.includes("state.verifiedAdCount"), "Daily and lifetime verified-ad progress must hydrate from the account wallet.");
 assert(html.includes("shouldShowFeedAd") && html.includes("runtime.feedSwipeCount % 2 === 0") && html.includes("runtime.feedAdPending = true") && html.includes("function maybeShowPendingFeedInterstitial") && html.includes("feed-ad-loaded") && html.includes("feed-ad-prepared") && html.includes("if (shown) runtime.feedAdPending = false"), "Feed interstitials must trigger on every second completed swipe and retry the retained slot when Google finishes loading an ad.");
 assert(html.includes("runtime.feedTransitionPending !== true") && html.includes("runtime.feedTransitionPending = false") && html.includes("Only present at the settled-slide boundary") && !html.includes("const activeVideo = document.getElementById('video-' + activeId);\n      if (activeVideo && !activeVideo.paused) activeVideo.pause();"), "A delayed interstitial must never interrupt an episode after playback has started; only show at a settled-slide transition.");
@@ -233,7 +245,7 @@ assert(html.includes("const registrations = await Promise.all([") && html.includ
 assert(html.includes("SDK READY · AD NOT LOADED") && html.includes("REWARDED AD READY") && html.includes("Rewarded Ready") && html.includes("Rewarded Loading") && html.includes("Ad Not Loaded"), "The status badge must distinguish SDK initialization, an active preload, and an actually loaded rewarded ad.");
 assert(html.includes("Earned reward confirmed by native show promise") && html.includes("if (!earnedReward || !Number.isFinite(Number(earnedReward.amount))"), "A positive native showRewardVideoAd promise result must authorize SSV verification even if the optional earned event is missed.");
 assert(html.includes("function isAdOrInteractiveGestureTarget(event)") && html.includes('[data-no-swipe="true"]') && html.includes("isAdOrInteractiveGestureTarget(event) || event.pointerType"), "Interactive controls and lock overlay must be excluded from video gesture handling.");
-assert(html.includes('data-no-swipe="true"') && html.includes('class="rewarded-ad-trigger w-full') && !html.includes('onclick="event.stopPropagation(); triggerRewardedAd(event)"'), "Lock overlay Watch button must be a non-gesture control handled by the shared delegated rewarded-ad listener.");
+assert(html.includes('data-no-swipe="true"') && html.includes('data-reward-purpose="episode_unlock"') && html.includes('class="rewarded-ad-trigger w-full') && !html.includes('onclick="event.stopPropagation(); triggerRewardedAd(event)"'), "Lock overlay must route a non-gesture episode-unlock button through the shared delegated rewarded-ad listener.");
 
 
  // Regression coverage: native completion releases the foreground UI while
