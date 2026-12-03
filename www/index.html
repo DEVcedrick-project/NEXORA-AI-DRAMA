@@ -465,16 +465,13 @@
             </button>
           </div>
 
-          <div class="grid grid-cols-2 gap-2 pt-2 border-t border-white/10">
-            <div class="p-2.5 rounded-xl bg-black/50 border border-zinc-800/80">
-              <span class="text-[10px] text-zinc-400 block">Account Coins</span>
-              <span id="wallet-purchased-display" class="text-sm font-mono font-extrabold text-white">0</span>
-              <span class="text-[9px] text-emerald-400 block">Never expire</span>
-            </div>
-            <div class="p-2.5 rounded-xl bg-black/50 border border-zinc-800/80">
-              <span class="text-[10px] text-zinc-400 block">Bonus Coins (Spent 1st)</span>
-              <span id="wallet-bonus-display" class="text-sm font-mono font-extrabold text-amber-300">60</span>
-              <span class="text-[9px] text-zinc-400 block">Never expire • Earned via Watch &amp; Ads</span>
+          <div class="pt-2 border-t border-white/10">
+            <div class="p-3 rounded-xl bg-black/50 border border-amber-500/20 flex items-center justify-between gap-3">
+              <div>
+                <span class="text-[10px] text-zinc-400 block">Bonus Coins</span>
+                <span class="text-[9px] text-zinc-500 block">Earn free coins every day with Daily Check-In and by watching rewarded ads</span>
+              </div>
+              <span id="wallet-bonus-display" class="text-lg font-mono font-extrabold text-amber-300">60</span>
             </div>
           </div>
         </div>
@@ -6069,6 +6066,9 @@ import { initializeApp, getApps, deleteApp } from "/vendor/firebase.js";
       // Wallet persistence is intentionally server-restricted; registration success
       // must not depend on optional wallet sync being available.
       void syncStateToSupabaseNow(false);
+      // A newly registered permanent account can claim today's server-authoritative
+      // daily bonus immediately; the server still enforces one claim per local day.
+      void refreshDailyCheckInStatus();
       document.getElementById('signup-password-input').value = '';
       document.getElementById('signup-confirm-input').value = '';
       closeAllSheets();
