@@ -6764,10 +6764,12 @@ import { initializeApp, getApps, deleteApp } from "/vendor/firebase.js";
         const adId = platform === 'ios'
           ? state.admob.iosRewardedId
           : (state.admob.androidRewardedId || NEXORA_DEFAULT_CONFIG.admob.androidRewardedId);
-        if (platform === 'android' && !isNexoraAdUnitId(adId)) {
-          throw new Error('The Android rewarded ad unit does not belong to NEXORA publisher 4497851143738030.');
+        if (!adId || adId.includes('3940256099942544')) {
+          throw new Error('The NEXORA rewarded ad unit is missing. Check the production placement configuration.');
         }
-        if (!adId || adId.includes('3940256099942544')) throw new Error('A production rewarded video ad unit ID is not configured.');
+        if (platform === 'android' && !isNexoraAdUnitId(adId)) {
+          throw new Error('The Android rewarded ad unit publisher ID does not match NEXORA publisher 4497851143738030.');
+        }
 
         const cfg = NEXORA_DEFAULT_CONFIG.aiDramaBackend;
         const endpoint = String(cfg?.url || '').replace(/\/$/, '') + '/functions/v1/nexora-admob-ssv';
