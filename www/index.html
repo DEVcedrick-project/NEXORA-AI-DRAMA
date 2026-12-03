@@ -6103,6 +6103,11 @@ import { initializeApp, getApps, deleteApp } from "/vendor/firebase.js";
           state.user.name = u.displayName || '';
           state.user.isGuest = false;
 
+          // Start account-bound rewarded inventory immediately after Firebase login.
+          // Do not make ad readiness wait for the slower RTDB and wallet restoration.
+          // preloadRewardedAdForUser coalesces duplicate requests and preserves SSV.
+          void preloadRewardedAdForUser(u);
+
           // Restore cloud data when RTDB is reachable. Database permission or network
           // failures must not invalidate a successful Firebase Authentication login.
           try {
@@ -6133,7 +6138,6 @@ import { initializeApp, getApps, deleteApp } from "/vendor/firebase.js";
       updateAuthStatusUI();
       void loadNexoraSavedSeries();
       closeAllSheets();
-      void preloadRewardedAdForUser(runtime.fbAuth?.currentUser);
       showToast(`👋 Welcome back${state.user.name ? `, ${state.user.name}` : ''}!`);
     }
 
@@ -6768,9 +6772,13 @@ import { initializeApp, getApps, deleteApp } from "/vendor/firebase.js";
                 throw new Error('A previous account’s Google ad request is still finishing. Please try again in a moment.');
               }
               reportAdMobDiagnostic('rewarded_tap_waiting_for_preload');
+              // The preload's native Google load has a 15-second budget.
+              // Do not abandon the same in-flight load at 12 seconds; allow a
+              // small handoff margin so a valid ad completing near that limit
+              // can still be shown by this tap.
               const pending = await withAdMobTimeout(
                 pendingPreload,
-                12000,
+                18000,
                 'Google rewarded ad preparation'
               ).catch(error => {
                 reportAdMobDiagnostic('rewarded_tap_preload_wait_failed', error);
