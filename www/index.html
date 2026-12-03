@@ -3167,11 +3167,21 @@ import { initializeApp, getApps, deleteApp } from "/vendor/firebase.js";
           void initCapacitorAdMobBridge();
         });
         document.addEventListener('visibilitychange', () => {
-          if (!document.hidden) {
-            runtime.admobRetryAttempt = 0;
-            if (runtime.admobRetryTimer) { clearTimeout(runtime.admobRetryTimer); runtime.admobRetryTimer = null; }
-            if (!state.admob.initialized || !runtime.interstitialReady) void initCapacitorAdMobBridge();
+          if (document.hidden) {
+            if (runtime.interstitialInFlight) runtime.interstitialWentBackground = true;
+            return;
           }
+          // Full-screen AdMob can return focus without delivering its dismissed
+          // listener on some Android WebView/device combinations. Recover the
+          // feed as soon as the app becomes visible again.
+          if (runtime.interstitialInFlight && runtime.interstitialWentBackground) {
+            runtime.interstitialWentBackground = false;
+            console.warn('[NEXORA ads] App returned from full-screen interstitial; recovering the feed transition.');
+            finishInterstitialAd(true);
+          }
+          runtime.admobRetryAttempt = 0;
+          if (runtime.admobRetryTimer) { clearTimeout(runtime.admobRetryTimer); runtime.admobRetryTimer = null; }
+          if (!state.admob.initialized || !runtime.interstitialReady) void initCapacitorAdMobBridge();
         });
       }
 
@@ -3441,28 +3451,50 @@ import { initializeApp, getApps, deleteApp } from "/vendor/firebase.js";
         if (runtime.pendingFeedActivationId && state.activeMainTab === 'foryou') {
           const pendingId = runtime.pendingFeedActivationId;
           runtime.pendingFeedActivationId = '';
-          mountActiveEpisodeMedia(state.activeSeriesId || pendingId);
+          resumeFeedAfterInterstitial(state.activeSeriesId || pendingId);
         }
       }).catch(error => {
         runtime.feedTransitionPending = false;
         console.warn('[NEXORA ads] Pending feed interstitial attempt failed:', error);
         const pendingId = runtime.pendingFeedActivationId || state.activeSeriesId;
         runtime.pendingFeedActivationId = '';
-        if (pendingId && state.activeMainTab === 'foryou') mountActiveEpisodeMedia(pendingId);
+        if (pendingId && state.activeMainTab === 'foryou') resumeFeedAfterInterstitial(pendingId);
       });
       return true;
     }
 
     function finishInterstitialAd(shown) {
       if (!runtime.interstitialInFlight) return;
-      runtime.interstitialInFlight = false; runtime.interstitialReady = false;
+      runtime.interstitialInFlight = false;
+      runtime.interstitialWentBackground = false;
+      runtime.interstitialReady = false;
       runtime.interstitialReadyAdId = '';
       runtime.interstitialLoadingAdId = '';
-       if (shown) recordFeedInterstitialShown();
+      if (shown) recordFeedInterstitialShown();
       if (runtime.interstitialTimeout) { clearTimeout(runtime.interstitialTimeout); runtime.interstitialTimeout = null; }
       const resolve = runtime.interstitialResolve; runtime.interstitialResolve = null;
       if (typeof resolve === 'function') resolve(Boolean(shown));
       window.setTimeout(() => { void prepareInterstitialAd(); }, 900);
+    }
+
+    function resumeFeedAfterInterstitial(seriesId) {
+      const activeId = state.activeSeriesId || seriesId;
+      runtime.feedTransitionPending = false;
+      runtime.isPaused = false;
+      runtime.isSheetOpen = false;
+      if (!activeId || state.activeMainTab !== 'foryou') return;
+      mountActiveEpisodeMedia(activeId);
+      const resume = () => {
+        if (state.activeMainTab !== 'foryou' || state.activeSeriesId !== activeId
+          || runtime.isPaused || runtime.isSheetOpen) return;
+        const video = document.getElementById('video-' + activeId);
+        if (!video || video.classList.contains('hidden') || !runtime.activeVideoState.hasRealVideo || video.ended) return;
+        if (video.readyState >= 2 && video.paused) video.play().catch(error => {
+          recordRuntimeError('feed-resume-after-interstitial', error, { seriesId: activeId });
+        });
+      };
+      requestAnimationFrame(resume);
+      window.setTimeout(resume, 450);
     }
 
     async function showInterstitialIfReady(reason = 'feed-swipe', options = {}) {
@@ -3473,7 +3505,9 @@ import { initializeApp, getApps, deleteApp } from "/vendor/firebase.js";
       if (isVipEntitled() || !canShowFeedInterstitial() || runtime.adInFlight || runtime.interstitialInFlight || !runtime.interstitialReady
         || !admob || typeof admob.showInterstitial !== 'function'
         || (options.adId ? runtime.interstitialReadyAdId !== options.adId : runtime.interstitialReadyAdId !== getInterstitialAdUnitId('swipe'))) return false;
-      runtime.interstitialInFlight = true; runtime.interstitialReady = false;
+      runtime.interstitialInFlight = true;
+      runtime.interstitialWentBackground = false;
+      runtime.interstitialReady = false;
       if (options.pausePlayback) {
         runtime.isPaused = true;
         const activeVideo = document.getElementById('video-' + state.activeSeriesId);
@@ -3481,8 +3515,9 @@ import { initializeApp, getApps, deleteApp } from "/vendor/firebase.js";
       }
       const result = new Promise(resolve => { runtime.interstitialResolve = resolve; });
       runtime.interstitialTimeout = window.setTimeout(() => {
-        console.warn('[NEXORA ads] Interstitial close event timed out; resuming safely.'); finishInterstitialAd(false);
-      }, 60000);
+        console.warn('[NEXORA ads] Interstitial terminal callback timed out; releasing the feed instead of leaving playback stuck.');
+        finishInterstitialAd(false);
+      }, 30000);
       reportAdMobDiagnostic('interstitial_show_requested');
       try { await admob.showInterstitial(); }
       catch (error) { console.warn('[NEXORA ads] Interstitial presentation failed:', reason, error); finishInterstitialAd(false); }
@@ -3490,7 +3525,7 @@ import { initializeApp, getApps, deleteApp } from "/vendor/firebase.js";
       if (runtime.pendingFeedActivationId) {
         const pendingId = state.activeSeriesId || runtime.pendingFeedActivationId;
         runtime.pendingFeedActivationId = '';
-        if (pendingId && state.activeMainTab === 'foryou') mountActiveEpisodeMedia(pendingId);
+        if (pendingId && state.activeMainTab === 'foryou') resumeFeedAfterInterstitial(pendingId);
       }
       if (options.pausePlayback) {
         runtime.isPaused = false;
@@ -6833,7 +6868,16 @@ import { initializeApp, getApps, deleteApp } from "/vendor/firebase.js";
           (async () => {
             reportAdMobDiagnostic('rewarded_sdk_ready_wait_started');
             try {
-              const plugin = await ensureAdMobReady();
+              // The SDK is already initialized on the normal tap path. Do not
+              // re-enter UMP/initialization or join a stale init promise when
+              // telemetry says requests are permitted; that previously held
+              // the whole 25-second gate before native rewarded loading began.
+              const plugin = state.admob.initialized && state.admob.canRequestAds
+                ? admob
+                : await withAdMobTimeout(ensureAdMobReady(), 12000, 'Google SDK readiness');
+              if (!plugin || !state.admob.canRequestAds) {
+                throw new Error('Google ads are not ready yet. Please try again shortly.');
+              }
               reportAdMobDiagnostic('rewarded_sdk_ready_wait_completed');
               return plugin;
             } catch (error) {
