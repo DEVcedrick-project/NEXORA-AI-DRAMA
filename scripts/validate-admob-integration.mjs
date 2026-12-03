@@ -44,8 +44,8 @@ assert(html.includes("privacyOptionsRequirementStatus") && html.includes("update
   && html.includes('id="ad-privacy-options-button"') && html.includes("await admob.showPrivacyOptionsForm()"),
   "UMP privacy options must be shown in the profile only when Google requires an in-app entry point.");
 assert(html.includes("androidRewardedId: \"ca-app-pub-4497851143738030/7456409377\"")
-  && html.includes("androidLegacyRewardedId: \"ca-app-pub-4497851143738030/9184937369\""),
-  "NEXORA V2 must use the 20-coin rewarded unit while retaining the previous five-coin unit for legacy sessions.");
+  && html.includes("androidRewardedInterstitialId: \"ca-app-pub-4497851143738030/9184937369\""),
+  "NEXORA V2 must use the standard 20-coin rewarded unit and keep the five-credit rewarded-interstitial placement separately identified.");
 assert(html.includes("androidInterstitialId: \"ca-app-pub-4497851143738030/8898282310\""),
   "Production Android interstitial ad unit must be configured.");
 assert(!html.includes("nexora_admob_config_v1") &&
@@ -203,7 +203,7 @@ const payments = fs.readFileSync("supabase/functions/nexora-payments/index.ts", 
 assert(rewardedV2Migration.includes("ad_unit_id") && rewardedV2Migration.includes("reward_amount")
   && rewardedV2Migration.includes("p_ad_unit_id") && rewardedV2Migration.includes("v_session.reward_amount"), "The database must persist the selected unit and reward amount and reject callbacks that do not match their session.");
 assert(ssv.includes("V2_REWARDED_AD_UNIT_ID") && ssv.includes('[V2_REWARDED_AD_UNIT_ID, { amount: 20, item: "Bonus Coins" }]')
-  && ssv.includes("[DEFAULT_REWARDED_AD_UNIT_ID, { amount: 5, item: REWARD_ITEM }]")
+  && ssv.includes('[DEFAULT_REWARDED_AD_UNIT_ID, { amount: 5, item: "In-app currency" }]')
   && ssv.includes("async function getRewardStatus") && ssv.includes("dailyAdCount >= 5") && ssv.includes('body.action === "status"'), "AdMob SSV must bind each production unit to its exact reward amount and enforce five rewards per day.");
 assert(ssv.includes("ALLOWED_REWARD_ITEMS") && ssv.includes("\"in-app currency\"") && ssv.includes("\"bonus coins\"") && ssv.includes("rewardItemAllowed")
   && ssv.includes("rewardAmount === rewardConfig.amount") && ssv.includes("p_ad_unit_id: adUnit"), "AdMob SSV must accept Google reward labels while validating callback amount and unit against the issued session.");
