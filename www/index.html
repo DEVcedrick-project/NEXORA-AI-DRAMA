@@ -6824,11 +6824,11 @@ import { initializeApp, getApps, deleteApp } from "/vendor/firebase.js";
         reportAdMobDiagnostic('rewarded_parallel_gate_started');
         // The native Capacitor rewarded bridge has one active loaded slot. Finish
         // any account-bound +5 preload before replacing it with Episode Unlock.
-        if (rewardPurpose === "episode_unlock" && runtime.rewardedPreloadPromise) {
+        if (REWARDED_AD_PRELOAD_ENABLED && rewardPurpose === "episode_unlock" && runtime.rewardedPreloadPromise) {
           await withAdMobTimeout(runtime.rewardedPreloadPromise, 18000, 'Existing Google rewarded preload');
           if (runtime.rewardedNativeLoadPromise) throw new Error('Google is still finishing the previous rewarded load. Please try the episode unlock again in a moment.');
         }
-        if (rewardPurpose === "episode_unlock") runtime.rewardedPreload = null;
+        if (REWARDED_AD_PRELOAD_ENABLED && rewardPurpose === "episode_unlock") runtime.rewardedPreload = null;
         const [readyAdmob, session] = await Promise.all([
           (async () => {
             reportAdMobDiagnostic('rewarded_sdk_ready_wait_started');
@@ -6844,7 +6844,7 @@ import { initializeApp, getApps, deleteApp } from "/vendor/firebase.js";
           (async () => {
             // Reuse a fully loaded ad immediately. Do not let an unrelated or
             // unfinished sign-in preload hold the Watch button for up to 50 seconds.
-            const cached = rewardPurpose === "coins" ? runtime.rewardedPreload : null;
+            const cached = REWARDED_AD_PRELOAD_ENABLED && rewardPurpose === "coins" ? runtime.rewardedPreload : null;
             if (cached && cached.uid === user.uid && cached.adId === adId
               && Date.now() - cached.createdAt < 50 * 60 * 1000) {
               console.info('[NEXORA ads] Reusing the account-bound preloaded rewarded ad.');
@@ -6854,7 +6854,7 @@ import { initializeApp, getApps, deleteApp } from "/vendor/firebase.js";
             // Only join a preload for this same signed-in account, and cap the
             // tap-time wait. The native load cannot safely be duplicated while
             // the original Android SDK request is still running.
-            const pendingPreload = rewardPurpose === "coins" ? runtime.rewardedPreloadPromise : null;
+            const pendingPreload = REWARDED_AD_PRELOAD_ENABLED && rewardPurpose === "coins" ? runtime.rewardedPreloadPromise : null;
             if (pendingPreload) {
               if (runtime.rewardedPreloadUid !== user.uid) {
                 throw new Error('A previous account’s Google ad request is still finishing. Please try again in a moment.');
