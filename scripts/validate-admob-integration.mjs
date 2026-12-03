@@ -322,6 +322,10 @@ assert(episodeRewardMigration.includes("nexora_unlock_episode_with_verified_ad")
   "A verified episode reward must unlock only the episode bound to its one-time session and must not credit coins.");
 assert(ssv.includes("ADMOB_EPISODE_UNLOCK_AD_UNIT_ID")
   && ssv.includes("purpose === \"episode_unlock\"")
+  && ssv.includes("ad_unit_id: purpose === \"coins\" ? DEFAULT_REWARDED_AD_UNIT_ID : EPISODE_UNLOCK_AD_UNIT_ID")
+  && ssv.includes("reward_amount: purpose === \"coins\" ? REWARD_AMOUNT : EPISODE_UNLOCK_REWARD_AMOUNT")
+  && ssv.includes("rewardSession?.ad_unit_id === adUnit")
+  && ssv.includes("Number(rewardSession?.reward_amount) === EPISODE_UNLOCK_REWARD_AMOUNT")
   && ssv.includes("adUnit === EPISODE_UNLOCK_AD_UNIT_ID")
   && ssv.includes("nexora_unlock_episode_with_verified_ad")
   && ssv.includes("nexora_credit_verified_ad_reward"),
