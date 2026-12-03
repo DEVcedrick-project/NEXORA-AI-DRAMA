@@ -3302,9 +3302,12 @@ import { initializeApp, getApps, deleteApp } from "/vendor/firebase.js";
     // VIP subscriptions have been discontinued; the app remains free and ad-supported.
     function isVipEntitled() { return false; }
 
-    function getInterstitialAdUnitId() {
+    function getInterstitialAdUnitId(placement = 'swipe') {
       const platform = typeof window.Capacitor?.getPlatform === 'function' ? window.Capacitor.getPlatform() : 'android';
-      return platform === 'ios' ? state.admob.iosInterstitialId : state.admob.androidInterstitialId;
+      if (platform === 'ios') return state.admob.iosInterstitialId;
+      return placement === 'episode_end'
+        ? (state.admob.androidEpisodeEndInterstitialId || NEXORA_DEFAULT_CONFIG.admob.androidEpisodeEndInterstitialId)
+        : state.admob.androidInterstitialId;
     }
 
     function scheduleInterstitialRetry(delayMs = 30000) {
@@ -3340,13 +3343,17 @@ import { initializeApp, getApps, deleteApp } from "/vendor/firebase.js";
       runtime.interstitialFrequency = next;
     }
 
-    async function prepareInterstitialAd() {
+    async function prepareInterstitialAd(adIdOverride = null) {
       const admob = getCapacitorAdMobPlugin();
       const native = Boolean(window.Capacitor && typeof window.Capacitor.isNativePlatform === 'function' && window.Capacitor.isNativePlatform());
-      const adId = getInterstitialAdUnitId();
+      const adId = adIdOverride || getInterstitialAdUnitId('swipe');
       if (!native || !admob || !state.admob.initialized || !adId || isVipEntitled()
-        || runtime.interstitialPreparing || runtime.interstitialReady || runtime.interstitialInFlight
+        || runtime.interstitialPreparing || runtime.interstitialInFlight
         || typeof admob.prepareInterstitial !== 'function') return false;
+      if (runtime.interstitialReady && runtime.interstitialReadyAdId === adId) return true;
+      // Capacitor's interstitial bridge exposes one loaded slot. Replace a stale
+      // placement only when no ad is currently being presented.
+      if (runtime.interstitialReady && runtime.interstitialReadyAdId !== adId) runtime.interstitialReady = false;
       // A JS timeout cannot cancel Android's native load. Keep the native promise
       // as a lock to prevent overlapping requests during retries.
       if (runtime.interstitialNativeLoadPromise) {
@@ -3365,12 +3372,14 @@ import { initializeApp, getApps, deleteApp } from "/vendor/firebase.js";
         await withAdMobTimeout(nativeLoad, 15000, 'Google feed interstitial load');
         reportAdMobDiagnostic('interstitial_load_request_resolved');
         runtime.interstitialReady = true;
+        runtime.interstitialReadyAdId = adId;
         runtime.interstitialPreparing = false;
         if (runtime.interstitialRetryTimer) { clearTimeout(runtime.interstitialRetryTimer); runtime.interstitialRetryTimer = null; }
         void maybeShowPendingFeedInterstitial('feed-ad-prepared');
         return true;
       } catch (error) {
         runtime.interstitialReady = false;
+        runtime.interstitialReadyAdId = '';
         runtime.interstitialPreparing = false;
         console.warn('[NEXORA ads] Interstitial preload failed or timed out:', error);
         reportAdMobDiagnostic('interstitial_load_request_failed', error);
@@ -3424,7 +3433,8 @@ import { initializeApp, getApps, deleteApp } from "/vendor/firebase.js";
     function finishInterstitialAd(shown) {
       if (!runtime.interstitialInFlight) return;
       runtime.interstitialInFlight = false; runtime.interstitialReady = false;
-      if (shown) recordFeedInterstitialShown();
+      runtime.interstitialReadyAdId = '';
+       if (shown) recordFeedInterstitialShown();
       if (runtime.interstitialTimeout) { clearTimeout(runtime.interstitialTimeout); runtime.interstitialTimeout = null; }
       const resolve = runtime.interstitialResolve; runtime.interstitialResolve = null;
       if (typeof resolve === 'function') resolve(Boolean(shown));
@@ -3437,7 +3447,8 @@ import { initializeApp, getApps, deleteApp } from "/vendor/firebase.js";
       // must not suppress a valid loaded ad; the bounded presentation timeout below
       // always releases the feed transition if Android drops the terminal callback.
       if (isVipEntitled() || !canShowFeedInterstitial() || runtime.adInFlight || runtime.interstitialInFlight || !runtime.interstitialReady
-        || !admob || typeof admob.showInterstitial !== 'function') return false;
+        || !admob || typeof admob.showInterstitial !== 'function'
+        || (options.adId && runtime.interstitialReadyAdId !== options.adId)) return false;
       runtime.interstitialInFlight = true; runtime.interstitialReady = false;
       if (options.pausePlayback) {
         runtime.isPaused = true;
@@ -4495,24 +4506,30 @@ import { initializeApp, getApps, deleteApp } from "/vendor/firebase.js";
       }
     }
 
-    function handleEpisodePlaybackEnded(series, finishedEpNum) {
+    async function handleEpisodePlaybackEnded(series, finishedEpNum) {
       const nextEp = series.episodes.find(e => e.num === finishedEpNum + 1);
       if (!nextEp) {
         showToast(`🏁 Season finale of "${series.title}" completed!`);
         return;
       }
-
-      // Episode continuity must never wait for an interstitial callback. Ads are
-      // reserved for the feed-swipe placements; episode-end handoff is immediate.
+      // Episode-end uses its own unit. If Google cannot load it quickly, continue
+      // normally; an unavailable ad must never trap the viewer at the end screen.
+      const endAdId = getInterstitialAdUnitId('episode_end');
+      if (endAdId && canShowFeedInterstitial() && !runtime.adInFlight && !runtime.interstitialInFlight) {
+        const loaded = await Promise.race([
+          prepareInterstitialAd(endAdId),
+          new Promise(resolve => window.setTimeout(() => resolve(false), 5000))
+        ]).catch(() => false);
+        if (loaded && runtime.interstitialReady && runtime.interstitialReadyAdId === endAdId) {
+          await showInterstitialIfReady('episode-end', { adId: endAdId });
+        }
+      }
       state.activeEpisodeBySeries[series.id] = nextEp.num;
       recordContinueWatchingProgress(series.id, nextEp.num, 5);
       saveAppState();
       renderVerticalFeed();
-      if (isEpisodeUnlocked(series, nextEp)) {
-        showToast(`⏭️ Opening Episode ${nextEp.num}`);
-      } else {
-        showToast(`🔒 Episode ${nextEp.num} requires Coins or a rewarded ad`);
-      }
+      if (isEpisodeUnlocked(series, nextEp)) showToast(`⏭️ Opening Episode ${nextEp.num}`);
+      else showToast(`🔒 Episode ${nextEp.num} requires 30 Coins or a rewarded ad`);
     }
 
     function cyclePlaybackSpeed() {
