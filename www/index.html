@@ -913,6 +913,7 @@ import { initializeApp, getApps, deleteApp } from "/vendor/firebase.js";
       },
       admob: {
         androidRewardedId: "ca-app-pub-4497851143738030/8164219916",
+        androidEpisodeUnlockRewardedId: "ca-app-pub-4497851143738030/9389671677",
         iosRewardedId: "",
         androidInterstitialId: "ca-app-pub-4497851143738030/6467994865",
         androidEpisodeEndInterstitialId: "ca-app-pub-4497851143738030/3933952987",
@@ -3144,6 +3145,7 @@ import { initializeApp, getApps, deleteApp } from "/vendor/firebase.js";
       // Do not let stale localStorage values from older APKs silently replace
       // working ad units with retired or mismatched placements.
       state.admob.androidRewardedId = NEXORA_DEFAULT_CONFIG.admob.androidRewardedId;
+      state.admob.androidEpisodeUnlockRewardedId = NEXORA_DEFAULT_CONFIG.admob.androidEpisodeUnlockRewardedId;
       state.admob.androidInterstitialId = NEXORA_DEFAULT_CONFIG.admob.androidInterstitialId;
       state.admob.isTesting = false;
 
@@ -4631,15 +4633,15 @@ import { initializeApp, getApps, deleteApp } from "/vendor/firebase.js";
                 </span>
                 <h3 class="text-base font-black text-white mt-1.5">${escapeHtml(ep.title)}</h3>
                 <p class="text-xs text-zinc-400 mt-1 max-w-[260px]">
-                  Continue watching <strong class="text-zinc-200">${escapeHtml(series.title)}</strong> with Coins, or earn Coins by watching a rewarded ad.
+                  Continue watching <strong class="text-zinc-200">${escapeHtml(series.title)}</strong> with 30 Coins or unlock this episode by completing a verified rewarded ad.
                 </p>
 
                 <div class="w-full max-w-[270px] space-y-2 mt-4">
                   <button type="button" data-no-swipe="true" onclick="event.stopPropagation(); unlockEpisodeWithCoins('${series.id}', ${ep.num})" class="w-full py-2.5 px-4 rounded-2xl bg-gradient-to-r from-[#ff2e63] to-violet-600 text-white font-black text-xs shadow-lg">
                     🪙 Unlock with 30 Coins (Bal: ${getTotalCoins()})
                   </button>
-                  <button type="button" data-no-swipe="true" data-idle-label="▶ Watch Ad to Earn 5 Coins" data-busy-label="Preparing Google Ad…" class="rewarded-ad-trigger w-full py-2.5 px-4 rounded-2xl bg-zinc-900 hover:bg-zinc-800 border border-amber-500/40 text-amber-300 font-extrabold text-xs">
-                    ▶ Watch Ad to Earn 5 Coins
+                  <button type="button" data-no-swipe="true" onclick="event.stopPropagation(); triggerEpisodeUnlockRewardedAd('${series.id}', ${ep.num}, event)" class="w-full py-2.5 px-4 rounded-2xl bg-zinc-900 hover:bg-zinc-800 border border-amber-500/40 text-amber-300 font-extrabold text-xs">
+                    ▶ Watch Ad to Unlock Episode
                   </button>
                 </div>
               </div>
@@ -6616,7 +6618,7 @@ import { initializeApp, getApps, deleteApp } from "/vendor/firebase.js";
             response = await fetch(endpoint, {
               method: 'POST',
               headers: { 'Content-Type': 'application/json', 'apikey': cfg.publishableKey, 'Authorization': 'Bearer ' + idToken },
-              body: JSON.stringify({ action: 'prepare' }),
+              body: JSON.stringify({ action: 'prepare', purpose: rewardPurpose, ...(episodeTarget || {}) }),
               signal: controller.signal
             });
             reportAdMobDiagnostic('rewarded_preload_session_request_completed', null, { message: 'http=' + response.status });
@@ -6704,8 +6706,10 @@ import { initializeApp, getApps, deleteApp } from "/vendor/firebase.js";
       if (!busy) runtime.rewardedTriggerElement = null;
     }
 
-    async function triggerRewardedAd(event) {
-      if (state.adsWatchedToday >= state.maxAdsPerDay) {
+    async function triggerRewardedAd(event, rewardOptions = {}) {
+      const rewardPurpose = rewardOptions.purpose === "episode_unlock" ? "episode_unlock" : "coins";
+      const episodeTarget = rewardPurpose === "episode_unlock" ? { seriesId: String(rewardOptions.seriesId || ""), episodeNumber: Number(rewardOptions.episodeNumber) } : null;
+      if (rewardPurpose === "coins" && state.adsWatchedToday >= state.maxAdsPerDay) {
         showToast('Daily rewarded ad limit reached (5/5). Come back tomorrow!');
         return;
       }
@@ -6725,7 +6729,7 @@ import { initializeApp, getApps, deleteApp } from "/vendor/firebase.js";
 
       const user = runtime.fbAuth?.currentUser;
       if (!user || user.isAnonymous) {
-        showToast('Sign in to a permanent NEXORA account before earning coins.');
+        showToast(rewardPurpose === 'coins' ? 'Sign in to a permanent NEXORA account before earning coins.' : 'Sign in to unlock and save episodes to your NEXORA account.');
         return;
       }
 
@@ -6753,7 +6757,9 @@ import { initializeApp, getApps, deleteApp } from "/vendor/firebase.js";
         const platform = typeof window.Capacitor.getPlatform === 'function' ? window.Capacitor.getPlatform() : 'android';
         const adId = platform === 'ios'
           ? state.admob.iosRewardedId
-          : (state.admob.androidRewardedId || NEXORA_DEFAULT_CONFIG.admob.androidRewardedId);
+          : (rewardPurpose === "episode_unlock"
+            ? (state.admob.androidEpisodeUnlockRewardedId || NEXORA_DEFAULT_CONFIG.admob.androidEpisodeUnlockRewardedId)
+            : (state.admob.androidRewardedId || NEXORA_DEFAULT_CONFIG.admob.androidRewardedId));
         if (platform === 'android' && !isNexoraAdUnitId(adId)) {
           throw new Error('The Android rewarded ad unit does not belong to NEXORA publisher 4497851143738030.');
         }
@@ -6790,7 +6796,7 @@ import { initializeApp, getApps, deleteApp } from "/vendor/firebase.js";
           (async () => {
             // Reuse a fully loaded ad immediately. Do not let an unrelated or
             // unfinished sign-in preload hold the Watch button for up to 50 seconds.
-            const cached = runtime.rewardedPreload;
+            const cached = rewardPurpose === "coins" ? runtime.rewardedPreload : null;
             if (cached && cached.uid === user.uid && cached.adId === adId
               && Date.now() - cached.createdAt < 50 * 60 * 1000) {
               console.info('[NEXORA ads] Reusing the account-bound preloaded rewarded ad.');
@@ -6800,7 +6806,7 @@ import { initializeApp, getApps, deleteApp } from "/vendor/firebase.js";
             // Only join a preload for this same signed-in account, and cap the
             // tap-time wait. The native load cannot safely be duplicated while
             // the original Android SDK request is still running.
-            const pendingPreload = runtime.rewardedPreloadPromise;
+            const pendingPreload = rewardPurpose === "coins" ? runtime.rewardedPreloadPromise : null;
             if (pendingPreload) {
               if (runtime.rewardedPreloadUid !== user.uid) {
                 throw new Error('A previous account’s Google ad request is still finishing. Please try again in a moment.');
@@ -6993,9 +6999,16 @@ import { initializeApp, getApps, deleteApp } from "/vendor/firebase.js";
               throw new Error(statusPayload.error || 'Could not confirm the AdMob reward status.');
             }
             lastStatusError = null;
-            if (statusPayload.status === 'credited') {
+            if ((rewardPurpose === "coins" && statusPayload.status === "credited")
+              || (rewardPurpose === "episode_unlock" && statusPayload.status === "unlocked")) {
               credited = true;
+              if (rewardPurpose === "episode_unlock" && episodeTarget) {
+                state.unlockedEpisodes[`${episodeTarget.seriesId}_ep${episodeTarget.episodeNumber}`] = true;
+                state.activeEpisodeBySeries[episodeTarget.seriesId] = episodeTarget.episodeNumber;
+                recordContinueWatchingProgress(episodeTarget.seriesId, episodeTarget.episodeNumber, 10);
+              }
               await pullWalletAndUnlocksFromSupabase();
+              if (rewardPurpose === "episode_unlock") { renderVerticalFeed(); closeAllSheets(); }
               break;
             }
             if (statusPayload.status === 'daily_limit_reached') {
@@ -7031,15 +7044,15 @@ import { initializeApp, getApps, deleteApp } from "/vendor/firebase.js";
         if (credited) {
           saveAppState();
           syncWalletUI();
-          showToast('✓ Google verified your ad. 5 bonus coins were added to your cloud wallet.');
+          showToast(rewardPurpose === 'coins' ? '✓ Google verified your ad. 5 bonus coins were added to your cloud wallet.' : `✓ Google verified your ad. Episode ${episodeTarget?.episodeNumber} is unlocked on your account.`);
         } else if (dailyLimitReached) {
           showToast('You have reached today’s 5 rewarded-ad limit. Your wallet is safe.');
         } else if (rewardRejected) {
-          showToast('Google did not verify this rewarded ad. No coins were added.');
+          showToast(rewardPurpose === 'coins' ? 'Google did not verify this rewarded ad. No coins were added.' : 'Google did not verify this episode unlock. The episode remains locked.');
           void pullWalletAndUnlocksFromSupabase();
         } else {
           void pullWalletAndUnlocksFromSupabase();
-          showToast('Your ad was watched. Google’s secure reward confirmation is still pending; your wallet will update automatically.');
+          showToast(rewardPurpose === 'coins' ? 'Your ad was watched. Google’s secure reward confirmation is still pending; your wallet will update automatically.' : 'Your ad finished. Google’s episode-unlock confirmation is still pending; the episode stays locked until verified.');
         }
       } catch (error) {
         // Capture ownership before releasing the attempt. Incrementing the ID
@@ -7073,7 +7086,7 @@ import { initializeApp, getApps, deleteApp } from "/vendor/firebase.js";
         const errorCode = nativeError && nativeError.code !== undefined ? ' (code ' + nativeError.code + ')' : '';
         const errorMessage = getAdMobErrorText(nativeError);
         console.warn('[NEXORA ads] Verified rewarded-video flow failed:', nativeError);
-        recordRuntimeError('admob-rewarded-flow', nativeError, { adUnitId: state.admob.androidRewardedId });
+        recordRuntimeError('admob-rewarded-flow', nativeError, { adUnitId: adId, purpose: rewardPurpose });
         if (nativeError?.message === 'DAILY_AD_LIMIT_REACHED') {
           state.adsWatchedToday = state.maxAdsPerDay;
           syncWalletUI();
@@ -7083,7 +7096,7 @@ import { initializeApp, getApps, deleteApp } from "/vendor/firebase.js";
         } else if (isAdMobPublisherConfigurationError(nativeError)) {
           showToast('AdMob ad-unit setup error: ' + errorMessage + '. Check the rewarded unit and publisher settings. No coins were added.');
         } else {
-          showToast('Rewarded ad failed' + errorCode + ': ' + errorMessage + '. No coins were added.');
+          showToast('Rewarded ad failed' + errorCode + ': ' + errorMessage + (rewardPurpose === 'coins' ? '. No coins were added.' : '. Episode remains locked.'));
         }
       } finally {
         // Every completed or failed attempt must release the visible button state.
@@ -7097,6 +7110,14 @@ import { initializeApp, getApps, deleteApp } from "/vendor/firebase.js";
           setRewardedAdButtonsBusy(false);
         }
       }
+    }
+
+    async function triggerEpisodeUnlockRewardedAd(seriesId, episodeNumber, event) {
+      const series = getSeriesById(seriesId);
+      const episode = series?.episodes?.find(item => Number(item.num) === Number(episodeNumber));
+      if (!series || !episode || Number(episodeNumber) < 4) return;
+      if (isEpisodeUnlocked(series, episode)) { showToast("This episode is already unlocked."); return; }
+      return triggerRewardedAd(event, { purpose: "episode_unlock", seriesId, episodeNumber });
     }
 
     function clearRewardedAdWatchdog() {
@@ -7172,6 +7193,7 @@ import { initializeApp, getApps, deleteApp } from "/vendor/firebase.js";
       jumpToStoreSection,
       closeAllSheets,
       unlockEpisodeWithCoins,
+      triggerEpisodeUnlockRewardedAd,
       openWteSheet,
       claimWteReward,
       toggleWteAutoClaim,
