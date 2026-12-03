@@ -9,16 +9,14 @@ const SERVICE_ROLE_KEY = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") || "";
 // Ad unit IDs are public identifiers, not secrets. Keep the app's production rewarded unit
 // allowlisted by default so missing optional project secrets cannot disable all rewards.
 const DEFAULT_REWARDED_AD_UNIT_ID = "ca-app-pub-4497851143738030/8164219916";
-const configuredAdUnitIds = (Deno.env.get("ADMOB_REWARDED_AD_UNIT_IDS") || "").split(",").map(v => v.trim()).filter(Boolean);
-// Blank/whitespace-only optional configuration must not disable the known production unit.
-const ALLOWED_AD_UNIT_IDS = [...new Set([DEFAULT_REWARDED_AD_UNIT_ID, ...configuredAdUnitIds])];
-const EPISODE_UNLOCK_AD_UNIT_ID = (Deno.env.get("ADMOB_EPISODE_UNLOCK_AD_UNIT_ID") || "ca-app-pub-4497851143738030/9389671677").trim();
+const ALLOWED_AD_UNIT_IDS = [DEFAULT_REWARDED_AD_UNIT_ID];
+const EPISODE_UNLOCK_AD_UNIT_ID = "ca-app-pub-4497851143738030/9389671677";
 const EPISODE_UNLOCK_REWARD_AMOUNT = 1;
 const REWARD_AMOUNT = 5;
 const REWARD_ITEM = "coins";
 // AdMob reward labels are configured in the AdMob console. Accept its default
 // label as well as the explicit coins label; the credited amount stays fixed at five.
-const ALLOWED_REWARD_ITEMS = new Set([REWARD_ITEM.toLowerCase(), "5 coins", "in-app currency"]);
+const ALLOWED_REWARD_ITEMS = new Set(["5 coins"]);
 // Production callbacks must be verified only with production keys. The AdMob
 // Console synthetic verification probe is handled separately as a no-credit no-op.
 const KEY_URLS = ["https://www.gstatic.com/admob/reward/verifier-keys.json"];
@@ -411,7 +409,7 @@ async function handleSsv(rawQuery: string) {
     && adUnit === EPISODE_UNLOCK_AD_UNIT_ID && rewardSession?.ad_unit_id === adUnit
     && Number(rewardSession?.reward_amount) === EPISODE_UNLOCK_REWARD_AMOUNT
     && rewardAmount === EPISODE_UNLOCK_REWARD_AMOUNT
-    && ["episode_unlock", "episode unlock"].includes(rewardItem.trim().toLowerCase())
+    && rewardItem.trim().toLowerCase() === "episode unlock"
     && Boolean(rewardSession?.series_id) && Number(rewardSession?.episode_number) >= 4;
   const callbackValid = Boolean(rewardSession && !rewardSession.consumed_at
     && new Date(rewardSession.expires_at).getTime() >= Date.now()
