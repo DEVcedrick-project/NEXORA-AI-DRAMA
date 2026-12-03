@@ -54,6 +54,18 @@ assert(!html.includes("nexora_admob_config_v1") &&
   "Stale local settings must not override the reviewed production ad placements or enable test mode in release.");
 assert(html.includes("prepareRewardVideoAd") && html.includes("showRewardVideoAd"),
   "Rewarded ad prepare/show flow must remain connected.");
+assert(html.includes('androidRewardedFormat: "rewardedInterstitial"')
+  && html.includes("prepareRewardInterstitialAd")
+  && html.includes("showRewardInterstitialAd")
+  && html.includes("onRewardedInterstitialAdFailedToLoad")
+  && html.includes("onRewardedInterstitialAdFailedToShow")
+  && html.includes("onRewardedInterstitialAdReward")
+  && html.includes("onRewardedInterstitialAdDismissed"),
+  "The configured production unit 9184937369 is a rewarded-interstitial placement and must use the plugin's rewarded-interstitial prepare/show methods and event names.");
+assert(html.includes("runtime.lastRewardedAdError = lastError")
+  && html.includes("state.admob.lastInitError ? new Error(state.admob.lastInitError)")
+  && html.includes("showToast('Rewarded ad failed' + errorCode + ': ' + errorMessage"),
+  "Native load and consent/SDK failures must preserve their real error text for the Watch failure toast.");
 assert(html.includes("setupRewardedAdListeners") && html.includes("onRewardedVideoAdFailedToLoad") && html.includes("onRewardedVideoAdFailedToShow") && html.includes("onRewardedVideoAdReward") && html.includes("onRewardedVideoAdDismissed"),
   "Rewarded ad load/show failures must be captured from native AdMob events.");
 assert(html.includes("Math.min(5000, 2000 + attempt * 250)") && html.includes("attempt < 24") && html.includes("for (let attempt = 0; attempt < 24; attempt++)"),
