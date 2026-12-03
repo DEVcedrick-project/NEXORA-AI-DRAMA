@@ -3519,8 +3519,21 @@ import { initializeApp, getApps, deleteApp } from "/vendor/firebase.js";
         finishInterstitialAd(false);
       }, 30000);
       reportAdMobDiagnostic('interstitial_show_requested');
-      try { await admob.showInterstitial(); }
-      catch (error) { console.warn('[NEXORA ads] Interstitial presentation failed:', reason, error); finishInterstitialAd(false); }
+      // Do not await the bridge promise before observing terminal ad events.
+      // Some native/plugin versions leave showInterstitial() pending if Android
+      // drops its completion callback; awaiting it here bypasses the 30s watchdog
+      // below and permanently blocks the feed transition/video playback.
+      let showPromise;
+      try {
+        showPromise = Promise.resolve(admob.showInterstitial());
+        showPromise.catch(error => {
+          console.warn('[NEXORA ads] Interstitial presentation failed:', reason, error);
+          finishInterstitialAd(false);
+        });
+      } catch (error) {
+        console.warn('[NEXORA ads] Interstitial presentation failed:', reason, error);
+        finishInterstitialAd(false);
+      }
       const shown = await result;
       if (runtime.pendingFeedActivationId) {
         const pendingId = state.activeSeriesId || runtime.pendingFeedActivationId;
