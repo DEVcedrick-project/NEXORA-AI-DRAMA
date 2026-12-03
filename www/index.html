@@ -3517,10 +3517,20 @@ import { initializeApp, getApps, deleteApp } from "/vendor/firebase.js";
       runtime.interstitialTimeout = window.setTimeout(() => {
         console.warn('[NEXORA ads] Interstitial terminal callback timed out; releasing the feed instead of leaving playback stuck.');
         finishInterstitialAd(false);
-      }, 30000);
+      }, 15000);
       reportAdMobDiagnostic('interstitial_show_requested');
-      try { await admob.showInterstitial(); }
-      catch (error) { console.warn('[NEXORA ads] Interstitial presentation failed:', reason, error); finishInterstitialAd(false); }
+      // Do not await the native bridge promise: Android/plugin paths can leave it
+      // pending even when the terminal callback is lost. Keep the independent
+      // watchdog able to release the feed and resume video playback.
+      try {
+        Promise.resolve(admob.showInterstitial()).catch(error => {
+          console.warn('[NEXORA ads] Interstitial presentation failed:', reason, error);
+          finishInterstitialAd(false);
+        });
+      } catch (error) {
+        console.warn('[NEXORA ads] Interstitial presentation failed:', reason, error);
+        finishInterstitialAd(false);
+      }
       const shown = await result;
       if (runtime.pendingFeedActivationId) {
         const pendingId = state.activeSeriesId || runtime.pendingFeedActivationId;
