@@ -283,3 +283,14 @@ const acceptedAdMobEvents = new Set([...diagnosticAllowlistBlock.matchAll(/"([a-
 const missingDiagnosticEvents = [...emittedAdMobEvents].filter(event => !acceptedAdMobEvents.has(event));
 assert(missingDiagnosticEvents.length === 0,
   "Every client AdMob diagnostic event must be accepted by the authenticated SSV endpoint. Missing: " + missingDiagnosticEvents.join(", "));
+
+
+assert(html.includes(\`.replace(/[\r\n]+/g, ' ')\`)
+  && !html.includes(\`.replace(/[\\r\\n]+/g, ' ')\`)
+  && html.includes(\`.replace(/(authorization|token|apikey|customData|userId)\\s*[:=]\\s*[^,\\s]+/gi\`),
+  "Client AdMob diagnostics must preserve normal letters while normalizing line breaks and correctly redact sensitive key/value fields.");
+assert(ssv.includes(\`.replace(/[\r\n]+/g, " ")\`)
+  && !ssv.includes(\`.replace(/[\\r\\n]+/g, " ")\`)
+  && ssv.includes(\`.replace(/(authorization|token|apikey|customData|userId)\\s*[:=]\\s*[^,\\s]+/gi\`),
+  "Server AdMob diagnostics must preserve normal letters while normalizing line breaks and correctly redact sensitive key/value fields.");
+
