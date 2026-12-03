@@ -397,7 +397,7 @@ async function handleSsv(rawQuery: string) {
   const callbackAgeMs = Math.abs(Date.now() - timestamp);
   const client = db();
   const { data: rewardSession, error: sessionError } = await client.from("nexora_ad_reward_sessions")
-    .select("purpose, series_id, episode_number, ad_unit_id, reward_amount, expires_at, consumed_at")
+    .select("purpose, series_id, episode_number, ad_unit_id, reward_amount, expires_at, consumed_at, transaction_id")
     .eq("nonce", nonce).eq("user_id", userId).maybeSingle();
   if (sessionError) throw sessionError;
   const purpose = String(rewardSession?.purpose || "");
@@ -411,8 +411,16 @@ async function handleSsv(rawQuery: string) {
     && rewardAmount === EPISODE_UNLOCK_REWARD_AMOUNT
     && rewardItem.trim().toLowerCase() === "episode unlock"
     && Boolean(rewardSession?.series_id) && Number(rewardSession?.episode_number) >= 4;
-  const callbackValid = Boolean(rewardSession && !rewardSession.consumed_at
-    && new Date(rewardSession.expires_at).getTime() >= Date.now()
+  // Google may retry a callback after the database committed but before the
+  // HTTP 200 reached Google. Accept only an exact same-transaction replay for
+  // an already-consumed session; the SQL RPC returns an idempotent duplicate.
+  const sameTransactionReplay = Boolean(rewardSession?.consumed_at
+    && rewardSession.transaction_id === transactionId);
+  const sessionTimeValid = sameTransactionReplay
+    || new Date(rewardSession?.expires_at || 0).getTime() >= Date.now();
+  const callbackValid = Boolean(rewardSession
+    && (!rewardSession.consumed_at || sameTransactionReplay)
+    && sessionTimeValid
     && userId && nonce && transactionId && (coinUnitValid || episodeUnitValid)
     && Number.isFinite(timestamp) && callbackAgeMs <= 24 * 60 * 60 * 1000);
   if (!callbackValid) {
