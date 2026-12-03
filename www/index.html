@@ -2962,10 +2962,7 @@ import { initializeApp, getApps, deleteApp } from "/vendor/firebase.js";
           && (message.includes('no form') || message.includes('form(s) configured') || message.includes('input app id')))
         || message.includes('no forms configured for the app')
         || message.includes('no form configured for the app')
-        || message.includes('no consent message configured for the app')
-        || message.includes('ump has not granted permission')
-        || message.includes('consent form is unavailable')
-        || message.includes('consent form not available');
+        || message.includes('no consent message configured for the app');
     }
     function isAdMobPublisherConfigurationError(error) {
       const message = getAdMobErrorText(error).toLowerCase();
@@ -2982,10 +2979,13 @@ import { initializeApp, getApps, deleteApp } from "/vendor/firebase.js";
         || message.includes('temporarily unavailable') || message.includes('internal error');
     }
     function scheduleAdMobInitializationRetry() {
-      if (runtime.admobRetryTimer || runtime.admobRetryAttempt >= 5) return;
-      const delays = [1500, 3500, 8000, 16000, 30000];
+      if (runtime.admobRetryTimer) return;
+      // Retry transient UMP/network/bridge failures for as long as the app is
+      // foregrounded and online. Back off to one attempt per minute instead
+      // of silently giving up after ~60 seconds on a slow connection.
+      const delays = [1500, 3500, 8000, 16000, 30000, 60000];
       const delay = delays[Math.min(runtime.admobRetryAttempt, delays.length - 1)];
-      runtime.admobRetryAttempt += 1;
+      runtime.admobRetryAttempt = Math.min(runtime.admobRetryAttempt + 1, delays.length - 1);
       runtime.admobRetryTimer = window.setTimeout(() => {
         runtime.admobRetryTimer = null;
         if (!document.hidden && navigator.onLine !== false) {
