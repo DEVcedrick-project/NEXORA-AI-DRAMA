@@ -54,6 +54,18 @@ assert(!html.includes("nexora_admob_config_v1") &&
   "Stale local settings must not override the reviewed production ad placements or enable test mode in release.");
 assert(html.includes("prepareRewardVideoAd") && html.includes("showRewardVideoAd"),
   "Rewarded ad prepare/show flow must remain connected.");
+assert(html.includes('androidRewardedFormat: "rewardedInterstitial"')
+  && html.includes("prepareRewardInterstitialAd")
+  && html.includes("showRewardInterstitialAd")
+  && html.includes("onRewardedInterstitialAdFailedToLoad")
+  && html.includes("onRewardedInterstitialAdFailedToShow")
+  && html.includes("onRewardedInterstitialAdReward")
+  && html.includes("onRewardedInterstitialAdDismissed"),
+  "The configured production unit 9184937369 is a rewarded-interstitial placement and must use the plugin's rewarded-interstitial prepare/show methods and event names.");
+assert(html.includes("runtime.lastRewardedAdError = lastError")
+  && html.includes("state.admob.lastInitError ? new Error(state.admob.lastInitError)")
+  && html.includes("showToast('Rewarded ad failed' + errorCode + ': ' + errorMessage"),
+  "Native load and consent/SDK failures must preserve their real error text for the Watch failure toast.");
 assert(html.includes("setupRewardedAdListeners") && html.includes("onRewardedVideoAdFailedToLoad") && html.includes("onRewardedVideoAdFailedToShow") && html.includes("onRewardedVideoAdReward") && html.includes("onRewardedVideoAdDismissed"),
   "Rewarded ad load/show failures must be captured from native AdMob events.");
 assert(html.includes("Math.min(5000, 2000 + attempt * 250)") && html.includes("attempt < 24") && html.includes("for (let attempt = 0; attempt < 24; attempt++)"),
@@ -81,7 +93,7 @@ assert(html.includes("withAdMobTimeout(nativeLoad, 15000, 'Google feed interstit
 assert(html.includes("SDK READY · AD NOT LOADED") && html.includes("REWARDED AD READY") && html.includes("Rewarded Ready"), "The profile must distinguish SDK initialization from an actually preloaded rewarded video.");
 assert(html.includes("function scheduleRewardedPreloadRetry(user)") && html.includes("rewardedPreloadRetryAttempt") && html.includes("scheduleRewardedPreloadRetry(user);"), "Rewarded preload failures must recover automatically with bounded backoff instead of requiring another manual tap.");
 assert(html.includes("await prepareRewardedAdWithRetry(admob, {")
-  && html.includes("}, 15000);")
+  && html.includes("}, 15000, NEXORA_DEFAULT_CONFIG.admob.androidRewardedFormat);")
   && !html.includes("rewardedPreparationDeadline")
   && !html.includes("remainingPreparationMs"),
   "Consent/session latency must not consume the native Google rewarded-load timeout; the native load must retain its full bounded 15-second window.");
@@ -151,18 +163,18 @@ assert(html.includes("function isNexoraAdUnitId") && html.includes("function isN
 assert(html.includes("async function prepareRewardedAdWithRetry") && html.includes("attempt < 3"), "Transient rewarded-ad load failures must use bounded retries.");
 assert(html.includes("function isAdMobConsentConfigurationError") && html.includes("Privacy & Messaging"), "Missing UMP consent messages must be diagnosed separately.");
 assert(html.includes("void pullWalletAndUnlocksFromSupabase().catch") && html.includes("const [readyAdmob, session] = await Promise.all([") && !html.includes("const [walletReady, readyAdmob, session]"), "Wallet refresh must run in the background and must not block rewarded-ad presentation.");
-assert(html.includes("await Promise.race([") && html.includes("controller.abort(), 12000") && html.includes("withAdMobTimeout(nativeLoad, timeoutMs, 'Google rewarded ad load')") && html.includes("}, 15000);") && !html.includes("rewardedPreparationDeadline") && !html.includes("remainingPreparationMs"), "Rewarded-ad initialization and secure-session creation must remain bounded, while the native Google load receives its own full 15-second timeout.");
+assert(html.includes("await Promise.race([") && html.includes("controller.abort(), 12000") && html.includes("withAdMobTimeout(nativeLoad, timeoutMs, 'Google rewarded ad load')") && html.includes("}, 15000, NEXORA_DEFAULT_CONFIG.admob.androidRewardedFormat);") && !html.includes("rewardedPreparationDeadline") && !html.includes("remainingPreparationMs"), "Rewarded-ad initialization and secure-session creation must remain bounded, while the native Google load receives its own full 15-second timeout.");
 assert(html.includes("async function preloadRewardedAdForUser(userOverride = null)") && html.includes("runtime.rewardedPreloadPromise") && html.includes("Secure rewarded ad preloaded for the signed-in account") && html.includes("ssv: { userId: session.userId, customData: session.customData }") && !html.includes("Google is still preparing your rewarded ad"), "Rewarded ads must preload after sign-in with a fresh account-bound SSV session and coalesce concurrent preload requests.");
 assert(html.includes("Start account-bound rewarded preload as soon as Firebase restores") && html.includes("Do not wait for Firebase Realtime Database catalog synchronization") && html.includes("void preloadRewardedAdForUser(signedInUser);"), "Rewarded-ad warmup must start independently from catalog database synchronization, both after auth restoration and after AdMob SDK readiness.");
 assert(html.includes("const pendingPreload = runtime.rewardedPreloadPromise") && html.includes("withAdMobTimeout(\n                pendingPreload,\n                18000,\n                'Google rewarded ad preparation'") && html.includes("rewarded_tap_preload_fallback") && html.includes("runtime.rewardedNativeLoadPromise") && html.includes("Reusing the account-bound preloaded rewarded ad"), "A Watch tap must reuse a ready ad, join only the same account's preload, and safely start a fresh session after a failed preload without overlapping native loads.");
 const preloadBlock = html.slice(html.indexOf("async function preloadRewardedAdForUser"), html.indexOf("function setRewardedAdButtonsBusy"));
-assert(preloadBlock.includes("runtime.rewardedPreloadInFlight = true") && preloadBlock.includes("await setupRewardedAdListeners(admob)") && preloadBlock.includes("runtime.rewardedPreloadInFlight = false"), "Preload lifecycle listeners must remain attached through the native preload and be cleaned on account changes.");
+assert(preloadBlock.includes("runtime.rewardedPreloadInFlight = true") && preloadBlock.includes("await setupRewardedAdListeners(admob, NEXORA_DEFAULT_CONFIG.admob.androidRewardedFormat)") && preloadBlock.includes("runtime.rewardedPreloadInFlight = false"), "Preload lifecycle listeners must remain attached through the native preload and be cleaned on account changes.");
 assert(html.includes("(!runtime.adInFlight && !runtime.rewardedPreloadInFlight)") && html.includes("if (runtime.adInFlight) cancelActiveRewardedAd();"), "Closing an unrelated sheet must not tear down a valid idle rewarded-ad preload.");
 assert(html.includes("querySelectorAll('.rewarded-ad-trigger')") && html.includes("runtime.rewardedTriggerElement") && html.includes("only show a loading label on the button the viewer actually tapped") && html.includes("setRewardedAdButtonsBusy(true, 'Verifying +5…')") && html.includes("Every completed or failed attempt must release the visible button state"), "Rewarded-ad attempts must lock duplicate entry points but only show loading on the button actually tapped, and release all controls on completion/failure.");
 assert(html.includes("runtime.rewardedPreloadUid") && html.includes("const activeUid = runtime.rewardedPreloadUid || null") && html.includes("return activePreload.then(() =>") && html.includes("return preloadRewardedAdForUser(user);"), "Account switches must queue the new account's rewarded preload behind the previous native load without reusing the previous account's SSV session.");
 assert(html.includes("runtime.rewardedPreloadUid !== user.uid") && html.includes("A previous account’s Google ad request is still finishing") && !html.includes("Google rewarded ad retry"), "A Watch tap must not wait behind another account's preload or start a duplicate native request.");
 assert(html.includes("const timedOut = /timed out after/i.test") && html.includes("if (timedOut || !isRetryableAdMobLoadError(lastError)"), "A timed-out native load must not start overlapping retries while its original Android request may still be pending.");
-assert(html.includes("runtime.rewardedNativeLoadPromise") && html.includes("const nativeLoad = Promise.resolve().then(() => admob.prepareRewardVideoAd(options))") && html.includes("runtime.rewardedNativeLoadPromise === nativeLoad"), "A native rewarded load that outlives the JS timeout must remain locked across later taps and account changes until the Android SDK request itself settles.");
+assert(html.includes("runtime.rewardedNativeLoadPromise") && html.includes("prepareMethod.call(admob, options)") && html.includes("admob.prepareRewardInterstitialAd") && html.includes("runtime.rewardedNativeLoadPromise === nativeLoad"), "A native rewarded load that outlives the JS timeout must remain locked across later taps and account changes until the Android SDK request itself settles.");
 assert(html.includes("runtime.admobListenerGeneration") && html.includes("generation !== runtime.admobListenerGeneration") && html.includes("await handle.remove()") && html.includes("lateHandle.remove()"), "Late asynchronous Capacitor listener registrations must be detached after cancellation or timeout, preventing stale callbacks and listener leaks.");
 assert(html.includes("attempt < 24") && html.includes("user.getIdToken(true)") && html.includes("statusResponse.status >= 500") && html.includes("statusResponse.status === 429"), "Reward status polling must tolerate delayed SSV callbacks, refresh an expired Firebase token once, and retry transient server/network failures.");
 assert(html.includes("runtime.fbAuth?.currentUser?.uid !== user.uid") && html.includes("AbortSignal.timeout(10000)"), "Reward polling must stop on account changes and bound each status request so it cannot hang the wallet UI.");
@@ -248,7 +260,7 @@ assert(html.includes("Background reward verification failed")
   "Late verification errors must not overwrite a newer ad attempt's UI or native listeners.");
 
 
-assert(html.includes("withAdMobTimeout(\n                pendingPreload,\n                18000,\n                'Google rewarded ad preparation'") && html.includes("Google rewarded ad load") && html.includes("}, 15000);"),
+assert(html.includes("withAdMobTimeout(\n                pendingPreload,\n                18000,\n                'Google rewarded ad preparation'") && html.includes("Google rewarded ad load") && html.includes("}, 15000, NEXORA_DEFAULT_CONFIG.admob.androidRewardedFormat);"),
   "Pending same-account preload waits must be bounded, and a cold native load must keep its independent 15-second timeout.");
 
 assert(html.includes("function maybeShowPendingFeedInterstitial")
