@@ -1,0 +1,159 @@
+-- Separate verified AdMob episode-unlock sessions from the profile +5 coin reward.
+alter table public.nexora_ad_reward_sessions
+  add column if not exists purpose text not null default 'coins'
+    check (purpose in ('coins', 'episode_unlock')),
+  add column if not exists series_id text,
+  add column if not exists episode_number integer;
+
+alter table public.nexora_ad_reward_sessions
+  drop constraint if exists nexora_ad_reward_sessions_episode_target_check;
+alter table public.nexora_ad_reward_sessions
+  add constraint nexora_ad_reward_sessions_episode_target_check
+  check (
+    (purpose = 'coins' and series_id is null and episode_number is null)
+    or
+    (purpose = 'episode_unlock' and series_id is not null
+      and length(series_id) between 1 and 200
+      and episode_number between 4 and 10000)
+  );
+
+create index if not exists nexora_ad_reward_sessions_episode_target_idx
+  on public.nexora_ad_reward_sessions(user_id, series_id, episode_number)
+  where purpose = 'episode_unlock';
+
+-- Replace the existing coin-credit RPC with a purpose guard. This prevents an
+-- episode-unlock session from ever entering the +5 coin wallet path.
+create or replace function public.nexora_credit_verified_ad_reward(
+  p_user_id text, p_nonce text, p_transaction_id text, p_reward_amount integer
+) returns jsonb
+language plpgsql security definer
+set search_path = public, pg_temp
+as $$
+declare
+  v_session public.nexora_ad_reward_sessions%rowtype;
+  v_existing boolean;
+begin
+  if p_user_id is null or length(p_user_id) < 1 or length(p_user_id) > 128
+     or p_nonce is null or length(p_nonce) < 20 or length(p_nonce) > 128
+     or p_transaction_id is null or length(p_transaction_id) < 8 or length(p_transaction_id) > 200
+     or p_reward_amount <> 5 then
+    raise exception 'Invalid verified coin reward' using errcode = '22023';
+  end if;
+
+  select * into v_session
+    from public.nexora_ad_reward_sessions
+   where nonce = p_nonce and user_id = p_user_id
+   for update;
+  if not found or v_session.purpose <> 'coins'
+     or v_session.consumed_at is not null or v_session.expires_at < now() then
+    raise exception 'Coin reward session is invalid, expired, or wrong purpose' using errcode = '22023';
+  end if;
+
+  select exists (
+    select 1 from public.nexora_wallet_ledger
+    where user_id = p_user_id and transaction_key = 'admob:' || p_transaction_id
+  ) into v_existing;
+  if v_existing then return jsonb_build_object('ok', true, 'duplicate', true); end if;
+
+  insert into public.user_wallets(user_id, display_name, purchased_coins, bonus_coins)
+  values (p_user_id, 'NEXORA Viewer', 0, 60)
+  on conflict (user_id) do nothing;
+
+  update public.user_wallets
+     set bonus_coins = bonus_coins + 5, updated_at = now()
+   where user_id = p_user_id;
+
+  insert into public.nexora_wallet_ledger(
+    user_id, transaction_key, entry_type, purchased_delta, bonus_delta, description
+  ) values (
+    p_user_id, 'admob:' || p_transaction_id, 'reward_credit', 0, 5,
+    'Verified AdMob profile coin reward'
+  );
+
+  update public.nexora_ad_reward_sessions
+     set consumed_at = now(), transaction_id = p_transaction_id
+   where nonce = p_nonce;
+
+  return jsonb_build_object('ok', true, 'credited', 5);
+end;
+$$;
+revoke all on function public.nexora_credit_verified_ad_reward(text, text, text, integer) from public, anon, authenticated;
+grant execute on function public.nexora_credit_verified_ad_reward(text, text, text, integer) to service_role;
+
+-- Grant only the episode entitlement bound into the one-time session. No wallet
+-- balance changes occur. The existing account-scoped unlock table is authoritative.
+create or replace function public.nexora_unlock_episode_with_verified_ad(
+  p_user_id text, p_nonce text, p_transaction_id text, p_reward_amount integer
+) returns jsonb
+language plpgsql security definer
+set search_path = public, pg_temp
+as $$
+declare
+  v_session public.nexora_ad_reward_sessions%rowtype;
+  v_episode_key text;
+  v_existing boolean;
+begin
+  if p_user_id is null or length(p_user_id) < 1 or length(p_user_id) > 128
+     or p_nonce is null or length(p_nonce) < 20 or length(p_nonce) > 128
+     or p_transaction_id is null or length(p_transaction_id) < 8 or length(p_transaction_id) > 200
+     or p_reward_amount <= 0 or p_reward_amount > 100 then
+    raise exception 'Invalid verified episode reward' using errcode = '22023';
+  end if;
+
+  select * into v_session
+    from public.nexora_ad_reward_sessions
+   where nonce = p_nonce and user_id = p_user_id
+   for update;
+  if not found or v_session.purpose <> 'episode_unlock'
+     or v_session.consumed_at is not null or v_session.expires_at < now()
+     or v_session.series_id is null or v_session.episode_number < 4 then
+    raise exception 'Episode reward session is invalid, expired, or wrong purpose' using errcode = '22023';
+  end if;
+
+  if exists (
+    select 1 from public.nexora_ad_reward_sessions
+    where transaction_id = p_transaction_id and nonce <> p_nonce
+  ) then
+    return jsonb_build_object('ok', true, 'duplicate', true, 'unlocked', false);
+  end if;
+
+  if not exists (
+    select 1 from public.ai_dramas d
+    join public.ai_drama_episodes e on e.drama_id = d.id
+    where d.id::text = v_session.series_id and d.status = 'published'
+      and e.episode_number = v_session.episode_number and e.status = 'published'
+  ) then
+    raise exception 'Published episode not found' using errcode = '22023';
+  end if;
+
+  v_episode_key := v_session.series_id || '_ep' || v_session.episode_number::text;
+  select exists (
+    select 1 from public.unlocked_episodes
+    where user_id = p_user_id and episode_key = v_episode_key
+  ) into v_existing;
+
+  if not v_existing then
+    insert into public.unlocked_episodes(user_id, episode_key, series_id, episode_num)
+    values (p_user_id, v_episode_key, v_session.series_id, v_session.episode_number)
+    on conflict (user_id, episode_key) do nothing;
+
+    insert into public.nexora_wallet_ledger(
+      user_id, transaction_key, entry_type, purchased_delta, bonus_delta,
+      series_id, episode_number, description
+    ) values (
+      p_user_id, 'admob_episode:' || p_transaction_id, 'reward_credit', 0, 0,
+      v_session.series_id, v_session.episode_number,
+      'Verified AdMob episode unlock'
+    ) on conflict (user_id, transaction_key) do nothing;
+  end if;
+
+  update public.nexora_ad_reward_sessions
+     set consumed_at = now(), transaction_id = p_transaction_id
+   where nonce = p_nonce;
+
+  return jsonb_build_object('ok', true, 'unlocked', true, 'alreadyUnlocked', v_existing,
+    'seriesId', v_session.series_id, 'episodeNumber', v_session.episode_number);
+end;
+$$;
+revoke all on function public.nexora_unlock_episode_with_verified_ad(text, text, text, integer) from public, anon, authenticated;
+grant execute on function public.nexora_unlock_episode_with_verified_ad(text, text, text, integer) to service_role;
