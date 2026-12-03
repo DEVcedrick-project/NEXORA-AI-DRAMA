@@ -130,13 +130,13 @@ grant execute on function public.nexora_credit_verified_ad_reward(text, text, te
 
 -- Retire the previous five-argument RPC overload. It accepted the old 20-coin
 -- unit and must not remain callable by the Edge Function's service role.
-do $
+do $$
 begin
   if to_regprocedure('public.nexora_credit_verified_ad_reward(text,text,text,integer,text)') is not null then
     execute 'revoke all on function public.nexora_credit_verified_ad_reward(text, text, text, integer, text) from public, anon, authenticated, service_role';
   end if;
 end;
-$;
+$$;
 
 -- Grant only the episode entitlement bound into the one-time session. No wallet
 -- balance changes occur. The existing account-scoped unlock table is authoritative.
