@@ -287,10 +287,10 @@ assert(missingDiagnosticEvents.length === 0,
 
 assert(html.includes(\`.replace(/[\r\n]+/g, ' ')\`)
   && !html.includes(\`.replace(/[\\r\\n]+/g, ' ')\`)
-  && html.includes(\`.replace(/(authorization|token|apikey|customData|userId)\s*[:=]\s*[^,\\s]+/gi\`),
+  && html.includes(\`.replace(/(authorization|token|apikey|customData|userId)\s*[:=]\s*[^,\s]+/gi\`),
   "Client AdMob diagnostics must preserve normal letters while normalizing line breaks and correctly redact sensitive key/value fields.");
 assert(ssv.includes(\`.replace(/[\r\n]+/g, " ")\`)
   && !ssv.includes(\`.replace(/[\\r\\n]+/g, " ")\`)
-  && ssv.includes(\`.replace(/(authorization|token|apikey|customData|userId)\s*[:=]\s*[^,\\s]+/gi\`),
+  && ssv.includes(\`.replace(/(authorization|token|apikey|customData|userId)\s*[:=]\s*[^,\s]+/gi\`),
   "Server AdMob diagnostics must preserve normal letters while normalizing line breaks and correctly redact sensitive key/value fields.");
 
