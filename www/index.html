@@ -1054,6 +1054,8 @@ import { initializeApp, getApps, deleteApp } from "/vendor/firebase.js";
       adAttemptId: 0,
       adRewardClaimed: false,
       adInFlight: false,
+      adInFlightStartedAt: 0,
+      adInFlightTimeout: null,
       admobListeners: [],
       interstitialListeners: [],
       interstitialListenerEvents: new Set(),
@@ -5367,6 +5369,9 @@ import { initializeApp, getApps, deleteApp } from "/vendor/firebase.js";
         return;
       }
 
+      // WebView timers can be throttled while Android is backgrounded. Recheck
+      // the rewarded-attempt watchdog immediately when the app resumes.
+      recoverStaleRewardedAdAttempt();
       if (!runtime.rafId) startMainAnimationLoop();
       if (!runtime.wasPlayingBeforeBackground) return;
       runtime.wasPlayingBeforeBackground = false;
@@ -6717,6 +6722,10 @@ import { initializeApp, getApps, deleteApp } from "/vendor/firebase.js";
         || event?.target?.closest?.('.rewarded-ad-trigger')
         || (document.activeElement?.matches?.('.rewarded-ad-trigger') ? document.activeElement : null);
       runtime.adInFlight = true;
+      runtime.adInFlightStartedAt = Date.now();
+      runtime.adInFlightTimeout = window.setTimeout(() => {
+        recoverStaleRewardedAdAttempt();
+      }, 210000);
       reportAdMobDiagnostic('rewarded_tap');
       runtime.adRewardClaimed = false;
       runtime.admobRewardAdLoaded = false;
@@ -6909,6 +6918,7 @@ import { initializeApp, getApps, deleteApp } from "/vendor/firebase.js";
         // verification continues independently and remains the only coin authority.
         cleanupAdMobListeners();
         if (runtime.adAttemptId === adAttemptId) {
+          clearRewardedAdWatchdog();
           runtime.adAttemptId += 1;
           runtime.adInFlight = false;
           runtime.adRewardClaimed = false;
@@ -7011,6 +7021,7 @@ import { initializeApp, getApps, deleteApp } from "/vendor/firebase.js";
         // background verification error and suppress its error UI/cleanup.
         const isCurrentAttempt = runtime.adAttemptId === adAttemptId;
         if (isCurrentAttempt) {
+          clearRewardedAdWatchdog();
           runtime.adAttemptId += 1;
           runtime.adInFlight = false;
           runtime.adRewardClaimed = false;
@@ -7025,7 +7036,12 @@ import { initializeApp, getApps, deleteApp } from "/vendor/firebase.js";
           return;
         }
         cleanupAdMobListeners();
-        const nativeError = runtime.lastRewardedAdError || error;
+        // Initialization failures are recorded separately by ensureAdMobReady;
+        // prefer that actionable UMP/SDK detail over a generic readiness message.
+        const nativeError = runtime.lastRewardedAdError
+          || (state.admob.lastInitError ? new Error(state.admob.lastInitError) : null)
+          || (state.admob.lastAdError ? new Error(state.admob.lastAdError) : null)
+          || error;
         reportAdMobDiagnostic('rewarded_flow_failed', nativeError);
         const errorCode = nativeError && nativeError.code !== undefined ? ' (code ' + nativeError.code + ')' : '';
         const errorMessage = getAdMobErrorText(nativeError);
@@ -7036,9 +7052,9 @@ import { initializeApp, getApps, deleteApp } from "/vendor/firebase.js";
           syncWalletUI();
           showToast('You have reached today’s 5 rewarded-ad limit. Come back tomorrow.');
         } else if (isAdMobConsentConfigurationError(nativeError)) {
-          showToast('AdMob privacy setup required: publish a consent message for this Android app in AdMob > Privacy & Messaging. No coins were added.');
+          showToast('AdMob privacy setup required: ' + errorMessage + '. Check AdMob > Privacy & Messaging. No coins were added.');
         } else if (isAdMobPublisherConfigurationError(nativeError)) {
-          showToast('AdMob ad-unit setup error: check the rewarded unit format and publisher settings. No coins were added.');
+          showToast('AdMob ad-unit setup error: ' + errorMessage + '. Check the rewarded unit and publisher settings. No coins were added.');
         } else {
           showToast('Rewarded ad failed' + errorCode + ': ' + errorMessage + '. No coins were added.');
         }
@@ -7046,6 +7062,7 @@ import { initializeApp, getApps, deleteApp } from "/vendor/firebase.js";
         // Every completed or failed attempt must release the visible button state.
         // Cancellation increments the attempt id and already performs this cleanup.
         if (runtime.adAttemptId === adAttemptId && runtime.adInFlight) {
+          clearRewardedAdWatchdog();
           runtime.adInFlight = false;
           runtime.adRewardClaimed = false;
           runtime.isSheetOpen = false;
@@ -7055,8 +7072,33 @@ import { initializeApp, getApps, deleteApp } from "/vendor/firebase.js";
       }
     }
 
+    function clearRewardedAdWatchdog() {
+      if (runtime.adInFlightTimeout) window.clearTimeout(runtime.adInFlightTimeout);
+      runtime.adInFlightTimeout = null;
+      runtime.adInFlightStartedAt = 0;
+    }
+
+    function recoverStaleRewardedAdAttempt() {
+      const startedAt = Number(runtime.adInFlightStartedAt || 0);
+      if (!runtime.adInFlight || !startedAt || Date.now() - startedAt < 210000) return false;
+      // Invalidate any late native callbacks before releasing the UI lock.
+      runtime.adAttemptId = (runtime.adAttemptId || 0) + 1;
+      clearRewardedAdWatchdog();
+      runtime.adInFlight = false;
+      runtime.adRewardClaimed = false;
+      runtime.isSheetOpen = false;
+      cleanupAdMobListeners();
+      syncWalletUI();
+      setRewardedAdButtonsBusy(false);
+      const detail = state.admob.lastInitError || state.admob.lastAdError;
+      showToast('Rewarded ad request timed out. ' + (detail ? getAdMobErrorText(detail) : 'Please tap Watch to try again.') + ' No coins were added.');
+      reportAdMobDiagnostic('rewarded_attempt_watchdog_timeout', detail || null);
+      return true;
+    }
+
     function cancelActiveRewardedAd() {
       // Invalidate pending native callbacks before removing listeners.
+      clearRewardedAdWatchdog();
       runtime.adAttemptId = (runtime.adAttemptId || 0) + 1;
       runtime.adRewardClaimed = false;
       runtime.adInFlight = false;

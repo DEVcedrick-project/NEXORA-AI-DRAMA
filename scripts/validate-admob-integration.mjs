@@ -121,6 +121,29 @@ assert(html.includes("minimumVisibleMs = 2500") && html.includes("setStartupProg
 assert(html.includes("splashLogoBrief") && html.includes("splashGlowPulse") && html.includes("splash-orbit-reverse"),
   "In-app splash must have a quick logo entrance and continuous live glow/orbit motion.");
 
+
+const consentFlowStart = html.indexOf("async function ensureAdMobReady()");
+const consentFlowEnd = html.indexOf("function updateAdPrivacyOptionsEntryPoint", consentFlowStart);
+const consentFlow = html.slice(consentFlowStart, consentFlowEnd);
+assert(consentFlowStart >= 0 && consentFlowEnd > consentFlowStart
+  && consentFlow.includes("admob.requestConsentInfo()")
+  && consentFlow.includes("admob.showConsentForm()")
+  && consentFlow.includes("state.admob.canRequestAds = Boolean(consent?.canRequestAds)")
+  && consentFlow.indexOf("admob.requestConsentInfo()") < consentFlow.indexOf("admob.showConsentForm()")
+  && consentFlow.indexOf("state.admob.canRequestAds = Boolean(consent?.canRequestAds)") < consentFlow.indexOf("admob.initialize()"),
+  "UMP consent info and any required consent form must complete and canRequestAds must be true before SDK initialization.");
+assert(html.includes("runtime.adInFlightStartedAt = Date.now()")
+  && html.includes("runtime.adInFlightTimeout = window.setTimeout")
+  && html.includes("function recoverStaleRewardedAdAttempt()")
+  && html.includes("recoverStaleRewardedAdAttempt();")
+  && html.includes("clearRewardedAdWatchdog();")
+  && html.includes("Date.now() - startedAt < 210000"),
+  "A rewarded attempt must release its UI lock after a bounded timeout and recheck the timeout after Android resumes.");
+assert(html.includes("state.admob.lastInitError ? new Error(state.admob.lastInitError)")
+  && html.includes("state.admob.lastAdError ? new Error(state.admob.lastAdError)")
+  && html.includes("showToast('Rewarded ad failed'"),
+  "The Watch failure toast must prefer the actual saved UMP/SDK initialization or ad-load error over a generic readiness message.");
+
 console.log("PASS: AdMob dependency, explicit Capacitor plugin registration, consent gate, and production ad placements.");
 
 // Regression coverage for the deep rewarded-ad lifecycle fix.
