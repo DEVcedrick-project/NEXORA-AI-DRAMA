@@ -13,12 +13,12 @@ const configuredAdUnitIds = (Deno.env.get("ADMOB_REWARDED_AD_UNIT_IDS") || "").s
 // Blank/whitespace-only optional configuration must not disable the known production unit.
 const ALLOWED_AD_UNIT_IDS = [...new Set([DEFAULT_REWARDED_AD_UNIT_ID, ...configuredAdUnitIds])];
 const EPISODE_UNLOCK_AD_UNIT_ID = (Deno.env.get("ADMOB_EPISODE_UNLOCK_AD_UNIT_ID") || "ca-app-pub-4497851143738030/9389671677").trim();
-const EPISODE_UNLOCK_REWARD_AMOUNT = Math.max(1, Math.min(100, Number(Deno.env.get("ADMOB_EPISODE_UNLOCK_REWARD_AMOUNT") || "1")));
+const EPISODE_UNLOCK_REWARD_AMOUNT = 1;
 const REWARD_AMOUNT = 5;
 const REWARD_ITEM = "coins";
 // AdMob reward labels are configured in the AdMob console. Accept its default
 // label as well as the explicit coins label; the credited amount stays fixed at five.
-const ALLOWED_REWARD_ITEMS = new Set([REWARD_ITEM.toLowerCase(), "in-app currency"]);
+const ALLOWED_REWARD_ITEMS = new Set([REWARD_ITEM.toLowerCase(), "5 coins", "in-app currency"]);
 // Production callbacks must be verified only with production keys. The AdMob
 // Console synthetic verification probe is handled separately as a no-credit no-op.
 const KEY_URLS = ["https://www.gstatic.com/admob/reward/verifier-keys.json"];
