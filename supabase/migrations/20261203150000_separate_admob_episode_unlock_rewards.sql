@@ -45,8 +45,10 @@ begin
   perform pg_advisory_xact_lock(hashtext(p_user_id));
   select * into v_session from public.nexora_ad_reward_sessions
    where nonce = p_nonce and user_id = p_user_id for update;
-  if not found or v_session.purpose <> 'coins' then
-    raise exception 'Coin reward session not found or wrong purpose' using errcode = '22023';
+  if not found or v_session.purpose <> 'coins'
+     or v_session.ad_unit_id <> 'ca-app-pub-4497851143738030/8164219916'
+     or v_session.reward_amount <> 5 then
+    raise exception 'Coin reward session not found or wrong unit, amount, or purpose' using errcode = '22023';
   end if;
 
   if exists (select 1 from public.nexora_wallet_ledger
@@ -107,7 +109,7 @@ begin
   if p_user_id is null or length(p_user_id) < 1 or length(p_user_id) > 128
      or p_nonce is null or length(p_nonce) < 20 or length(p_nonce) > 128
      or p_transaction_id is null or length(p_transaction_id) < 8 or length(p_transaction_id) > 200
-     or p_reward_amount <= 0 or p_reward_amount > 100 then
+     or p_reward_amount <> 1 then
     raise exception 'Invalid verified episode reward' using errcode = '22023';
   end if;
 
@@ -116,8 +118,10 @@ begin
    where nonce = p_nonce and user_id = p_user_id
    for update;
   if not found or v_session.purpose <> 'episode_unlock'
+     or v_session.ad_unit_id <> 'ca-app-pub-4497851143738030/9389671677'
+     or v_session.reward_amount <> 1
      or v_session.series_id is null or v_session.episode_number < 4 then
-    raise exception 'Episode reward session is invalid or wrong purpose' using errcode = '22023';
+    raise exception 'Episode reward session is invalid or wrong unit, amount, or purpose' using errcode = '22023';
   end if;
   if v_session.consumed_at is not null then
     if v_session.transaction_id = p_transaction_id then
