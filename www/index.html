@@ -922,6 +922,7 @@ import { initializeApp, getApps, deleteApp } from "/vendor/firebase.js";
       }
     };
 
+    const REWARDED_AD_PRELOAD_ENABLED = false; // Live telemetry showed background preloads timing out and blocking explicit Watch taps.
     const APP_CURRENT_VERSION = 'v2.7.1';
     // ReelShort-style feed ads are capped to avoid constant interruptions.
     const INTERSTITIAL_MIN_INTERVAL_MS = 0; // Honor the two-swipe placement; the separate daily cap still prevents excessive repeats.
@@ -2598,7 +2599,7 @@ import { initializeApp, getApps, deleteApp } from "/vendor/firebase.js";
           void loadNexoraSavedSeries();
           // Start account-bound rewarded preload as soon as Firebase restores
           // the permanent account. This must not depend on RTDB availability.
-          if (!runtime.rewardedPreload && !runtime.rewardedPreloadPromise) {
+          if (REWARDED_AD_PRELOAD_ENABLED && !runtime.rewardedPreload && !runtime.rewardedPreloadPromise) {
             void preloadRewardedAdForUser(user);
           }
         }
@@ -3192,7 +3193,7 @@ import { initializeApp, getApps, deleteApp } from "/vendor/firebase.js";
         // Do not wait for Firebase Realtime Database catalog synchronization:
         // the SSV session is authenticated with Firebase Auth and issued by Supabase.
         const signedInUser = runtime.fbAuth?.currentUser;
-        if (signedInUser && !signedInUser.isAnonymous
+        if (REWARDED_AD_PRELOAD_ENABLED && signedInUser && !signedInUser.isAnonymous
           && !runtime.rewardedPreload && !runtime.rewardedPreloadPromise) {
           void preloadRewardedAdForUser(signedInUser);
         }
@@ -3219,7 +3220,7 @@ import { initializeApp, getApps, deleteApp } from "/vendor/firebase.js";
         // The listeners were attached before native/plugin detection so a
         // delayed Capacitor registration can recover without killing/reopening
         // the app. Resume also warms account-bound rewarded inventory.
-        if (!document.hidden && runtime.fbAuth?.currentUser && !runtime.fbAuth.currentUser.isAnonymous
+        if (REWARDED_AD_PRELOAD_ENABLED && !document.hidden && runtime.fbAuth?.currentUser && !runtime.fbAuth.currentUser.isAnonymous
           && !runtime.rewardedPreload && !runtime.rewardedPreloadPromise && state.admob.initialized) {
           void preloadRewardedAdForUser(runtime.fbAuth.currentUser);
         }
@@ -4257,7 +4258,7 @@ import { initializeApp, getApps, deleteApp } from "/vendor/firebase.js";
           hasRealVideo: false
         };
         if (state.activeSeriesId === series.id) updateStreamHudBadges('EPISODE LOCKED');
-        void preloadRewardedAdForUser(runtime.fbAuth?.currentUser);
+        if (REWARDED_AD_PRELOAD_ENABLED) void preloadRewardedAdForUser(runtime.fbAuth?.currentUser);
         return;
       }
 
@@ -6120,7 +6121,7 @@ import { initializeApp, getApps, deleteApp } from "/vendor/firebase.js";
       document.getElementById('signup-password-input').value = '';
       document.getElementById('signup-confirm-input').value = '';
       closeAllSheets();
-      void preloadRewardedAdForUser(runtime.fbAuth?.currentUser);
+      if (REWARDED_AD_PRELOAD_ENABLED) void preloadRewardedAdForUser(runtime.fbAuth?.currentUser);
       showToast(`✓ Account created for ${email}!`);
     }
 
@@ -6154,7 +6155,7 @@ import { initializeApp, getApps, deleteApp } from "/vendor/firebase.js";
           // Start account-bound rewarded inventory immediately after Firebase login.
           // Do not make ad readiness wait for the slower RTDB and wallet restoration.
           // preloadRewardedAdForUser coalesces duplicate requests and preserves SSV.
-          void preloadRewardedAdForUser(u);
+          if (REWARDED_AD_PRELOAD_ENABLED) void preloadRewardedAdForUser(u);
 
           // Restore cloud data when RTDB is reachable. Database permission or network
           // failures must not invalidate a successful Firebase Authentication login.
@@ -7008,7 +7009,7 @@ import { initializeApp, getApps, deleteApp } from "/vendor/firebase.js";
           setRewardedAdButtonsBusy(false);
         }
         // Warm the next placement while this session's SSV callback is verified.
-        void preloadRewardedAdForUser(user);
+        if (REWARDED_AD_PRELOAD_ENABLED) void preloadRewardedAdForUser(user);
 
         let credited = false;
         let dailyLimitReached = false;
