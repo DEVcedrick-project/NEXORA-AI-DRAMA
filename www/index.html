@@ -6958,7 +6958,12 @@ import { initializeApp, getApps, deleteApp } from "/vendor/firebase.js";
           showToast('Your ad was watched. Google’s secure reward confirmation is still pending; your wallet will update automatically.');
         }
       } catch (error) {
-        if (runtime.adAttemptId === adAttemptId) {
+        // Capture ownership before releasing the attempt. Incrementing the ID
+        // below intentionally invalidates stale callbacks, so comparing it
+        // afterwards would misclassify every current-attempt failure as a
+        // background verification error and suppress its error UI/cleanup.
+        const isCurrentAttempt = runtime.adAttemptId === adAttemptId;
+        if (isCurrentAttempt) {
           runtime.adAttemptId += 1;
           runtime.adInFlight = false;
           runtime.adRewardClaimed = false;
@@ -6966,9 +6971,9 @@ import { initializeApp, getApps, deleteApp } from "/vendor/firebase.js";
           syncWalletUI();
           setRewardedAdButtonsBusy(false);
         }
-        if (runtime.adAttemptId !== adAttemptId) {
+        if (!isCurrentAttempt) {
           // This is a late verification error from an ad whose foreground flow
-          // already ended; never overwrite a newer attempt's UI or listeners.
+          // already ended; never overwrite a newer attempt's UI or native listeners.
           console.warn('[NEXORA ads] Background reward verification failed:', error);
           return;
         }
