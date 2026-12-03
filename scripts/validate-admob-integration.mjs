@@ -114,8 +114,8 @@ assert(interstitialShowStart >= 0 && interstitialShowEnd > interstitialShowStart
   && interstitialShowBlock.includes("const shown = await result;")
   && !interstitialShowBlock.includes("await admob.showInterstitial()")
   && interstitialShowBlock.includes("finishInterstitialAd(false);")
-  && interstitialShowBlock.includes("admob.showInterstitial({ adId: options.adId || runtime.interstitialReadyAdId })")
-  && interstitialShowBlock.includes("}, 120000);"),
+  && interstitialShowBlock.includes("admob.showInterstitial({ adId: requestedAdId })")
+  && interstitialShowBlock.includes("}, 15000);"),
   "A hung or rejected native interstitial show promise must not block the terminal-event watchdog or feed recovery.");
 assert(html.includes("void setupInterstitialAdListeners(admob).catch") && html.includes("void prepareInterstitialAd();") && html.includes("runtime.interstitialListenerSetupPromise") && html.includes("const results = await Promise.all(["), "Interstitial listener setup must be bounded and best-effort; it must never block the native interstitial load request.");
 assert(html.includes("INTERSTITIAL_MIN_INTERVAL_MS = 0") && html.includes("INTERSTITIAL_MAX_PER_LOCAL_DAY = 8") && html.includes("recordFeedInterstitialShown()"), "Feed interstitials must honor every second completed swipe without a hidden two-minute cooldown, while retaining the daily cap.");
