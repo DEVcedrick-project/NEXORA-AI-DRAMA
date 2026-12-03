@@ -480,6 +480,15 @@ jobs:
           echo "$BADGING" | grep -F "versionCode='$EXPECTED_CODE'"
           echo "Production APK package ID, version, file, and APK signature checks passed."
 
+      - name: Upload pull-request validation APK
+        if: github.event_name == 'pull_request' && steps.signing.outputs.enabled == 'true'
+        uses: actions/upload-artifact@v7
+        with:
+          name: NEXORA-AI-DRAMA-PR-Validation-APK
+          path: android/app/build/outputs/apk/release/NEXORA-AI-DRAMA-release.apk
+          if-no-files-found: error
+          retention-days: 7
+
       - name: Deep-validate APK archive and Android package parser
         if: steps.signing.outputs.enabled == 'true' || steps.signing.outputs.enabled == 'false'
         working-directory: android
