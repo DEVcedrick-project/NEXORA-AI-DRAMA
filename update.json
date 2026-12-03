@@ -1,7 +1,7 @@
 {
   "version": "2.7.16",
   "title": "NEXORA AI DRAMA v2.7.16",
-  "notes": "Fixes Watch-to-Earn request timeouts and account-switch races, adds reliable Android hardware-back navigation, and syncs production AdMob server-side verification.",
+  "notes": "Fixes automatic next-episode handoff when Android misses the video-ended event, removes episode-end ad delays, and lets rewarded-ad initialization finish without an early outer timeout. Existing swipe ad placements and locked-episode rules are preserved.",
   "sha256": "077d94491ec96ea04ff790fd72e21518a3cec20b497bed9ea56811965a94dd74",
   "downloadUrl": "https://github.com/DEVcedrick-project/NEXORA-AI-DRAMA/releases/download/v2.7.16/NEXORA-AI-DRAMA-release.apk"
 }
