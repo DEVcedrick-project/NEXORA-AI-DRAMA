@@ -6406,7 +6406,7 @@ import { initializeApp, getApps, deleteApp } from "/vendor/firebase.js";
       };
       runtime.lastRewardedAdError = null;
       if (!admob || typeof admob.addListener !== 'function') {
-        // Plugin v8.2.0's showRewardVideoAd() promise is authoritative.
+        // Plugin v8.2.0's rewarded or rewarded-interstitial show promise is authoritative.
         // Events are supplemental and must never block the rewarded flow.
         reportAdMobDiagnostic('rewarded_listener_registration_failed', new Error('Native AdMob addListener API unavailable.'));
         console.warn('[NEXORA ads] Native listener API unavailable; continuing with the plugin promise contract.');
@@ -6729,8 +6729,12 @@ import { initializeApp, getApps, deleteApp } from "/vendor/firebase.js";
 
       const admob = getCapacitorAdMobPlugin();
       const isNative = Boolean(window.Capacitor && typeof window.Capacitor.isNativePlatform === 'function' && window.Capacitor.isNativePlatform());
-      if (!isNative || !admob || typeof admob.prepareRewardVideoAd !== 'function' || typeof admob.showRewardVideoAd !== 'function') {
-        showToast('Verified rewarded video ads are available in the installed app only.');
+      const rewardedFormat = NEXORA_DEFAULT_CONFIG.admob.androidRewardedFormat || 'rewarded';
+      const prepareRewardedMethod = rewardedFormat === 'rewardedInterstitial' ? 'prepareRewardInterstitialAd' : 'prepareRewardVideoAd';
+      const showRewardedMethod = rewardedFormat === 'rewardedInterstitial' ? 'showRewardInterstitialAd' : 'showRewardVideoAd';
+      if (!isNative || !admob || typeof admob[prepareRewardedMethod] !== 'function' || typeof admob[showRewardedMethod] !== 'function') {
+        const formatLabel = rewardedFormat === 'rewardedInterstitial' ? 'rewarded-interstitial' : 'rewarded-video';
+        showToast('Google ' + formatLabel + ' support is missing from this installed app. Update the app and try again.');
         return;
       }
 
