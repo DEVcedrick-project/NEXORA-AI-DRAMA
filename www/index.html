@@ -2953,7 +2953,7 @@ import { initializeApp, getApps, deleteApp } from "/vendor/firebase.js";
     }
     function getAdMobErrorText(error) {
       const parts = [typeof error === 'string' ? error : error?.message, error?.code !== undefined ? 'code ' + error.code : '', error?.domain ? 'domain ' + error.domain : '', error?.cause?.message].filter(Boolean);
-      return parts.join(' | ').replace(/[\\r\\n]+/g, ' ').slice(0, 220) || 'Unknown Google Mobile Ads error';
+      return parts.join(' | ').replace(/[\r\n]+/g, ' ').slice(0, 220) || 'Unknown Google Mobile Ads error';
     }
     function isAdMobConsentConfigurationError(error) {
       const message = getAdMobErrorText(error).toLowerCase();
@@ -3023,8 +3023,8 @@ import { initializeApp, getApps, deleteApp } from "/vendor/firebase.js";
           errorDomain: error?.domain == null ? '' : String(error.domain).slice(0, 80),
           errorName: error?.name == null ? '' : String(error.name).slice(0, 60),
           errorMessage: String(error?.message || (typeof error === 'string' ? error : '') || '')
-            .replace(/[\\r\\n]+/g, ' ')
-            .replace(/(authorization|token|apikey|customData|userId)\\s*[:=]\\s*[^,\\s]+/gi, '$1=[redacted]')
+            .replace(/[\r\n]+/g, ' ')
+            .replace(/(authorization|token|apikey|customData|userId)\s*[:=]\s*[^,\s]+/gi, '$1=[redacted]')
             .slice(0, 220)
         }),
         signal: controller.signal
