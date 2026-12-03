@@ -6103,6 +6103,11 @@ import { initializeApp, getApps, deleteApp } from "/vendor/firebase.js";
           state.user.name = u.displayName || '';
           state.user.isGuest = false;
 
+          // Start account-bound rewarded inventory immediately after Firebase login.
+          // Do not make ad readiness wait for the slower RTDB and wallet restoration.
+          // preloadRewardedAdForUser coalesces duplicate requests and preserves SSV.
+          void preloadRewardedAdForUser(u);
+
           // Restore cloud data when RTDB is reachable. Database permission or network
           // failures must not invalidate a successful Firebase Authentication login.
           try {
@@ -6133,7 +6138,6 @@ import { initializeApp, getApps, deleteApp } from "/vendor/firebase.js";
       updateAuthStatusUI();
       void loadNexoraSavedSeries();
       closeAllSheets();
-      void preloadRewardedAdForUser(runtime.fbAuth?.currentUser);
       showToast(`👋 Welcome back${state.user.name ? `, ${state.user.name}` : ''}!`);
     }
 
