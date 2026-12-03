@@ -6615,7 +6615,7 @@ import { initializeApp, getApps, deleteApp } from "/vendor/firebase.js";
             window.clearTimeout(requestTimer);
           }
           const session = await response.json().catch(() => ({}));
-          if (!response.ok || !session.userId || !session.customData || String(session.userId) !== String(user.uid)) {
+          if (!response.ok || !session.userId || !session.customData || String(session.userId) !== String(user.uid) || session.adUnitId !== adId) {
             throw new Error(session.error || 'Could not prepare a secure reward session.');
           }
 
@@ -6835,7 +6835,7 @@ import { initializeApp, getApps, deleteApp } from "/vendor/firebase.js";
               window.clearTimeout(requestTimer);
             }
             const payload = await response.json().catch(() => ({}));
-            if (!response.ok || !payload.userId || !payload.customData) {
+            if (!response.ok || !payload.userId || !payload.customData || payload.adUnitId !== adId) {
               if (payload.error === 'DAILY_AD_LIMIT_REACHED') {
                 state.adsWatchedToday = state.maxAdsPerDay;
                 syncWalletUI();
