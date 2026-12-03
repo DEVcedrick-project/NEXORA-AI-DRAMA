@@ -254,6 +254,7 @@ const CLIENT_DIAGNOSTIC_EVENTS = new Set([
   "rewarded_preload_aborted_account_changed", "rewarded_preload_session_ready",
   "rewarded_preload_listener_setup_started", "rewarded_preload_listener_setup_completed",
   "rewarded_preload_native_load_started", "rewarded_preload_native_load_resolved",
+  "rewarded_attempt_watchdog_timeout",
 ]);
 
 function handleClientDiagnostic(body: Record<string, unknown>) {
