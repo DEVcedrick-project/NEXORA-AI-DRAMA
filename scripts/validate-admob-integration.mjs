@@ -6,6 +6,7 @@ const pkg = JSON.parse(fs.readFileSync("package.json", "utf8"));
 const capacitor = JSON.parse(fs.readFileSync("capacitor.config.json", "utf8"));
 const workflow = fs.readFileSync(".github/workflows/android-apk.yml", "utf8");
 const supabaseConfig = fs.readFileSync("supabase/config.toml", "utf8");
+const ssv = fs.readFileSync("supabase/functions/nexora-admob-ssv/index.ts", "utf8");
 function assert(condition, message) {
   if (!condition) throw new Error(message);
 }
@@ -193,7 +194,6 @@ assert(html.includes("const startingUid = runtime.fbAuth?.currentUser?.uid || ''
 assert(!html.includes("Watch-to-Earn rewards are temporarily paused") && !html.includes("ringText.textContent = 'PAUSED'"), "The episode Watch-to-Earn timer and claim controls must not remain hard-disabled.");
 const watchEarnMigration = fs.readFileSync("supabase/migrations/20261201052000_enable_server_watch_to_earn.sql", "utf8");
 assert(watchEarnMigration.includes("nexora_start_watch_earn") && watchEarnMigration.includes("nexora_claim_watch_earn") && watchEarnMigration.includes("Asia/Manila") && watchEarnMigration.includes("interval '15 seconds'"), "Watch-to-Earn must be server-timed, account-bound, and daily-limited.");
-const ssv = fs.readFileSync("supabase/functions/nexora-admob-ssv/index.ts", "utf8");
 assert(ssv.includes("ADMOB_KEY_CACHE_TTL_MS = 24 * 60 * 60 * 1000")
   && ssv.includes("getGoogleAdMobKeySet(true)")
   && ssv.includes("if (!matchingKeys.length && keySet.fromCache)"),
