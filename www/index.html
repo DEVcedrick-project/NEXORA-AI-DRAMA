@@ -3251,14 +3251,25 @@ import { initializeApp, getApps, deleteApp } from "/vendor/firebase.js";
         };
         const results = await Promise.all([
           add('interstitialAdLoaded', () => {
-            runtime.interstitialReady = true;
+            // The native plugin has one interstitial slot and its loaded event
+            // does not include the ad-unit ID. Associate the event with the unit
+            // whose prepare call is currently in flight; otherwise a late event
+            // for Episode-End can incorrectly mark a stale Swipe unit as ready.
+            const loadedAdId = runtime.interstitialLoadingAdId || '';
+            runtime.interstitialReadyAdId = loadedAdId;
+            runtime.interstitialReady = Boolean(loadedAdId);
             runtime.interstitialPreparing = false;
-            console.info('[NEXORA ads] Feed interstitial is loaded and ready.');
+            console.info('[NEXORA ads] Interstitial is loaded and ready for placement:', loadedAdId || 'unknown');
             reportAdMobDiagnostic('interstitial_loaded');
-            void maybeShowPendingFeedInterstitial('feed-ad-loaded');
+            if (loadedAdId === getInterstitialAdUnitId('swipe')) {
+              void maybeShowPendingFeedInterstitial('feed-ad-loaded');
+            }
           }),
           add('interstitialAdFailedToLoad', (error) => {
-            runtime.interstitialReady = false; runtime.interstitialPreparing = false;
+            runtime.interstitialReady = false;
+            runtime.interstitialReadyAdId = '';
+            runtime.interstitialLoadingAdId = '';
+            runtime.interstitialPreparing = false;
             console.warn('[NEXORA ads] Interstitial failed to load:', error);
             reportAdMobDiagnostic('interstitial_load_failed', error);
             scheduleInterstitialRetry();
@@ -3354,7 +3365,10 @@ import { initializeApp, getApps, deleteApp } from "/vendor/firebase.js";
       if (runtime.interstitialReady && runtime.interstitialReadyAdId === adId) return true;
       // Capacitor's interstitial bridge exposes one loaded slot. Replace a stale
       // placement only when no ad is currently being presented.
-      if (runtime.interstitialReady && runtime.interstitialReadyAdId !== adId) runtime.interstitialReady = false;
+      if (runtime.interstitialReady && runtime.interstitialReadyAdId !== adId) {
+        runtime.interstitialReady = false;
+        runtime.interstitialReadyAdId = '';
+      }
       // A JS timeout cannot cancel Android's native load. Keep the native promise
       // as a lock to prevent overlapping requests during retries.
       if (runtime.interstitialNativeLoadPromise) {
@@ -3362,6 +3376,7 @@ import { initializeApp, getApps, deleteApp } from "/vendor/firebase.js";
         return false;
       }
       runtime.interstitialPreparing = true;
+      runtime.interstitialLoadingAdId = adId;
       reportAdMobDiagnostic('interstitial_load_requested');
       const nativeLoad = Promise.resolve().then(() => admob.prepareInterstitial({ adId, isTesting: Boolean(state.admob.isTesting) }));
       runtime.interstitialNativeLoadPromise = nativeLoad;
@@ -3374,6 +3389,7 @@ import { initializeApp, getApps, deleteApp } from "/vendor/firebase.js";
         reportAdMobDiagnostic('interstitial_load_request_resolved');
         runtime.interstitialReady = true;
         runtime.interstitialReadyAdId = adId;
+        runtime.interstitialLoadingAdId = adId;
         runtime.interstitialPreparing = false;
         if (runtime.interstitialRetryTimer) { clearTimeout(runtime.interstitialRetryTimer); runtime.interstitialRetryTimer = null; }
         void maybeShowPendingFeedInterstitial('feed-ad-prepared');
@@ -3381,6 +3397,7 @@ import { initializeApp, getApps, deleteApp } from "/vendor/firebase.js";
       } catch (error) {
         runtime.interstitialReady = false;
         runtime.interstitialReadyAdId = '';
+        if (runtime.interstitialLoadingAdId === adId) runtime.interstitialLoadingAdId = '';
         runtime.interstitialPreparing = false;
         console.warn('[NEXORA ads] Interstitial preload failed or timed out:', error);
         reportAdMobDiagnostic('interstitial_load_request_failed', error);
@@ -3439,6 +3456,7 @@ import { initializeApp, getApps, deleteApp } from "/vendor/firebase.js";
       if (!runtime.interstitialInFlight) return;
       runtime.interstitialInFlight = false; runtime.interstitialReady = false;
       runtime.interstitialReadyAdId = '';
+      runtime.interstitialLoadingAdId = '';
        if (shown) recordFeedInterstitialShown();
       if (runtime.interstitialTimeout) { clearTimeout(runtime.interstitialTimeout); runtime.interstitialTimeout = null; }
       const resolve = runtime.interstitialResolve; runtime.interstitialResolve = null;
