@@ -3261,6 +3261,15 @@ import { initializeApp, getApps, deleteApp } from "/vendor/firebase.js";
             scheduleInterstitialRetry();
           }),
           add('interstitialAdShowed', () => reportAdMobDiagnostic('interstitial_shown')),
+          // Paid events provide a stronger signal than load/show alone: Google
+          // recorded an impression-level monetization event for this placement.
+          add('interstitialAdImpression', data => {
+            console.info('[NEXORA ads] Interstitial paid event recorded.', {
+              currencyCode: data?.currencyCode || '',
+              precision: data?.precision ?? null
+            });
+            reportAdMobDiagnostic('interstitial_paid_event');
+          }),
           add('interstitialAdDismissed', () => { reportAdMobDiagnostic('interstitial_dismissed'); finishInterstitialAd(true); }),
           add('interstitialAdFailedToShow', (error) => {
             console.warn('[NEXORA ads] Interstitial failed to show:', error);
@@ -6415,6 +6424,16 @@ import { initializeApp, getApps, deleteApp } from "/vendor/firebase.js";
           runtime.admobRewardEventSeen = true;
           reportAdMobDiagnostic('rewarded_earned');
           console.info('[NEXORA ads] Native SDK reported an earned reward; waiting for server-side verification.', reward || {});
+        }),
+        // This callback is emitted when the SDK records a paid impression event.
+        // It is separate from "loaded" and "shown", so telemetry can distinguish
+        // ad rendering from a monetization event without storing user/ad payloads.
+        add('onRewardedVideoAdImpression', data => {
+          console.info('[NEXORA ads] Rewarded paid event recorded.', {
+            currencyCode: data?.currencyCode || '',
+            precision: data?.precision ?? null
+          });
+          reportAdMobDiagnostic('rewarded_paid_event');
         }),
         add('onRewardedVideoAdDismissed', () => {
           console.info('[NEXORA ads] Rewarded video dismissed.', { rewardEventSeen: Boolean(runtime.admobRewardEventSeen) });
