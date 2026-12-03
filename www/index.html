@@ -6751,8 +6751,19 @@ import { initializeApp, getApps, deleteApp } from "/vendor/firebase.js";
           console.warn('[NEXORA ads] Background wallet refresh failed; secure SSV reward verification remains authoritative:', error);
         });
         showToast('Connecting to Google and preparing your verified reward…');
+        reportAdMobDiagnostic('rewarded_parallel_gate_started');
         const [readyAdmob, session] = await Promise.all([
-          ensureAdMobReady(),
+          (async () => {
+            reportAdMobDiagnostic('rewarded_sdk_ready_wait_started');
+            try {
+              const plugin = await ensureAdMobReady();
+              reportAdMobDiagnostic('rewarded_sdk_ready_wait_completed');
+              return plugin;
+            } catch (error) {
+              reportAdMobDiagnostic('rewarded_sdk_ready_wait_failed', error);
+              throw error;
+            }
+          })(),
           (async () => {
             // Reuse a fully loaded ad immediately. Do not let an unrelated or
             // unfinished sign-in preload hold the Watch button for up to 50 seconds.
@@ -6824,9 +6835,13 @@ import { initializeApp, getApps, deleteApp } from "/vendor/firebase.js";
             return payload;
           })()
         ]);
+        reportAdMobDiagnostic('rewarded_parallel_gate_completed');
         const preloaded = session.__preloaded || null;
         delete session.__preloaded;
-        if (runtime.adAttemptId !== adAttemptId) return;
+        if (runtime.adAttemptId !== adAttemptId) {
+          reportAdMobDiagnostic('rewarded_attempt_invalidated_after_parallel_gate');
+          return;
+        }
         if (!readyAdmob || !state.admob.canRequestAds) throw new Error('Google ads are not ready yet. Please try again shortly.');
         if (String(session.userId) !== String(user.uid)) throw new Error('Secure reward session account mismatch.');
 
@@ -6837,7 +6852,10 @@ import { initializeApp, getApps, deleteApp } from "/vendor/firebase.js";
           await setupRewardedAdListeners(admob);
           reportAdMobDiagnostic('rewarded_listener_setup_completed');
         }
-        if (runtime.adAttemptId !== adAttemptId) return;
+        if (runtime.adAttemptId !== adAttemptId) {
+          reportAdMobDiagnostic('rewarded_attempt_invalidated_before_native_load');
+          return;
+        }
         showToast(preloaded ? 'Your Google rewarded video is ready…' : 'Loading your Google rewarded video…');
         // Give Google's native load a full independent 15-second window.
         // Consent/session latency must not shrink this to the previous 1-second floor.
