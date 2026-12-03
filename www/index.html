@@ -786,22 +786,14 @@
       <!-- Filter Pills -->
       <div id="notif-filter-pills" class="flex items-center gap-1.5 py-2.5 shrink-0 overflow-x-auto no-scrollbar"></div>
 
-      <!-- Safe No-APK-Delete Guarantee Banner -->
-      <div class="p-2.5 rounded-xl bg-emerald-950/35 border border-emerald-500/35 flex items-center gap-2 shrink-0 mb-2">
-        <span class="text-sm">🛡️</span>
-        <p class="text-[10px] text-emerald-200 leading-snug">
-          <strong>Safe app updates:</strong> Signed APK updates open Android’s installer and replace the app in place. App data is retained when the package ID and signing key match. New episodes and catalog changes arrive separately.
-        </p>
-      </div>
-
       <!-- Notification List -->
       <div id="notification-list-container" class="flex-1 overflow-y-auto no-scrollbar space-y-2.5 py-1"></div>
     </div>
 
-    </div>  </div>
+  </div>
 
   <!-- ======================================================================= -->
-  <!-- APPLICATION LOGIC, OTA SYSTEM & FIREBASE + SUPABASE + ADMOB ENGINE      -->
+  <!-- APPLICATION LOGIC, FIREBASE + SUPABASE + ADMOB ENGINE -->
   <!-- ======================================================================= -->
   <script type="module">
     import { AdMob } from "/vendor/nexora-native-plugins.js";
@@ -2212,10 +2204,7 @@ import { initializeApp, getApps, deleteApp } from "/vendor/firebase.js";
       // Published drama catalog is authoritative in the dedicated NEXORA AI DRAMA Supabase project.
       // Do not let the legacy Firebase `series` node overwrite Supabase episode URLs or metadata.
 
-      // APK releases are authoritative only through the signed update.json manifest.
-      // Legacy Firebase appUpdate records can be stale and must never replace the
-      // manifest URL/checksum or present an older APK as the current update.
-      // Existing update notifications are revalidated against update.json on tap.
+      // App releases are announced by phone push notifications only while in-app updating is disabled.
 
       // Wallet, VIP and episode entitlements are not read from Firebase RTDB.
       // The Firebase-token-verified wallet API is the sole source of truth.
