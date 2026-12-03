@@ -3263,10 +3263,9 @@ import { initializeApp, getApps, deleteApp } from "/vendor/firebase.js";
         };
         const results = await Promise.all([
           add('interstitialAdLoaded', () => {
-            // The native plugin has one interstitial slot and its loaded event
-            // does not include the ad-unit ID. Associate the event with the unit
-            // whose prepare call is currently in flight; otherwise a late event
-            // for Episode-End can incorrectly mark a stale Swipe unit as ready.
+            // The native loaded event omits the ad-unit ID. Native loads are
+            // serialized here, so associate this event only with the active request;
+            // retain readiness for previously prepared placements in the Set.
             const loadedAdId = runtime.interstitialLoadingAdId || '';
             if (loadedAdId) runtime.interstitialReadyAdIds.add(loadedAdId);
             runtime.interstitialReady = runtime.interstitialReadyAdIds.size > 0;
@@ -3530,9 +3529,8 @@ import { initializeApp, getApps, deleteApp } from "/vendor/firebase.js";
         finishInterstitialAd(false);
       }, 120000);
       reportAdMobDiagnostic('interstitial_show_requested');
-      // Pass the exact prepared placement to the native bridge. The plugin keeps
-      // a single "most recent" slot, so omitting adId can show the wrong placement
-      // if an episode-end/swipe preparation races with another request.
+      // Pass the exact prepared placement to the native bridge. v8.2 supports
+      // multiple prepared ads; the Set above tracks each unit independently.
       // Do not await the native bridge promise: its resolution is not the
       // dismissal signal, and a pending bridge must not block feed recovery.
       try {
