@@ -96,6 +96,10 @@ assert(html.includes("rewarded_tap_preload_fallback") && html.includes("runtime.
 assert(html.includes("rewarded_session_requested") && html.includes("rewarded_session_ready")
   && html.includes("rewarded_listener_setup_started") && html.includes("rewarded_native_load_invocation_started"),
   "Rewarded preparation stages must be independently traceable when a Watch tap stops before native loading.");
+assert(html.includes("await withAdMobTimeout(user.getIdToken(), 10000, 'Firebase account token')")
+  && html.includes("await withAdMobTimeout(Promise.all([")
+  && html.includes("25000, 'Rewarded preparation gate'"),
+  "A stalled Firebase token or SDK/session preparation must release the Watch button within a bounded time instead of leaving the rewarded flow stuck.");
 assert(html.includes("prepareInterstitial") && html.includes("showInterstitial"), "Interstitial ad prepare/show flow must remain connected.");
 assert(!html.includes("|| !runtime.interstitialListenerEvents?.has('interstitialAdDismissed')") && !html.includes("|| !runtime.interstitialListenerEvents?.has('interstitialAdFailedToShow')"), "Optional interstitial listener registration must never gate a valid loaded ad from being shown.");
 assert(html.includes("bounded presentation timeout below") && html.includes("runtime.interstitialTimeout"), "If Android drops an interstitial terminal callback, the bounded fallback must release the feed transition.");
