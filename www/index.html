@@ -6962,13 +6962,13 @@ import { initializeApp, getApps, deleteApp } from "/vendor/firebase.js";
           throw new Error('Google returned a reward amount that does not match this placement. No wallet credit or episode unlock was applied.');
         }
         runtime.adRewardClaimed = true;
-        setRewardedAdButtonsBusy(true, 'Verifying +5…');
+        setRewardedAdButtonsBusy(true, rewardPurpose === 'coins' ? 'Verifying +5…' : 'Verifying unlock…');
         console.info('[NEXORA ads] Native rewarded-ad promise resolved with an earned reward.', {
           amount: Number(earnedReward.amount),
           type: String(earnedReward.type || ''),
           rewardEventSeen: Boolean(runtime.admobRewardEventSeen)
         });
-        showToast('Reward earned. Checking Google’s secure 5-coin confirmation in the background…');
+        showToast(rewardPurpose === 'coins' ? 'Reward earned. Checking Google’s secure 5-coin confirmation in the background…' : 'Episode reward earned. Checking Google’s secure unlock confirmation…');
 
         // The native ad has finished. Release foreground controls now; server-side
         // verification continues independently and remains the only coin authority.
@@ -7115,9 +7115,9 @@ import { initializeApp, getApps, deleteApp } from "/vendor/firebase.js";
           syncWalletUI();
           showToast('You have reached today’s 5 rewarded-ad limit. Come back tomorrow.');
         } else if (isAdMobConsentConfigurationError(nativeError)) {
-          showToast('AdMob privacy setup required: ' + errorMessage + '. Check AdMob > Privacy & Messaging. No coins were added.');
+          showToast('AdMob privacy setup required: ' + errorMessage + '. Check AdMob > Privacy & Messaging.' + (rewardPurpose === 'coins' ? ' No coins were added.' : ' Episode remains locked.'));
         } else if (isAdMobPublisherConfigurationError(nativeError)) {
-          showToast('AdMob ad-unit setup error: ' + errorMessage + '. Check the rewarded unit and publisher settings. No coins were added.');
+          showToast('AdMob ad-unit setup error: ' + errorMessage + '. Check the rewarded unit and publisher settings.' + (rewardPurpose === 'coins' ? ' No coins were added.' : ' Episode remains locked.'));
         } else {
           showToast('Rewarded ad failed' + errorCode + ': ' + errorMessage + (rewardPurpose === 'coins' ? '. No coins were added.' : '. Episode remains locked.'));
         }
@@ -7133,14 +7133,6 @@ import { initializeApp, getApps, deleteApp } from "/vendor/firebase.js";
           setRewardedAdButtonsBusy(false);
         }
       }
-    }
-
-    async function triggerEpisodeUnlockRewardedAd(seriesId, episodeNumber, event) {
-      const series = getSeriesById(seriesId);
-      const episode = series?.episodes?.find(item => Number(item.num) === Number(episodeNumber));
-      if (!series || !episode || Number(episodeNumber) < 4) return;
-      if (isEpisodeUnlocked(series, episode)) { showToast("This episode is already unlocked."); return; }
-      return triggerRewardedAd(event, { purpose: "episode_unlock", seriesId, episodeNumber });
     }
 
     function clearRewardedAdWatchdog() {
@@ -7216,7 +7208,6 @@ import { initializeApp, getApps, deleteApp } from "/vendor/firebase.js";
       jumpToStoreSection,
       closeAllSheets,
       unlockEpisodeWithCoins,
-      triggerEpisodeUnlockRewardedAd,
       openWteSheet,
       claimWteReward,
       toggleWteAutoClaim,
