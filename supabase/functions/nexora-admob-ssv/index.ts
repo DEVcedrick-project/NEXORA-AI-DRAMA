@@ -271,7 +271,7 @@ function handleClientDiagnostic(body: Record<string, unknown>) {
   const errorCode = String(body.errorCode || "").slice(0, 60);
   const errorDomain = String(body.errorDomain || "").slice(0, 80);
   const errorName = String(body.errorName || "").slice(0, 60);
-  const errorMessage = String(body.errorMessage || "").replace(/[\\r\\n]+/g, " ")
+  const errorMessage = String(body.errorMessage || "").replace(/[\r\n]+/g, " ")
     .replace(/(authorization|token|apikey|customData|userId)\\s*[:=]\\s*[^,\\s]+/gi, "$1=[redacted]")
     .slice(0, 220);
   const sdkInitialized = body.sdkInitialized === true;
