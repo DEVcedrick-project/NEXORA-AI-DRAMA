@@ -669,6 +669,17 @@ jobs:
           if-no-files-found: error
           retention-days: 30
 
+      # PR-only candidate for owner/device verification. This is a workflow artifact,
+      # not a GitHub Release, update manifest, Play Store upload, or user notification.
+      - name: Upload pull-request test APK (not a release)
+        if: github.event_name == 'pull_request'
+        uses: actions/upload-artifact@v7
+        with:
+          name: NEXORA-AI-DRAMA-PR-Test-APK
+          path: ${{ steps.signing.outputs.enabled == 'true' && 'android/app/build/outputs/apk/release/NEXORA-AI-DRAMA-release.apk' || 'android/app/build/outputs/apk/debug/app-debug.apk' }}
+          if-no-files-found: error
+          retention-days: 7
+
       - name: Upload Play Store app icon
         uses: actions/upload-artifact@v7
         with:
