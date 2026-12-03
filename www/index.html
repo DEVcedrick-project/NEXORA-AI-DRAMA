@@ -913,6 +913,8 @@ import { initializeApp, getApps, deleteApp } from "/vendor/firebase.js";
       },
       admob: {
         androidRewardedId: "ca-app-pub-4497851143738030/9184937369",
+        // Ad unit 9184937369 is configured in AdMob as Rewarded Interstitial.
+        androidRewardedFormat: "rewardedInterstitial",
         iosRewardedId: "",
         androidInterstitialId: "ca-app-pub-4497851143738030/8898282310",
         iosInterstitialId: "",
@@ -6385,9 +6387,20 @@ import { initializeApp, getApps, deleteApp } from "/vendor/firebase.js";
       });
     }
 
-    async function setupRewardedAdListeners(admob) {
+    async function setupRewardedAdListeners(admob, adFormat = "rewarded") {
       cleanupAdMobListeners();
       const generation = runtime.admobListenerGeneration;
+      const events = adFormat === "rewardedInterstitial" ? {
+        loaded: "onRewardedInterstitialAdLoaded", showed: "onRewardedInterstitialAdShowed",
+        rewarded: "onRewardedInterstitialAdReward", impression: "onRewardedInterstitialAdImpression",
+        dismissed: "onRewardedInterstitialAdDismissed", failedToLoad: "onRewardedInterstitialAdFailedToLoad",
+        failedToShow: "onRewardedInterstitialAdFailedToShow"
+      } : {
+        loaded: "onRewardedVideoAdLoaded", showed: "onRewardedVideoAdShowed",
+        rewarded: "onRewardedVideoAdReward", impression: "onRewardedVideoAdImpression",
+        dismissed: "onRewardedVideoAdDismissed", failedToLoad: "onRewardedVideoAdFailedToLoad",
+        failedToShow: "onRewardedVideoAdFailedToShow"
+      };
       runtime.lastRewardedAdError = null;
       if (!admob || typeof admob.addListener !== 'function') {
         // Plugin v8.2.0's showRewardVideoAd() promise is authoritative.
@@ -6419,17 +6432,17 @@ import { initializeApp, getApps, deleteApp } from "/vendor/firebase.js";
         }
       };
       const registrations = await Promise.all([
-        add('onRewardedVideoAdLoaded', info => {
+        add(events.loaded, info => {
           runtime.admobRewardAdLoaded = true;
           console.info('[NEXORA ads] Rewarded video loaded and ready.', info || {});
           reportAdMobDiagnostic('rewarded_loaded');
         }),
-        add('onRewardedVideoAdShowed', () => {
+        add(events.showed, () => {
           runtime.admobRewardAdShown = true;
           console.info('[NEXORA ads] Rewarded video is now visible.');
           reportAdMobDiagnostic('rewarded_shown');
         }),
-        add('onRewardedVideoAdReward', reward => {
+        add(events.rewarded, reward => {
           runtime.admobRewardEventSeen = true;
           reportAdMobDiagnostic('rewarded_earned');
           console.info('[NEXORA ads] Native SDK reported an earned reward; waiting for server-side verification.', reward || {});
@@ -6437,27 +6450,27 @@ import { initializeApp, getApps, deleteApp } from "/vendor/firebase.js";
         // This callback is emitted when the SDK records a paid impression event.
         // It is separate from "loaded" and "shown", so telemetry can distinguish
         // ad rendering from a monetization event without storing user/ad payloads.
-        add('onRewardedVideoAdImpression', data => {
+        add(events.impression, data => {
           console.info('[NEXORA ads] Rewarded paid event recorded.', {
             currencyCode: data?.currencyCode || '',
             precision: data?.precision ?? null
           });
           reportAdMobDiagnostic('rewarded_paid_event');
         }),
-        add('onRewardedVideoAdDismissed', () => {
+        add(events.dismissed, () => {
           console.info('[NEXORA ads] Rewarded video dismissed.', { rewardEventSeen: Boolean(runtime.admobRewardEventSeen) });
           reportAdMobDiagnostic('rewarded_dismissed');
           if (!runtime.admobRewardEventSeen && typeof runtime.adTerminalReject === 'function') {
             runtime.adTerminalReject(new Error('The rewarded ad was closed before the reward was earned.'));
           }
         }),
-        add('onRewardedVideoAdFailedToLoad', error => {
+        add(events.failedToLoad, error => {
           runtime.lastRewardedAdError = error || new Error('Google could not fill the rewarded ad request.');
           if (typeof runtime.adTerminalReject === 'function') runtime.adTerminalReject(runtime.lastRewardedAdError);
           console.warn('[NEXORA ads] Rewarded video failed to load:', error);
           reportAdMobDiagnostic('rewarded_load_failed', error);
         }),
-        add('onRewardedVideoAdFailedToShow', error => {
+        add(events.failedToShow, error => {
           runtime.lastRewardedAdError = error || new Error('Google could not present the rewarded ad.');
           if (typeof runtime.adTerminalReject === 'function') runtime.adTerminalReject(runtime.lastRewardedAdError);
           console.warn('[NEXORA ads] Rewarded video failed to show:', error);
@@ -6488,7 +6501,7 @@ import { initializeApp, getApps, deleteApp } from "/vendor/firebase.js";
       }
     }
 
-    async function prepareRewardedAdWithRetry(admob, options, timeoutMs = 15000) {
+    async function prepareRewardedAdWithRetry(admob, options, timeoutMs = 15000, adFormat = "rewarded") {
       let lastError = null;
       for (let attempt = 0; attempt < 3; attempt++) {
         runtime.lastRewardedAdError = null;
@@ -6500,7 +6513,15 @@ import { initializeApp, getApps, deleteApp } from "/vendor/firebase.js";
             throw new Error('A previous Google rewarded load is still resolving. Wait for Google to finish before trying again.');
           }
           reportAdMobDiagnostic('rewarded_load_requested');
-          const nativeLoad = Promise.resolve().then(() => admob.prepareRewardVideoAd(options));
+          const prepareMethod = adFormat === "rewardedInterstitial"
+            ? admob.prepareRewardInterstitialAd
+            : admob.prepareRewardVideoAd;
+          if (typeof prepareMethod !== "function") {
+            throw new Error(adFormat === "rewardedInterstitial"
+              ? "This AdMob plugin build does not support rewarded interstitial ads. Update the native APK plugin."
+              : "This AdMob plugin build does not support rewarded video ads.");
+          }
+          const nativeLoad = Promise.resolve().then(() => prepareMethod.call(admob, options));
           runtime.rewardedNativeLoadPromise = nativeLoad;
           nativeLoad.then(
             () => { if (runtime.rewardedNativeLoadPromise === nativeLoad) runtime.rewardedNativeLoadPromise = null; },
@@ -6515,6 +6536,7 @@ import { initializeApp, getApps, deleteApp } from "/vendor/firebase.js";
           return loaded;
         } catch (error) {
           lastError = runtime.lastRewardedAdError || error;
+          runtime.lastRewardedAdError = lastError;
           state.admob.lastAdError = getAdMobErrorText(lastError);
           state.admob.lastAdErrorCode = String(lastError?.code ?? '');
           state.admob.lastAdErrorDomain = String(lastError?.domain ?? '');
@@ -6619,7 +6641,7 @@ import { initializeApp, getApps, deleteApp } from "/vendor/firebase.js";
 
           reportAdMobDiagnostic('rewarded_preload_session_ready');
           reportAdMobDiagnostic('rewarded_preload_listener_setup_started');
-          const listenerCount = await setupRewardedAdListeners(admob);
+          const listenerCount = await setupRewardedAdListeners(admob, NEXORA_DEFAULT_CONFIG.admob.androidRewardedFormat);
           reportAdMobDiagnostic('rewarded_preload_listener_setup_completed', { message: 'registered=' + listenerCount });
           if (runtime.fbAuth?.currentUser?.uid !== user.uid) {
             reportAdMobDiagnostic('rewarded_preload_aborted_account_changed');
@@ -6629,7 +6651,7 @@ import { initializeApp, getApps, deleteApp } from "/vendor/firebase.js";
           const preparedAd = await prepareRewardedAdWithRetry(admob, {
             adId, isTesting: Boolean(state.admob.isTesting),
             ssv: { userId: session.userId, customData: session.customData }
-          });
+          }, 15000, NEXORA_DEFAULT_CONFIG.admob.androidRewardedFormat);
           if (runtime.fbAuth?.currentUser?.uid !== user.uid) {
             reportAdMobDiagnostic('rewarded_preload_aborted_account_changed');
             return null;
@@ -6872,7 +6894,7 @@ import { initializeApp, getApps, deleteApp } from "/vendor/firebase.js";
         const preparedAd = preloaded?.preparedAd || await prepareRewardedAdWithRetry(admob, {
           adId, isTesting: Boolean(state.admob.isTesting),
           ssv: { userId: session.userId, customData: session.customData }
-        }, 15000);
+        }, 15000, NEXORA_DEFAULT_CONFIG.admob.androidRewardedFormat);
         runtime.rewardedPreload = null;
         if (preparedAd?.adUnitId && preparedAd.adUnitId !== adId) {
           throw new Error('Google loaded a different rewarded ad unit than the one requested.');
@@ -6886,7 +6908,13 @@ import { initializeApp, getApps, deleteApp } from "/vendor/firebase.js";
         runtime.adTerminalResolve = settleTerminal;
         runtime.adTerminalReject = rejectTerminal;
         reportAdMobDiagnostic('rewarded_show_requested');
-        const nativeShow = Promise.resolve().then(() => admob.showRewardVideoAd({ adId }));
+        const showMethod = NEXORA_DEFAULT_CONFIG.admob.androidRewardedFormat === "rewardedInterstitial"
+          ? admob.showRewardInterstitialAd
+          : admob.showRewardVideoAd;
+        if (typeof showMethod !== "function") {
+          throw new Error("The installed AdMob plugin does not support the configured rewarded ad format.");
+        }
+        const nativeShow = Promise.resolve().then(() => showMethod.call(admob, { adId }));
         let earnedReward;
         try {
           earnedReward = await withAdMobTimeout(Promise.race([nativeShow, terminalEvent]), 120000, 'Google rewarded ad presentation');
