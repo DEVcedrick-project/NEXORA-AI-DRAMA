@@ -10,6 +10,15 @@ function assert(condition, message) {
   if (!condition) throw new Error(message);
 }
 
+const rewardedCatchStart = html.indexOf("const isCurrentAttempt = runtime.adAttemptId === adAttemptId;");
+const rewardedCatchEnd = html.indexOf("cleanupAdMobListeners();", rewardedCatchStart);
+const rewardedCatch = html.slice(rewardedCatchStart, rewardedCatchEnd);
+assert(rewardedCatchStart >= 0
+  && rewardedCatchEnd > rewardedCatchStart
+  && rewardedCatch.indexOf("const isCurrentAttempt") < rewardedCatch.indexOf("runtime.adAttemptId += 1")
+  && rewardedCatch.includes("if (!isCurrentAttempt)"),
+  "Rewarded foreground failures must be distinguished before invalidating the attempt ID; otherwise normal load errors are silently misclassified as stale background failures.");
+
 assert(pkg.dependencies?.["@capacitor-community/admob"] === "8.2.0", "Pin the AdMob Capacitor 8 plugin release with Android initialization fixes.");
 assert(supabaseConfig.includes("[functions.nexora-wallet]") && supabaseConfig.includes("[functions.nexora-admob-ssv]") && (supabaseConfig.match(/verify_jwt = false/g) || []).length === 2, "Firebase-token-verified wallet requests and Google-signed AdMob SSV callbacks must bypass Supabase JWT gateway verification and be authenticated inside their handlers.");
 assert(workflow.includes('name: Configure AdMob application ID') &&
