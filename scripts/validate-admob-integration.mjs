@@ -205,11 +205,8 @@ assert(html.includes("Background reward verification failed")
   "Late verification errors must not overwrite a newer ad attempt's UI or native listeners.");
 
 
-assert(html.includes("const rewardedPreparationDeadline = Date.now() + 30000")
-  && html.includes("const remainingPreparationMs = Math.max(1000, Math.min(15000, rewardedPreparationDeadline - Date.now()))")
-  && html.includes("Google rewarded ad preparation")
-  && html.includes("12000"),
-  "Preserve PR #68's bounded tap-time preparation and account-matched preload wait so Watch cannot wait indefinitely for a background preload.");
+assert(html.includes("withAdMobTimeout(\n                pendingPreload,\n                12000,\n                'Google rewarded ad preparation'") && html.includes("Google rewarded ad load") && html.includes("}, 15000);"),
+  "Pending same-account preload waits must be bounded, and a cold native load must keep its independent 15-second timeout.");
 
 assert(html.includes("function maybeShowPendingFeedInterstitial")
   && html.includes("void maybeShowPendingFeedInterstitial('feed-ad-loaded')")
