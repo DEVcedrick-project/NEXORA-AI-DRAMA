@@ -3389,9 +3389,13 @@ import { initializeApp, getApps, deleteApp } from "/vendor/firebase.js";
     }
 
     function maybeShowPendingFeedInterstitial(reason = 'feed-swipe') {
-      if (!runtime.feedAdPending || runtime.feedTransitionPending !== true || !runtime.interstitialReady || runtime.adInFlight
-        || runtime.interstitialInFlight || state.activeMainTab !== 'foryou' || !state.activeSeriesId
-        ) return false;
+      if (!runtime.feedAdPending || runtime.feedTransitionPending !== true || runtime.adInFlight
+        || runtime.interstitialInFlight || state.activeMainTab !== 'foryou' || !state.activeSeriesId) return false;
+      const swipeAdId = getInterstitialAdUnitId('swipe');
+      if (!runtime.interstitialReady || runtime.interstitialReadyAdId !== swipeAdId) {
+        if (!runtime.interstitialPreparing) void prepareInterstitialAd(swipeAdId);
+        return false;
+      }
 
       const frequency = getInterstitialFrequencyState();
       if (frequency.count >= INTERSTITIAL_MAX_PER_LOCAL_DAY) return false;
@@ -3448,7 +3452,7 @@ import { initializeApp, getApps, deleteApp } from "/vendor/firebase.js";
       // always releases the feed transition if Android drops the terminal callback.
       if (isVipEntitled() || !canShowFeedInterstitial() || runtime.adInFlight || runtime.interstitialInFlight || !runtime.interstitialReady
         || !admob || typeof admob.showInterstitial !== 'function'
-        || (options.adId && runtime.interstitialReadyAdId !== options.adId)) return false;
+        || (options.adId ? runtime.interstitialReadyAdId !== options.adId : runtime.interstitialReadyAdId !== getInterstitialAdUnitId('swipe'))) return false;
       runtime.interstitialInFlight = true; runtime.interstitialReady = false;
       if (options.pausePlayback) {
         runtime.isPaused = true;
