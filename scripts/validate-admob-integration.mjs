@@ -327,8 +327,10 @@ assert(episodeRewardMigration.includes("purpose in ('coins', 'episode_unlock')")
   "Reward sessions must persist a distinct purpose and the exact target episode.");
 assert(episodeRewardMigration.includes("drop constraint if exists nexora_ad_reward_sessions_unit_reward_check")
   && episodeRewardMigration.includes("ad_unit_id set default 'ca-app-pub-4497851143738030/8164219916'")
-  && episodeRewardMigration.includes("ad_unit_id = 'ca-app-pub-4497851143738030/9389671677' and reward_amount = 1"),
-  "The migration must replace the legacy 5/20-only unit constraint and allow the exact one-unit Episode Unlock while switching the default to the new Coins unit.");
+  && episodeRewardMigration.includes("ad_unit_id = 'ca-app-pub-4497851143738030/9389671677' and reward_amount = 1")
+  && episodeRewardMigration.includes("revoke all on function public.nexora_credit_verified_ad_reward(text, text, text, integer, text)")
+  && episodeRewardMigration.includes("from public, anon, authenticated, service_role"),
+  "The migration must replace the legacy 5/20-only unit constraint, allow the exact one-unit Episode Unlock, switch the default to the new Coins unit, and revoke the retired five-argument RPC.");
 assert(episodeRewardMigration.includes("v_session.purpose <> 'coins'")
   && episodeRewardMigration.includes("p_reward_amount <> 5")
   && episodeRewardMigration.includes("Asia/Manila")
