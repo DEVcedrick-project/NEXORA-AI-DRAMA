@@ -6879,7 +6879,11 @@ import { initializeApp, getApps, deleteApp } from "/vendor/firebase.js";
                 throw new Error('Google ads are not ready yet. Please try again shortly.');
               }
               reportAdMobDiagnostic('rewarded_sdk_ready_wait_completed');
-              return plugin;
+              // Keep the Promise.all branch result primitive. Capacitor plugin
+              // proxies can expose then-like bridge behavior; returning the plugin
+              // object risks Promise thenable assimilation and a gate that never settles.
+              // The captured native plugin is used directly for calls below.
+              return true;
             } catch (error) {
               reportAdMobDiagnostic('rewarded_sdk_ready_wait_failed', error);
               throw error;
