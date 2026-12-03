@@ -6807,9 +6807,9 @@ import { initializeApp, getApps, deleteApp } from "/vendor/firebase.js";
         // any account-bound +5 preload before replacing it with Episode Unlock.
         if (rewardPurpose === "episode_unlock" && runtime.rewardedPreloadPromise) {
           await withAdMobTimeout(runtime.rewardedPreloadPromise, 18000, 'Existing Google rewarded preload');
-          runtime.rewardedPreload = null;
           if (runtime.rewardedNativeLoadPromise) throw new Error('Google is still finishing the previous rewarded load. Please try the episode unlock again in a moment.');
         }
+        if (rewardPurpose === "episode_unlock") runtime.rewardedPreload = null;
         const [readyAdmob, session] = await Promise.all([
           (async () => {
             reportAdMobDiagnostic('rewarded_sdk_ready_wait_started');
