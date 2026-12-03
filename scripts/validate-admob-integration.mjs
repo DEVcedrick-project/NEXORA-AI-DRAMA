@@ -297,3 +297,32 @@ const diagnosticSecretSample = "token: abc123";
 assert(diagnosticSecretSample.replace(/(authorization|token|apikey|customData|userId)\s*[:=]\s*[^,\s]+/gi, "$1=[redacted]") === "token=[redacted]", "Diagnostic sanitization must redact sensitive key/value fields.");
 assert(html.includes(".replace(/[\\r\\n]+/g, ' ')") && !html.includes(".replace(/[\\\\r\\\\n]+/g, ' ')"), "Client diagnostics must normalize actual line breaks without stripping letters.");
 assert(ssv.includes(".replace(/[\\r\\n]+/g, \" \")") && !ssv.includes(".replace(/[\\\\r\\\\n]+/g, \" \")"), "Server diagnostics must normalize actual line breaks without stripping letters.");
+
+
+// Episode-unlock rewards are a separate SSV purpose and must never credit coins.
+const episodeRewardMigration = fs.readFileSync("supabase/migrations/20261203150000_separate_admob_episode_unlock_rewards.sql", "utf8");
+assert(episodeRewardMigration.includes("purpose in ('coins', 'episode_unlock')")
+  && episodeRewardMigration.includes("series_id text")
+  && episodeRewardMigration.includes("episode_number integer"),
+  "Reward sessions must persist a distinct purpose and the exact target episode.");
+assert(episodeRewardMigration.includes("v_session.purpose <> 'coins'")
+  && episodeRewardMigration.includes("p_reward_amount <> 5")
+  && episodeRewardMigration.includes("Asia/Manila")
+  && episodeRewardMigration.includes("Verified AdMob rewarded ad"),
+  "The profile reward must remain exactly +5 coins and retain its Philippines-local daily cap.");
+assert(episodeRewardMigration.includes("nexora_unlock_episode_with_verified_ad")
+  && episodeRewardMigration.includes("v_session.purpose <> 'episode_unlock'")
+  && episodeRewardMigration.includes("insert into public.unlocked_episodes")
+  && episodeRewardMigration.includes("'Verified AdMob episode unlock'"),
+  "A verified episode reward must unlock only the episode bound to its one-time session and must not credit coins.");
+assert(ssv.includes("ADMOB_EPISODE_UNLOCK_AD_UNIT_ID")
+  && ssv.includes("purpose === \"episode_unlock\"")
+  && ssv.includes("adUnit === EPISODE_UNLOCK_AD_UNIT_ID")
+  && ssv.includes("nexora_unlock_episode_with_verified_ad")
+  && ssv.includes("nexora_credit_verified_ad_reward"),
+  "SSV must route the exact episode-unlock ad unit to the episode entitlement RPC and the profile unit to the five-coin RPC.");
+assert(ssv.includes("body.purpose || \"coins\"")
+  && ssv.includes("body.seriesId")
+  && ssv.includes("body.episodeNumber")
+  && ssv.includes('status: entitlement ? "unlocked" : "not_credited"'),
+  "The authenticated API must issue target-bound episode sessions and report the resulting account entitlement.");
