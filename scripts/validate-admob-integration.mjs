@@ -43,10 +43,16 @@ assert(html.includes("withAdMobTimeout(admob.requestConsentInfo(), 15000") && ht
 assert(html.includes("privacyOptionsRequirementStatus") && html.includes("updateAdPrivacyOptionsEntryPoint")
   && html.includes('id="ad-privacy-options-button"') && html.includes("await admob.showPrivacyOptionsForm()"),
   "UMP privacy options must be shown in the profile only when Google requires an in-app entry point.");
-assert(html.includes('androidRewardedId: ""') && !html.includes("ca-app-pub-4497851143738030/9184937369"),
-  "Retired Android rewarded ad unit must be removed until a fresh unit is configured.");
-assert(html.includes('androidInterstitialId: ""') && !html.includes("ca-app-pub-4497851143738030/8898282310"),
-  "Retired Android interstitial ad unit must be removed until a fresh unit is configured.");
+assert(html.includes('androidRewardedId: "ca-app-pub-4497851143738030/8164219916"')
+  && !html.includes("ca-app-pub-4497851143738030/9184937369"),
+  "The fresh NEXORA_REWARDED_COINS unit must replace the retired Android rewarded unit.");
+assert(html.includes('androidInterstitialId: "ca-app-pub-4497851143738030/6467994865"')
+  && !html.includes("ca-app-pub-4497851143738030/8898282310"),
+  "The fresh NEXORA_INTERSTITIAL_SWIPE unit must replace the retired Android interstitial unit.");
+assert(ssv.includes('const DEFAULT_REWARDED_AD_UNIT_ID = "ca-app-pub-4497851143738030/8164219916"')
+  && !ssv.includes("ca-app-pub-4497851143738030/9184937369")
+  && !ssv.includes("ca-app-pub-4497851143738030/9389671677"),
+  "Server-side coin reward verification must accept only the fresh coins unit, never the retired or episode-unlock unit.");
 assert(!html.includes("nexora_admob_config_v1") &&
   html.includes("state.admob.androidRewardedId = NEXORA_DEFAULT_CONFIG.admob.androidRewardedId;") &&
   html.includes("state.admob.androidInterstitialId = NEXORA_DEFAULT_CONFIG.admob.androidInterstitialId;") &&
