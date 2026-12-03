@@ -6,17 +6,25 @@ const PROJECT_ID = "nexora-ai-drama";
 const FIREBASE_JWKS = createRemoteJWKSet(new URL("https://www.googleapis.com/service_accounts/v1/jwk/securetoken@system.gserviceaccount.com"));
 const SUPABASE_URL = Deno.env.get("SUPABASE_URL") || "";
 const SERVICE_ROLE_KEY = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") || "";
-// Ad unit IDs are public identifiers, not secrets. Keep the app's production rewarded unit
-// allowlisted by default so missing optional project secrets cannot disable all rewards.
+// Bind each production placement to its exact format-specific reward.
+// The first unit is the existing rewarded-interstitial placement; V2 is the
+// standard rewarded placement used by the current Android Watch flow.
 const DEFAULT_REWARDED_AD_UNIT_ID = "ca-app-pub-4497851143738030/9184937369";
-const configuredAdUnitIds = (Deno.env.get("ADMOB_REWARDED_AD_UNIT_IDS") || "").split(",").map(v => v.trim()).filter(Boolean);
-// Blank/whitespace-only optional configuration must not disable the known production unit.
-const ALLOWED_AD_UNIT_IDS = [...new Set([DEFAULT_REWARDED_AD_UNIT_ID, ...configuredAdUnitIds])];
-const REWARD_AMOUNT = 5;
+const V2_REWARDED_AD_UNIT_ID = "ca-app-pub-4497851143738030/7456409377";
 const REWARD_ITEM = "coins";
-// AdMob reward labels are configured in the AdMob console. Accept its default
-// label as well as the explicit coins label; the credited amount stays fixed at five.
-const ALLOWED_REWARD_ITEMS = new Set([REWARD_ITEM.toLowerCase(), "in-app currency"]);
+const REWARDED_AD_UNITS = new Map<string, { amount: number; item: string }>([
+  [DEFAULT_REWARDED_AD_UNIT_ID, { amount: 5, item: "In-app currency" }],
+  [V2_REWARDED_AD_UNIT_ID, { amount: 20, item: "Bonus Coins" }],
+]);
+const configuredAdUnitIds = (Deno.env.get("ADMOB_REWARDED_AD_UNIT_IDS") || "").split(",").map(v => v.trim()).filter(Boolean);
+// Optional configured legacy placements retain the historical five-coin amount.
+for (const adUnitId of configuredAdUnitIds) {
+  if (adUnitId && !REWARDED_AD_UNITS.has(adUnitId)) {
+    REWARDED_AD_UNITS.set(adUnitId, { amount: 5, item: REWARD_ITEM });
+  }
+}
+const ALLOWED_AD_UNIT_IDS = [...REWARDED_AD_UNITS.keys()];
+const ALLOWED_REWARD_ITEMS = new Set([REWARD_ITEM.toLowerCase(), "bonus coins", "in-app currency"]);
 // Production callbacks must be verified only with production keys. The AdMob
 // Console synthetic verification probe is handled separately as a no-credit no-op.
 const KEY_URLS = ["https://www.gstatic.com/admob/reward/verifier-keys.json"];
@@ -185,7 +193,10 @@ async function verifyCallback(rawQuery: string) {
   }
   return params;
 }
-async function issueSession(userId: string) {
+async function issueSession(userId: string, requestedAdUnitId = DEFAULT_REWARDED_AD_UNIT_ID) {
+  const adUnitId = String(requestedAdUnitId || DEFAULT_REWARDED_AD_UNIT_ID).trim();
+  const rewardConfig = REWARDED_AD_UNITS.get(adUnitId);
+  if (!rewardConfig) return reply(400, { error: "Rewarded ad unit is not an approved NEXORA placement." });
   const client = db();
   const { data: progress, error: progressError } = await client.rpc("nexora_get_ad_reward_progress", { p_user_id: userId });
   if (progressError) throw progressError;
@@ -200,11 +211,12 @@ async function issueSession(userId: string) {
   const nonceBytes = crypto.getRandomValues(new Uint8Array(32));
   const nonce = Array.from(nonceBytes, b => b.toString(16).padStart(2, "0")).join("");
   const { error } = await client.from("nexora_ad_reward_sessions").insert({
-    nonce, user_id: userId, expires_at: new Date(Date.now() + 60 * 60 * 1000).toISOString(),
+    nonce, user_id: userId, ad_unit_id: adUnitId, reward_amount: rewardConfig.amount,
+    expires_at: new Date(Date.now() + 60 * 60 * 1000).toISOString(),
   });
   if (error) throw error;
   return reply(200, {
-    ok: true, userId, customData: nonce, rewardAmount: REWARD_AMOUNT, rewardItem: REWARD_ITEM,
+    ok: true, userId, customData: nonce, adUnitId, rewardAmount: rewardConfig.amount, rewardItem: rewardConfig.item,
     verifiedAdCount: Math.max(0, Number(progress?.verifiedAdCount) || 0), dailyAdCount,
   });
 }
@@ -357,8 +369,10 @@ async function handleSsv(rawQuery: string) {
   // AdMob examples have used microsecond-scale values; normalize them to milliseconds.
   const timestamp = rawTimestamp > 1e14 ? rawTimestamp / 1000 : rawTimestamp;
   const callbackAgeMs = Math.abs(Date.now() - timestamp);
-  const callbackValid = Boolean(userId && nonce && transactionId && ALLOWED_AD_UNIT_IDS.includes(adUnit)
-    && rewardAmount === REWARD_AMOUNT && ALLOWED_REWARD_ITEMS.has(rewardItem.trim().toLowerCase())
+  const rewardConfig = REWARDED_AD_UNITS.get(adUnit);
+  const callbackValid = Boolean(userId && nonce && transactionId && rewardConfig
+    && rewardAmount === rewardConfig.amount && ALLOWED_REWARD_ITEMS.has(rewardItem.trim().toLowerCase())
+    && rewardItem.trim().toLowerCase() === rewardConfig.item.toLowerCase()
     && Number.isFinite(timestamp) && callbackAgeMs <= 24 * 60 * 60 * 1000);
   if (!callbackValid) {
     console.warn("[nexora-admob-ssv] signed callback rejected by reward rules", {
@@ -370,7 +384,8 @@ async function handleSsv(rawQuery: string) {
     return reply(400, { error: "Reward callback does not match configured reward rules." });
   }
   const { data, error } = await db().rpc("nexora_credit_verified_ad_reward", {
-    p_user_id: userId, p_nonce: nonce, p_transaction_id: transactionId, p_reward_amount: rewardAmount,
+    p_user_id: userId, p_nonce: nonce, p_transaction_id: transactionId,
+    p_reward_amount: rewardAmount, p_ad_unit_id: adUnit,
   });
   if (error || !data?.ok) {
     console.error("[nexora-admob-ssv] credit failed", error?.message || data);
@@ -411,7 +426,7 @@ Deno.serve(async req => {
     if (body.action === "watch_claim") return await claimWatchEarn(userId, String(body.sessionId || ""));
     if (body.action === "prepare" || body.action === "status") {
       if (!ALLOWED_AD_UNIT_IDS.length) return reply(503, { error: "AdMob rewarded ad unit allowlist is not configured. Rewards remain disabled." });
-      if (body.action === "prepare") return await issueSession(userId);
+      if (body.action === "prepare") return await issueSession(userId, String(body.adUnitId || DEFAULT_REWARDED_AD_UNIT_ID));
       return await getRewardStatus(userId, String(body.customData || ""));
     }
     return reply(400, { error: "Unsupported action." });
