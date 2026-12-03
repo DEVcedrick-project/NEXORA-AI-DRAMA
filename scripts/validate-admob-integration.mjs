@@ -54,6 +54,10 @@ assert(!html.includes("nexora_admob_config_v1") &&
   "Stale local settings must not override the reviewed production ad placements or enable test mode in release.");
 assert(html.includes("prepareRewardVideoAd") && html.includes("showRewardVideoAd"),
   "Rewarded ad prepare/show flow must remain connected.");
+assert(html.includes("admob[prepareRewardedMethod]") && html.includes("admob[showRewardedMethod]")
+  && html.includes("prepareRewardedMethod = rewardedFormat === 'rewardedInterstitial' ? 'prepareRewardInterstitialAd' : 'prepareRewardVideoAd'")
+  && html.includes("showRewardedMethod = rewardedFormat === 'rewardedInterstitial' ? 'showRewardInterstitialAd' : 'showRewardVideoAd'"),
+  "Watch preflight must validate the methods for the configured rewarded ad format, not hard-code the standard rewarded-video API.");
 assert(html.includes('androidRewardedFormat: "rewardedInterstitial"')
   && html.includes("prepareRewardInterstitialAd")
   && html.includes("showRewardInterstitialAd")
